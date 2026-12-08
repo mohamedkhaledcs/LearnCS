@@ -1,12 +1,15 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 
 /**
  * Scans localization, educational curriculum, question bank, UI, and documentation
  * files for forbidden Unicode em dash (U+2014) and en dash (U+2013) characters.
  */
 
-const REPO_ROOT = path.resolve(__dirname, "..", "..");
+const __filename_esm = fileURLToPath(import.meta.url);
+const __dirname_esm = path.dirname(__filename_esm);
+const REPO_ROOT = path.resolve(__dirname_esm, "..", "..");
 const SCAN_TARGETS = [
   path.join(REPO_ROOT, "README.md"),
   path.join(REPO_ROOT, "ARCHITECTURE.md"),

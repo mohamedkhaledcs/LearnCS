@@ -112,6 +112,34 @@ public class ModuleUnitPlacementConfiguration : IEntityTypeConfiguration<ModuleU
     }
 }
 
+public class UnitSessionConfiguration : IEntityTypeConfiguration<UnitSession>
+{
+    public void Configure(EntityTypeBuilder<UnitSession> builder)
+    {
+        builder.ToTable("unit_sessions", "learning");
+        builder.HasKey(s => s.Id);
+        builder.Property(s => s.Id).HasColumnName("id").HasMaxLength(160);
+        builder.Property(s => s.UnitId).HasColumnName("unit_id").HasMaxLength(150).IsRequired();
+        builder.Property(s => s.TitleEn).HasColumnName("title_en").HasMaxLength(250).IsRequired();
+        builder.Property(s => s.TitleAr).HasColumnName("title_ar").HasMaxLength(250).IsRequired();
+        builder.Property(s => s.DescriptionEn).HasColumnName("description_en").HasMaxLength(2000).IsRequired();
+        builder.Property(s => s.DescriptionAr).HasColumnName("description_ar").HasMaxLength(2000).IsRequired();
+        builder.Property(s => s.ObjectivesEnJson).HasColumnName("objectives_en_json");
+        builder.Property(s => s.ObjectivesArJson).HasColumnName("objectives_ar_json");
+        builder.Property(s => s.EstimatedMinutes).HasColumnName("estimated_minutes");
+        builder.Property(s => s.DisplayOrder).HasColumnName("display_order");
+        builder.Property(s => s.RequiresAssessment).HasColumnName("requires_assessment");
+        builder.Property(s => s.AssessmentQuestionCount).HasColumnName("assessment_question_count");
+        builder.Property(s => s.PassPercentage).HasColumnName("pass_percentage");
+        builder.Property(s => s.ExternalReferencesJson).HasColumnName("external_references_json");
+        builder.Property(s => s.PublishStatus).HasColumnName("publish_status").HasConversion<int>();
+        builder.Property(s => s.CreatedAt).HasColumnName("created_at");
+        builder.Property(s => s.UpdatedAt).HasColumnName("updated_at");
+        builder.HasOne(s => s.Unit).WithMany(u => u.Sessions).HasForeignKey(s => s.UnitId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(s => s.UnitId).HasDatabaseName("ix_unit_sessions_unit_id");
+    }
+}
+
 public class UnitSectionConfiguration : IEntityTypeConfiguration<UnitSection>
 {
     public void Configure(EntityTypeBuilder<UnitSection> builder)
@@ -120,6 +148,7 @@ public class UnitSectionConfiguration : IEntityTypeConfiguration<UnitSection>
         builder.HasKey(s => s.Id);
         builder.Property(s => s.Id).HasColumnName("id").HasMaxLength(160);
         builder.Property(s => s.UnitId).HasColumnName("unit_id").HasMaxLength(150).IsRequired();
+        builder.Property(s => s.SessionId).HasColumnName("session_id").HasMaxLength(160);
         builder.Property(s => s.Type).HasColumnName("type").HasMaxLength(50).IsRequired();
         builder.Property(s => s.TitleEn).HasColumnName("title_en").HasMaxLength(250).IsRequired();
         builder.Property(s => s.TitleAr).HasColumnName("title_ar").HasMaxLength(250).IsRequired();
@@ -137,7 +166,9 @@ public class UnitSectionConfiguration : IEntityTypeConfiguration<UnitSection>
         builder.Property(s => s.CreatedAt).HasColumnName("created_at");
         builder.Property(s => s.UpdatedAt).HasColumnName("updated_at");
         builder.HasOne(s => s.Unit).WithMany(u => u.Sections).HasForeignKey(s => s.UnitId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(s => s.Session).WithMany(ss => ss.Sections).HasForeignKey(s => s.SessionId).OnDelete(DeleteBehavior.SetNull);
         builder.HasIndex(s => s.UnitId).HasDatabaseName("ix_unit_sections_unit_id");
+        builder.HasIndex(s => s.SessionId).HasDatabaseName("ix_unit_sections_session_id");
     }
 }
 
@@ -195,13 +226,41 @@ public class UnitQuestionMappingConfiguration : IEntityTypeConfiguration<UnitQue
         builder.ToTable("unit_question_mappings", "learning");
         builder.HasKey(m => m.Id);
         builder.Property(m => m.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(m => m.PathId).HasColumnName("path_id").HasMaxLength(100);
+        builder.Property(m => m.ModuleId).HasColumnName("module_id").HasMaxLength(120);
         builder.Property(m => m.UnitId).HasColumnName("unit_id").HasMaxLength(150).IsRequired();
+        builder.Property(m => m.SessionId).HasColumnName("session_id").HasMaxLength(160);
         builder.Property(m => m.SectionId).HasColumnName("section_id").HasMaxLength(160);
+        builder.Property(m => m.ScopeLevel).HasColumnName("scope_level").HasMaxLength(30).IsRequired();
         builder.Property(m => m.QuestionId).HasColumnName("question_id").HasMaxLength(100).IsRequired();
         builder.Property(m => m.DisplayOrder).HasColumnName("display_order");
         builder.HasOne(m => m.Unit).WithMany(u => u.QuestionMappings).HasForeignKey(m => m.UnitId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(m => m.Session).WithMany(s => s.QuestionMappings).HasForeignKey(m => m.SessionId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(m => m.Question).WithMany(q => q.UnitMappings).HasForeignKey(m => m.QuestionId).OnDelete(DeleteBehavior.Cascade);
-        builder.HasIndex(m => new { m.UnitId, m.QuestionId, m.SectionId }).IsUnique().HasDatabaseName("ix_unit_question_mapping_unique");
+        builder.HasIndex(m => new { m.UnitId, m.QuestionId, m.SessionId, m.SectionId }).IsUnique().HasDatabaseName("ix_unit_question_mapping_unique_v2");
+        builder.HasIndex(m => m.SessionId).HasDatabaseName("ix_unit_question_mapping_session_id");
+    }
+}
+
+public class UserSessionProgressConfiguration : IEntityTypeConfiguration<UserSessionProgress>
+{
+    public void Configure(EntityTypeBuilder<UserSessionProgress> builder)
+    {
+        builder.ToTable("user_session_progress", "learning");
+        builder.HasKey(p => p.Id);
+        builder.Property(p => p.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(p => p.UserId).HasColumnName("user_id");
+        builder.Property(p => p.UnitId).HasColumnName("unit_id").HasMaxLength(150).IsRequired();
+        builder.Property(p => p.SessionId).HasColumnName("session_id").HasMaxLength(160).IsRequired();
+        builder.Property(p => p.IsCompleted).HasColumnName("is_completed");
+        builder.Property(p => p.AssessmentPassed).HasColumnName("assessment_passed");
+        builder.Property(p => p.BestScorePercentage).HasColumnName("best_score_percentage").HasPrecision(5, 2);
+        builder.Property(p => p.AttemptsCount).HasColumnName("attempts_count");
+        builder.Property(p => p.LastSectionId).HasColumnName("last_section_id").HasMaxLength(160);
+        builder.Property(p => p.CompletedAt).HasColumnName("completed_at");
+        builder.Property(p => p.UpdatedAt).HasColumnName("updated_at");
+        builder.HasIndex(p => new { p.UserId, p.SessionId }).IsUnique().HasDatabaseName("ix_user_session_progress_user_session");
+        builder.HasIndex(p => new { p.UserId, p.UnitId }).HasDatabaseName("ix_user_session_progress_user_unit");
     }
 }
 

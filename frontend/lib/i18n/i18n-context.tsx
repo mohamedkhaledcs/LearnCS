@@ -29,6 +29,16 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     if (saved === "en" || saved === "ar") {
       setLanguageState(saved);
     }
+
+    const handleSync = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ language?: string }>).detail;
+      if (detail?.language === "en" || detail?.language === "ar") {
+        setLanguageState(detail.language);
+        localStorage.setItem("learncs_lang", detail.language);
+      }
+    };
+    window.addEventListener("learncs:language-sync", handleSync);
+    return () => window.removeEventListener("learncs:language-sync", handleSync);
   }, []);
 
   const setLanguage = (lang: Language) => {

@@ -88,6 +88,14 @@ export const LAB_GUIDES: Record<string, { en: string; ar: string }> = {
   "os-scheduler-visualizer": {
     en: "### Guided Lab: CPU Scheduling Gantt Chart & Time Quantum\nCompare FCFS, SJF, and Round Robin time slices over process burst arrivals.\n\n**Experiments to Run:**\n1. Run FCFS with one giant process arriving ahead of short jobs to witness the Convoy Effect.\n2. Switch to Round Robin and vary quantum `q` to balance fairness vs context switching.",
     ar: "### المعمل التفاعلي: مجدول المعالج ومخطط Gantt\nقارن FCFS و SJF و Round Robin عبر شرائح زمنية مختلفة.\n\n**تجارب مقترحة:**\n1. شغّل FCFS مع مهمة طويلة أولاً لمشاهدة أثر القافلة.\n2. بدّل إلى Round Robin واختبر أثر تغيير الشريحة الزمنية."
+  },
+  "system-design-visualizer": {
+    en: "### Guided Lab: Distributed System Scaling & Bottleneck Simulator\nExperiment with CDN offloading, load balancer strategies, Redis cache hit ratios, database read replicas vs sharding, and asynchronous queues.\n\n**Experiments to Run:**\n1. Push traffic above 40,000 RPS with Single DB and observe Write/Read saturation.\n2. Raise Redis Cache Hit Rate to 85% and switch DB to Sharded Cluster with Async Queue to drop P95 latency cleanly.",
+    ar: "### المعمل التفاعلي: محاكي تصميم الأنظمة والتوسع\nجرّب تفعيل CDN وتغيير خوارزمية موازن الأحمال ونسبة الكاش وطوبولوجيا قاعدة البيانات وطوابير الرسائل.\n\n**تجارب مقترحة:**\n1. ارفع الضغط فوق 40 ألف طلب/ثانية مع قاعدة مفردة لمراقبة اختناق القراءة والكتابة.\n2. ارفع إصابة الكاش إلى 85% وفعّل Sharding وطابور الرسائل لخفض الكمون P95."
+  },
+  "system-analysis-visualizer": {
+    en: "### Guided Lab: DFD Level-0 Request Trace & TELOS Feasibility\nStep through Data Flow Diagram (DFD) entities, processes, and data stores, then evaluate Technical, Economic, Legal, Operational, and Schedule feasibility.\n\n**Experiments to Run:**\n1. Trace all 4 DFD steps verifying Conservation of Data (no black-hole or miracle processes).\n2. Drop Legal or Schedule score below 50% in the TELOS calculator to trigger a hard NO-GO warning.",
+    ar: "### المعمل التفاعلي: تتبع تدفق البيانات DFD وجدوى TELOS\nتتبّع الكيانات والعمليات ومخازن البيانات ثم قِس أبعاد الجدوى الخمسة.\n\n**تجارب مقترحة:**\n1. مرّ على الخطوات الأربع لمخطط DFD للتأكد من سلامة حفظ البيانات.\n2. خفّض الجدوى القانونية أو الزمنية تحت 50% لمشاهدة قرار الرفض الفوري."
   }
 };
 

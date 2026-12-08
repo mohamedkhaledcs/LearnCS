@@ -465,17 +465,45 @@ export function scoreAssessment(
       }
     },
     {
-      pathId: "systems-and-engineering",
-      domains: ["Operating Systems", "Networking", "Software Engineering"],
-      title: { en: "OS, Networking & Software Engineering", ar: "نظم التشغيل والشبكات وهندسة البرمجيات" },
-      startUnitId: "unit-os-processes-threads",
+      pathId: "operating-systems",
+      domains: ["Operating Systems"],
+      title: { en: "Operating Systems & Concurrency", ar: "نظم التشغيل والتزامن" },
+      startUnitId: "unit-os-intro-architecture",
       gapReason: {
-        en: "Covers concurrency, CPU scheduling, virtual memory, TCP/IP and HTTP/TLS, testing pyramids, and Git workflows.",
-        ar: "يغطي التزامن والجدولة والذاكرة الافتراضية وبروتوكولات الشبكة واختبارات البرمجيات وGit."
+        en: "Covers OS kernels, processes, threads, CPU scheduling algorithms, synchronization, deadlocks, virtual memory, and file systems.",
+        ar: "يغطي نواة النظام والعمليات والخيوط وخوارزميات الجدولة والتزامن والاختناق والذاكرة الافتراضية وأنظمة الملفات."
       },
       nextReason: {
-        en: "Rounds out production systems knowledge across OS, network, and clean engineering.",
-        ar: "يكمل خبرتك الهندسية عبر الأنظمة والشبكات وهيكلة البرمجيات."
+        en: "Builds systems-level understanding of scheduling, synchronization, paging, and kernel I/O.",
+        ar: "يبني فهماً عميقاً لكيفية إدارة المعالج والذاكرة والملفات داخل نظام التشغيل."
+      }
+    },
+    {
+      pathId: "computer-networking",
+      domains: ["Networking"],
+      title: { en: "Computer Networking & Web Protocols", ar: "شبكات الحاسوب وبروتوكولات الويب" },
+      startUnitId: "unit-networking-protocols",
+      gapReason: {
+        en: "Covers OSI/TCP-IP layers, Ethernet/ARP, IP subnetting and routing, TCP/UDP congestion control, DNS/HTTP/TLS, and sockets.",
+        ar: "يغطي طبقات الشبكة وEthernet وARP وتقسيم IP والتوجيه وTCP/UDP وDNS/HTTP/TLS وأمن الشبكات."
+      },
+      nextReason: {
+        en: "Prepares engineers for reliable distributed communication, protocol debugging, and network security.",
+        ar: "يؤهل المهندسين لتصميم تطبيقات شبكية موثوقة وتحليل البروتوكولات وحمايتها."
+      }
+    },
+    {
+      pathId: "software-engineering",
+      domains: ["Software Engineering", "Object-Oriented Programming"],
+      title: { en: "Software Engineering & System Design", ar: "هندسة البرمجيات وتصميم الأنظمة" },
+      startUnitId: "unit-se-fundamentals",
+      gapReason: {
+        en: "Covers SDLC, requirements & SRS, UML modeling, clean architecture, SOLID, System Design, Agile/Scrum, testing, Git, and CI/CD.",
+        ar: "يغطي دورة حياة البرمجيات والمتطلبات وUML والمعمارية النظيفة وتصميم الأنظمة وAgile والاختبارات وGit وCI/CD."
+      },
+      nextReason: {
+        en: "Builds production engineering craft from requirements elicitation to scalable deployment.",
+        ar: "يبني مهارات الهندسة البرمجية الاحترافية من تحليل المتطلبات حتى النشر والصيانة."
       }
     }
   ];

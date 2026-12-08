@@ -27,6 +27,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserDto | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  const syncLanguageFromServer = useCallback(async () => {
+    try {
+      const sRes = await apiClient.get<{ language?: string }>("/api/users/me/settings");
+      const srvLang = sRes.data?.language?.toLowerCase();
+      if ((srvLang === "en" || srvLang === "ar") && typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("learncs:language-sync", { detail: { language: srvLang } }));
+      }
+    } catch {
+      // Non-blocking settings sync
+    }
+  }, []);
+
   const hydrateUser = useCallback(async () => {
     const stored = getStoredAuth();
     if (!stored?.accessToken) {
@@ -38,6 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const res = await apiClient.get<UserDto>("/api/users/me");
       setUser(res.data);
+      void syncLanguageFromServer();
     } catch {
       // Token may be expired, the interceptor handles refresh.
       // If it still fails, clear auth.
@@ -46,7 +59,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [syncLanguageFromServer]);
 
   useEffect(() => {
     hydrateUser();
@@ -70,6 +83,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
     setStoredAuth(authState);
     setUser(res.data.user);
+    await syncLanguageFromServer();
     await handlePostAuthTasks();
   };
 
@@ -87,6 +101,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
     setStoredAuth(authState);
     setUser(res.data.user);
+    await syncLanguageFromServer();
     await handlePostAuthTasks();
   };
 

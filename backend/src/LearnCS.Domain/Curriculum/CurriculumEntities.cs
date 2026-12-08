@@ -231,6 +231,7 @@ public class ReusableUnit
     public DateTime? UpdatedAt { get; private set; }
 
     public CanonicalConceptRecord? Concept { get; private set; }
+    public ICollection<UnitSession> Sessions { get; private set; } = new List<UnitSession>();
     public ICollection<UnitSection> Sections { get; private set; } = new List<UnitSection>();
     public ICollection<ModuleUnitPlacement> Placements { get; private set; } = new List<ModuleUnitPlacement>();
     public ICollection<UnitQuestionMapping> QuestionMappings { get; private set; } = new List<UnitQuestionMapping>();
@@ -351,12 +352,112 @@ public class ModuleUnitPlacement
 }
 
 /// <summary>
-/// A structured section within a ReusableUnit lesson (theory, example, code, interactive, pitfalls, summary).
+/// A focused learning session belonging to a ReusableUnit. Sessions unlock sequentially
+/// after the learner passes the previous session's scoped knowledge assessment.
+/// </summary>
+public class UnitSession
+{
+    public string Id { get; private set; } = string.Empty;
+    public string UnitId { get; private set; } = string.Empty;
+    public string TitleEn { get; private set; } = string.Empty;
+    public string TitleAr { get; private set; } = string.Empty;
+    public string DescriptionEn { get; private set; } = string.Empty;
+    public string DescriptionAr { get; private set; } = string.Empty;
+    public string? ObjectivesEnJson { get; private set; }
+    public string? ObjectivesArJson { get; private set; }
+    public int EstimatedMinutes { get; private set; } = 25;
+    public int DisplayOrder { get; private set; }
+    public bool RequiresAssessment { get; private set; } = true;
+    public int AssessmentQuestionCount { get; private set; } = 3;
+    public int PassPercentage { get; private set; } = 60;
+    public string? ExternalReferencesJson { get; private set; }
+    public ContentPublishStatus PublishStatus { get; private set; } = ContentPublishStatus.Published;
+    public DateTime CreatedAt { get; private set; } = DateTime.UtcNow;
+    public DateTime? UpdatedAt { get; private set; }
+
+    public ReusableUnit? Unit { get; private set; }
+    public ICollection<UnitSection> Sections { get; private set; } = new List<UnitSection>();
+    public ICollection<UnitQuestionMapping> QuestionMappings { get; private set; } = new List<UnitQuestionMapping>();
+
+    private UnitSession() { }
+
+    public static UnitSession Create(
+        string id,
+        string unitId,
+        string titleEn,
+        string titleAr,
+        string descriptionEn,
+        string descriptionAr,
+        int displayOrder,
+        int estimatedMinutes = 25,
+        bool requiresAssessment = true,
+        int assessmentQuestionCount = 3,
+        int passPercentage = 60,
+        string? objectivesEnJson = null,
+        string? objectivesArJson = null,
+        string? externalReferencesJson = null,
+        ContentPublishStatus publishStatus = ContentPublishStatus.Published)
+    {
+        return new UnitSession
+        {
+            Id = id.Trim().ToLowerInvariant(),
+            UnitId = unitId.Trim().ToLowerInvariant(),
+            TitleEn = titleEn,
+            TitleAr = titleAr,
+            DescriptionEn = descriptionEn,
+            DescriptionAr = descriptionAr,
+            DisplayOrder = displayOrder,
+            EstimatedMinutes = estimatedMinutes,
+            RequiresAssessment = requiresAssessment,
+            AssessmentQuestionCount = assessmentQuestionCount,
+            PassPercentage = passPercentage,
+            ObjectivesEnJson = objectivesEnJson,
+            ObjectivesArJson = objectivesArJson,
+            ExternalReferencesJson = externalReferencesJson,
+            PublishStatus = publishStatus
+        };
+    }
+
+    public void Update(
+        string titleEn,
+        string titleAr,
+        string descriptionEn,
+        string descriptionAr,
+        int displayOrder,
+        int estimatedMinutes,
+        bool requiresAssessment,
+        int assessmentQuestionCount,
+        int passPercentage,
+        string? objectivesEnJson,
+        string? objectivesArJson,
+        string? externalReferencesJson,
+        ContentPublishStatus publishStatus)
+    {
+        TitleEn = titleEn;
+        TitleAr = titleAr;
+        DescriptionEn = descriptionEn;
+        DescriptionAr = descriptionAr;
+        DisplayOrder = displayOrder;
+        EstimatedMinutes = estimatedMinutes;
+        RequiresAssessment = requiresAssessment;
+        AssessmentQuestionCount = assessmentQuestionCount;
+        PassPercentage = passPercentage;
+        ObjectivesEnJson = objectivesEnJson;
+        ObjectivesArJson = objectivesArJson;
+        ExternalReferencesJson = externalReferencesJson;
+        PublishStatus = publishStatus;
+        UpdatedAt = DateTime.UtcNow;
+    }
+}
+
+/// <summary>
+/// A structured section within a UnitSession (theory, example, code, interactive, pitfalls, summary).
 /// </summary>
 public class UnitSection
 {
     public string Id { get; private set; } = string.Empty;
     public string UnitId { get; private set; } = string.Empty;
+    public string? SessionId { get; private set; }
     public string Type { get; private set; } = "theory";
     public string TitleEn { get; private set; } = string.Empty;
     public string TitleAr { get; private set; } = string.Empty;
@@ -375,6 +476,7 @@ public class UnitSection
     public DateTime? UpdatedAt { get; private set; }
 
     public ReusableUnit? Unit { get; private set; }
+    public UnitSession? Session { get; private set; }
 
     private UnitSection() { }
 
@@ -394,12 +496,14 @@ public class UnitSection
         string? codeExplanationAr = null,
         string? expectedOutput = null,
         string? interactiveModuleId = null,
-        string? inlineQuestionsJson = null)
+        string? inlineQuestionsJson = null,
+        string? sessionId = null)
     {
         return new UnitSection
         {
             Id = id.Trim(),
             UnitId = unitId.Trim().ToLowerInvariant(),
+            SessionId = string.IsNullOrWhiteSpace(sessionId) ? null : sessionId.Trim().ToLowerInvariant(),
             Type = type,
             TitleEn = titleEn,
             TitleAr = titleAr,
@@ -431,7 +535,8 @@ public class UnitSection
         string? codeExplanationAr,
         string? expectedOutput,
         string? interactiveModuleId,
-        string? inlineQuestionsJson)
+        string? inlineQuestionsJson,
+        string? sessionId = null)
     {
         Type = type;
         TitleEn = titleEn;
@@ -447,6 +552,10 @@ public class UnitSection
         ExpectedOutput = expectedOutput;
         InteractiveModuleId = interactiveModuleId;
         InlineQuestionsJson = inlineQuestionsJson;
+        if (!string.IsNullOrWhiteSpace(sessionId))
+        {
+            SessionId = sessionId.Trim().ToLowerInvariant();
+        }
         UpdatedAt = DateTime.UtcNow;
     }
 }
@@ -592,30 +701,120 @@ public class QuestionBankOption
 }
 
 /// <summary>
-/// Maps a reusable QuestionBankItem to a ReusableUnit and optionally to a specific UnitSection.
+/// Maps a reusable QuestionBankItem to a specific curriculum scope
+/// (Session, Section, Unit, Module, and/or Learning Path) for strictly scoped quizzes.
 /// </summary>
 public class UnitQuestionMapping
 {
     public Guid Id { get; private set; } = Guid.NewGuid();
+    public string? PathId { get; private set; }
+    public string? ModuleId { get; private set; }
     public string UnitId { get; private set; } = string.Empty;
+    public string? SessionId { get; private set; }
     public string? SectionId { get; private set; }
+    public string ScopeLevel { get; private set; } = "unit"; // section | session | unit | module | path
     public string QuestionId { get; private set; } = string.Empty;
     public int DisplayOrder { get; private set; }
 
     public ReusableUnit? Unit { get; private set; }
+    public UnitSession? Session { get; private set; }
     public QuestionBankItem? Question { get; private set; }
 
     private UnitQuestionMapping() { }
 
-    public static UnitQuestionMapping Create(string unitId, string questionId, string? sectionId = null, int displayOrder = 0)
-        => new UnitQuestionMapping
+    public static UnitQuestionMapping Create(
+        string unitId,
+        string questionId,
+        string? sectionId = null,
+        int displayOrder = 0,
+        string? sessionId = null,
+        string? moduleId = null,
+        string? pathId = null,
+        string? scopeLevel = null)
+    {
+        var normSec = string.IsNullOrWhiteSpace(sectionId) ? null : sectionId.Trim();
+        var normSess = string.IsNullOrWhiteSpace(sessionId) ? null : sessionId.Trim().ToLowerInvariant();
+        var normMod = string.IsNullOrWhiteSpace(moduleId) ? null : moduleId.Trim().ToLowerInvariant();
+        var normPath = string.IsNullOrWhiteSpace(pathId) ? null : pathId.Trim().ToLowerInvariant();
+        var resolvedScope = !string.IsNullOrWhiteSpace(scopeLevel)
+            ? scopeLevel.Trim().ToLowerInvariant()
+            : normSec != null ? "section"
+            : normSess != null ? "session"
+            : "unit";
+
+        return new UnitQuestionMapping
         {
             Id = Guid.NewGuid(),
+            PathId = normPath,
+            ModuleId = normMod,
             UnitId = unitId.Trim().ToLowerInvariant(),
-            SectionId = sectionId,
+            SessionId = normSess,
+            SectionId = normSec,
+            ScopeLevel = resolvedScope,
             QuestionId = questionId.Trim(),
             DisplayOrder = displayOrder
         };
+    }
+}
+
+/// <summary>
+/// Persistent progress for a user on an individual UnitSession and its required assessment checkpoint.
+/// </summary>
+public class UserSessionProgress
+{
+    public Guid Id { get; private set; } = Guid.NewGuid();
+    public Guid UserId { get; private set; }
+    public string UnitId { get; private set; } = string.Empty;
+    public string SessionId { get; private set; } = string.Empty;
+    public bool IsCompleted { get; private set; }
+    public bool AssessmentPassed { get; private set; }
+    public decimal BestScorePercentage { get; private set; }
+    public int AttemptsCount { get; private set; }
+    public string? LastSectionId { get; private set; }
+    public DateTime? CompletedAt { get; private set; }
+    public DateTime UpdatedAt { get; private set; } = DateTime.UtcNow;
+
+    private UserSessionProgress() { }
+
+    public static UserSessionProgress Create(Guid userId, string unitId, string sessionId)
+        => new UserSessionProgress
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            UnitId = unitId.Trim().ToLowerInvariant(),
+            SessionId = sessionId.Trim().ToLowerInvariant()
+        };
+
+    public void RecordVisit(string? sectionId)
+    {
+        if (!string.IsNullOrWhiteSpace(sectionId))
+        {
+            LastSectionId = sectionId.Trim();
+        }
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void RecordAssessmentAttempt(decimal scorePercentage, bool passed)
+    {
+        AttemptsCount++;
+        BestScorePercentage = Math.Max(BestScorePercentage, Math.Clamp(scorePercentage, 0, 100));
+        if (passed)
+        {
+            IsCompleted = true;
+            AssessmentPassed = true;
+            CompletedAt ??= DateTime.UtcNow;
+        }
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void MarkCompletedWithoutAssessment()
+    {
+        IsCompleted = true;
+        AssessmentPassed = true;
+        BestScorePercentage = Math.Max(BestScorePercentage, 100m);
+        CompletedAt ??= DateTime.UtcNow;
+        UpdatedAt = DateTime.UtcNow;
+    }
 }
 
 /// <summary>

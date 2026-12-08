@@ -63,6 +63,24 @@ export type ExternalReference = {
   tags?: string[];
 };
 
+export type LearningSession = {
+  id: string;
+  title: LocalizedString;
+  description: LocalizedString;
+  objectives?: {
+    en: string[];
+    ar: string[];
+  };
+  displayOrder?: number;
+  estimatedMinutes: number;
+  requiresAssessment?: boolean;
+  assessmentQuestionCount?: number;
+  passPercentage?: number;
+  assessmentQuestionIds?: string[];
+  externalReferences?: ExternalReference[];
+  sections: ContentSection[];
+};
+
 /**
  * A Reusable Learning Unit is a specific layer or segment of learning
  * for a broader Canonical Concept.
@@ -105,7 +123,12 @@ export type ReusableLearningUnit = {
   prerequisites?: import("./prerequisites").PrerequisiteRule[];
 
   /**
-   * Educational content like theory, code examples.
+   * Ordered focused learning sessions inside this unit (Path -> Module -> Unit -> Session -> Section).
+   */
+  sessions?: LearningSession[];
+
+  /**
+   * Educational content like theory, code examples (flattened section list synced with sessions).
    */
   sections: ContentSection[];
 

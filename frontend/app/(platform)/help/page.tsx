@@ -31,8 +31,8 @@ const HELP_ARTICLES: HelpSectionItem[] = [
       ar: "ما هي منصة LearnCS؟"
     },
     content: {
-      en: "LearnCS is a structured, canonical Computer Science learning platform built to take learners from zero coding background to deep algorithmic, systems, and software engineering mastery. It spans 9 learning paths, 28 modules, 40 canonical concepts, 48 reusable learning units, 266 guided sections, 480 question-bank items, and 19 interactive visual labs.",
-      ar: "منصة LearnCS هي بيئة تعليمية متكاملة لعلوم الحاسوب تنقلك من الصفر حتى الإتقان العميق للخوارزميات والنظم وهندسة البرمجيات. يغطي المنهج 9 مسارات تعليمية و28 وحدة تنظيمية و40 مفهوماً موحداً و48 وحدة تعلم قابلة لإعادة الاستخدام موزعة على 266 قسماً تعليمياً و480 سؤالاً متوازناً و19 مختبراً بصرياً تفاعلياً."
+      en: "LearnCS is a structured, canonical Computer Science learning platform built to take learners from zero coding background to deep algorithmic, systems, software engineering, and project management mastery. It spans 12 learning paths, 39 modules, 69 canonical concepts, 80 reusable learning units, 222 focused study sessions, 463 guided sections, 1,654 balanced question-bank items, and interactive visual labs.",
+      ar: "منصة LearnCS هي بيئة تعليمية متكاملة لعلوم الحاسوب تنقلك من الصفر حتى الإتقان العميق للخوارزميات والنظم وهندسة البرمجيات وإدارة المشاريع. يغطي المنهج 12 مساراً تعليمياً و39 وحدة تنظيمية و69 مفهوماً موحداً و80 وحدة تعلم قابلة لإعادة الاستخدام موزعة على 222 جلسة دراسية و463 قسماً تعليمياً و1,654 سؤالاً متوازناً مع مختبرات بصرية تفاعلية."
     },
     badge: { en: "Core Architecture", ar: "المعمارية الأساسية" }
   },
@@ -40,12 +40,12 @@ const HELP_ARTICLES: HelpSectionItem[] = [
     id: "canonical-shared-units",
     category: "curriculum",
     title: {
-      en: "How does the Canonical Graph & 7 Shared Units model work?",
-      ar: "كيف يعمل الرسم البياني المعرفي والوحدات السبع المشتركة؟"
+      en: "How does the Canonical Graph & 9 Shared Units model work?",
+      ar: "كيف يعمل الرسم البياني المعرفي والوحدات التسع المشتركة؟"
     },
     content: {
-      en: "LearnCS avoids duplicated lessons. Foundational units such as Arrays, Binary Search Foundations, Complexity Foundations, Graph Traversal, and Recursion belong to canonical concepts referenced across multiple tracks (7 shared units in total). Completing Binary Search Foundations in Algorithms automatically grants full completion and mastery credit inside Competitive Programming.",
-      ar: "ترفض المنصة تكرار الدروس نفسها عبر المسارات. الوحدات التأسيسية مثل المصفوفات وأساسيات البحث الثنائي وتحليل التعقيد والعبور في الرسوم والعودية (إجمالاً 7 وحدات مشتركة) تحتفظ بهوية موحدة. عند إتقان وحدة البحث الثنائي في مسار الخوارزميات، يُحتسب إنجازها فوراً في مسار البرمجة التنافسية تلقائياً."
+      en: "LearnCS avoids duplicated lessons. Foundational units such as Arrays, Binary Search Foundations, Complexity Foundations, Graph Traversal, OOP Design Principles, and Recursion belong to canonical concepts referenced across multiple tracks (9 shared units in total). Completing Binary Search Foundations in Algorithms automatically grants full completion and mastery credit inside Competitive Programming.",
+      ar: "ترفض المنصة تكرار الدروس نفسها عبر المسارات. الوحدات التأسيسية مثل المصفوفات وأساسيات البحث الثنائي وتحليل التعقيد والعبور في الرسوم والعودية ومبادئ OOP (إجمالاً 9 وحدات مشتركة) تحتفظ بهوية موحدة. عند إتقان وحدة البحث الثنائي في مسار الخوارزميات، يُحتسب إنجازها فوراً في مسار البرمجة التنافسية تلقائياً."
     },
     badge: { en: "Unified Progress", ar: "تقدم موحد" }
   },
@@ -53,14 +53,14 @@ const HELP_ARTICLES: HelpSectionItem[] = [
     id: "five-track-areas",
     category: "curriculum",
     title: {
-      en: "How are the 9 Learning Paths organized on the Roadmap?",
-      ar: "كيف تُنظم المسارات التسعة في خريطة التعلم؟"
+      en: "How are the 12 Learning Paths organized on the Roadmap?",
+      ar: "كيف تُنظم المسارات الـ 12 في خريطة التعلم؟"
     },
     content: {
-      en: "To keep navigation clear, the Roadmap groups all 9 canonical paths across 5 thematic track areas: (1) Foundations (Pre-Programming & Programming Fundamentals), (2) Computer Science Core (OOP & SOLID, Discrete Mathematics, Data Structures), (3) Problem Solving & Competitive Programming (Algorithms & Competitive Programming), (4) Systems & Software Engineering (OS, Networking, SE), and (5) Data & Databases.",
-      ar: "لسهولة التصفح، تُجمع المسارات التسعة في 5 مجموعات واضحة: (1) التأسيس (ما قبل البرمجة وأساسيات البرمجة)، (2) جوهر علوم الحاسوب (البرمجة الكائنية، الرياضيات المتقطعة، هياكل البيانات)، (3) حل المشكلات والبرمجة التنافسية (الخوارزميات والبرمجة التنافسية)، (4) النظم وهندسة البرمجيات، و(5) البيانات وقواعد البيانات."
+      en: "To keep navigation clear, the Roadmap organizes all 12 canonical paths into focused track groups covering Foundations (Pre-Programming & Programming Fundamentals), Computer Science Core (OOP, Discrete Mathematics, Data Structures), Problem Solving & Competitive Programming (Algorithms & CP), Systems & Engineering (Operating Systems, Networking, Software Engineering & System Analysis/Design), Data & Databases, and Technical Project Management.",
+      ar: "لسهولة التصفح، تُجمع المسارات الـ 12 في مجموعات واضحة تغطي: التأسيس (ما قبل البرمجة وأساسيات البرمجة)، وجوهر علوم الحاسوب (البرمجة الكائنية، الرياضيات المتقطعة، هياكل البيانات)، وحل المشكلات والبرمجة التنافسية، والنظم والهندسة (أنظمة التشغيل، الشبكات، هندسة البرمجيات وتحليل وتصميم النظم)، والبيانات وقواعد البيانات، وإدارة المشاريع التقنية."
     },
-    badge: { en: "9 Paths / 5 Groups", ar: "9 مسارات / 5 مجموعات" }
+    badge: { en: "12 Paths / 39 Modules", ar: "12 مساراً / 39 وحدة" }
   },
   {
     id: "prerequisites-and-locks",
@@ -79,12 +79,12 @@ const HELP_ARTICLES: HelpSectionItem[] = [
     id: "unit-playlist-and-resume",
     category: "navigation",
     title: {
-      en: "How are multi-chapter lessons structured and saved?",
-      ar: "كيف تُبنى الدروس متعددة الفصول وكيف يُحفظ موضع القراءة؟"
+      en: "How are multi-session lessons structured and saved?",
+      ar: "كيف تُبنى الدروس والجلسات وكيف يُحفظ موضع القراءة؟"
     },
     content: {
-      en: "Each of the 48 units follows an interactive playlist of structured sections (Core Theory, Mechanics, Code Walkthrough with expected trace, Interactive Lab, Common Pitfalls, Summary Takeaways, and Verified Study Links). Whenever you navigate between sections, LearnCS persists your LastSectionId in PostgreSQL so reopening any unit resumes right where you left off.",
-      ar: "يتبع كل درس من الوحدات الـ 48 نظام قائمة فصول تفاعلية منظمة تشمل الشرح النظري، آلية التنفيذ، كوداً تطبيقياً، مختبراً بصرياً، الأخطاء الشائعة، الخلاصة، ومراجع دراسة موثقة. وعند تنقلك بين الفصول، يحفظ الخادم موضع آخر فصل (LastSectionId) في PostgreSQL لتعود إليه تلقائياً عند الرجوع للوحدة."
+      en: "Each of the 80 units is broken into 2 to 8 focused sessions ending in a short session knowledge check, with structured sections (Core Theory, Mechanics, Code Walkthrough with expected trace, Interactive Lab, Common Pitfalls, Summary Takeaways, and Verified Study Links). Whenever you navigate between sections or sessions, LearnCS persists your progress in PostgreSQL so reopening any unit resumes cleanly right where you left off.",
+      ar: "تنقسم كل وحدة من الوحدات الـ 80 إلى جلسات دراسية مركزة تنتهي باختبار تحقق سريع للجلسة، مع أقسام منظمة تشمل الشرح النظري، آلية التنفيذ، كوداً تطبيقياً، مختبراً بصرياً، الأخطاء الشائعة، الخلاصة، ومراجع دراسة موثقة. وعند تنقلك بين الفصول والجلسات، يحفظ الخادم تقدمك في PostgreSQL لتعود تلقائياً إلى موضعك عند الرجوع للوحدة."
     },
     badge: { en: "Auto Resume", ar: "استئناف تلقائي" }
   },
@@ -413,8 +413,8 @@ export default function HelpPage() {
           </h3>
           <p className="text-neutral-400 text-sm max-w-xl">
             {isAr
-              ? "استكشف المسارات التسعة و48 وحدة تعلم و480 سؤالاً متوازناً و19 مختبراً تفاعلياً مع تتبع دائم لتقدمك."
-              : "Explore all 9 learning paths, 48 reusable learning units, 480 question bank items, and 19 visual labs with persistent mastery tracking."}
+              ? "استكشف المسارات الـ 12 و80 وحدة تعلم عبر 222 جلسة و1,654 سؤالاً متوازناً مع مختبرات تفاعلية وتتبع دائم لتقدمك."
+              : "Explore all 12 learning paths, 80 reusable learning units across 222 sessions, 1,654 question bank items, and interactive labs with persistent mastery tracking."}
           </p>
         </div>
 

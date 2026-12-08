@@ -1127,16 +1127,37 @@ namespace LearnCS.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("display_order");
 
+                    b.Property<string>("ModuleId")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("module_id");
+
+                    b.Property<string>("PathId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("path_id");
+
                     b.Property<string>("QuestionId")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("question_id");
 
+                    b.Property<string>("ScopeLevel")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("scope_level");
+
                     b.Property<string>("SectionId")
                         .HasMaxLength(160)
                         .HasColumnType("character varying(160)")
                         .HasColumnName("section_id");
+
+                    b.Property<string>("SessionId")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("session_id");
 
                     b.Property<string>("UnitId")
                         .IsRequired()
@@ -1148,9 +1169,12 @@ namespace LearnCS.Infrastructure.Migrations
 
                     b.HasIndex("QuestionId");
 
-                    b.HasIndex("UnitId", "QuestionId", "SectionId")
+                    b.HasIndex("SessionId")
+                        .HasDatabaseName("ix_unit_question_mapping_session_id");
+
+                    b.HasIndex("UnitId", "QuestionId", "SessionId", "SectionId")
                         .IsUnique()
-                        .HasDatabaseName("ix_unit_question_mapping_unique");
+                        .HasDatabaseName("ix_unit_question_mapping_unique_v2");
 
                     b.ToTable("unit_question_mappings", "learning");
                 });
@@ -1331,6 +1355,11 @@ namespace LearnCS.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_required");
 
+                    b.Property<string>("SessionId")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("session_id");
+
                     b.Property<string>("TitleAr")
                         .IsRequired()
                         .HasMaxLength(250)
@@ -1361,10 +1390,102 @@ namespace LearnCS.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("SessionId")
+                        .HasDatabaseName("ix_unit_sections_session_id");
+
                     b.HasIndex("UnitId")
                         .HasDatabaseName("ix_unit_sections_unit_id");
 
                     b.ToTable("unit_sections", "learning");
+                });
+
+            modelBuilder.Entity("LearnCS.Domain.Curriculum.UnitSession", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("id");
+
+                    b.Property<int>("AssessmentQuestionCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("assessment_question_count");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DescriptionAr")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("description_ar");
+
+                    b.Property<string>("DescriptionEn")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("description_en");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("display_order");
+
+                    b.Property<int>("EstimatedMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("estimated_minutes");
+
+                    b.Property<string>("ExternalReferencesJson")
+                        .HasColumnType("text")
+                        .HasColumnName("external_references_json");
+
+                    b.Property<string>("ObjectivesArJson")
+                        .HasColumnType("text")
+                        .HasColumnName("objectives_ar_json");
+
+                    b.Property<string>("ObjectivesEnJson")
+                        .HasColumnType("text")
+                        .HasColumnName("objectives_en_json");
+
+                    b.Property<int>("PassPercentage")
+                        .HasColumnType("integer")
+                        .HasColumnName("pass_percentage");
+
+                    b.Property<int>("PublishStatus")
+                        .HasColumnType("integer")
+                        .HasColumnName("publish_status");
+
+                    b.Property<bool>("RequiresAssessment")
+                        .HasColumnType("boolean")
+                        .HasColumnName("requires_assessment");
+
+                    b.Property<string>("TitleAr")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("title_ar");
+
+                    b.Property<string>("TitleEn")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("title_en");
+
+                    b.Property<string>("UnitId")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("unit_id");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UnitId")
+                        .HasDatabaseName("ix_unit_sessions_unit_id");
+
+                    b.ToTable("unit_sessions", "learning");
                 });
 
             modelBuilder.Entity("LearnCS.Domain.Curriculum.UserSectionProgress", b =>
@@ -1419,6 +1540,70 @@ namespace LearnCS.Infrastructure.Migrations
                         .HasDatabaseName("ix_user_section_progress_user_unit");
 
                     b.ToTable("user_section_progress", "learning");
+                });
+
+            modelBuilder.Entity("LearnCS.Domain.Curriculum.UserSessionProgress", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("AssessmentPassed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("assessment_passed");
+
+                    b.Property<int>("AttemptsCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts_count");
+
+                    b.Property<decimal>("BestScorePercentage")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("best_score_percentage");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<bool>("IsCompleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_completed");
+
+                    b.Property<string>("LastSectionId")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("last_section_id");
+
+                    b.Property<string>("SessionId")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("session_id");
+
+                    b.Property<string>("UnitId")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("unit_id");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "SessionId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_user_session_progress_user_session");
+
+                    b.HasIndex("UserId", "UnitId")
+                        .HasDatabaseName("ix_user_session_progress_user_unit");
+
+                    b.ToTable("user_session_progress", "learning");
                 });
 
             modelBuilder.Entity("LearnCS.Domain.Curriculum.UserUnitProgress", b =>
@@ -3940,6 +4125,11 @@ namespace LearnCS.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("LearnCS.Domain.Curriculum.UnitSession", "Session")
+                        .WithMany("QuestionMappings")
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("LearnCS.Domain.Curriculum.ReusableUnit", "Unit")
                         .WithMany("QuestionMappings")
                         .HasForeignKey("UnitId")
@@ -3947,6 +4137,8 @@ namespace LearnCS.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Question");
+
+                    b.Navigation("Session");
 
                     b.Navigation("Unit");
                 });
@@ -3964,8 +4156,26 @@ namespace LearnCS.Infrastructure.Migrations
 
             modelBuilder.Entity("LearnCS.Domain.Curriculum.UnitSection", b =>
                 {
+                    b.HasOne("LearnCS.Domain.Curriculum.UnitSession", "Session")
+                        .WithMany("Sections")
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("LearnCS.Domain.Curriculum.ReusableUnit", "Unit")
                         .WithMany("Sections")
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Session");
+
+                    b.Navigation("Unit");
+                });
+
+            modelBuilder.Entity("LearnCS.Domain.Curriculum.UnitSession", b =>
+                {
+                    b.HasOne("LearnCS.Domain.Curriculum.ReusableUnit", "Unit")
+                        .WithMany("Sessions")
                         .HasForeignKey("UnitId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -4318,11 +4528,20 @@ namespace LearnCS.Infrastructure.Migrations
                     b.Navigation("QuestionMappings");
 
                     b.Navigation("Sections");
+
+                    b.Navigation("Sessions");
                 });
 
             modelBuilder.Entity("LearnCS.Domain.Curriculum.UnitQuizAttempt", b =>
                 {
                     b.Navigation("Answers");
+                });
+
+            modelBuilder.Entity("LearnCS.Domain.Curriculum.UnitSession", b =>
+                {
+                    b.Navigation("QuestionMappings");
+
+                    b.Navigation("Sections");
                 });
 
             modelBuilder.Entity("LearnCS.Domain.Gamification.Achievement", b =>

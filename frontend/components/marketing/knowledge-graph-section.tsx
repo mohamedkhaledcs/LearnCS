@@ -73,7 +73,7 @@ const NODES: GraphNode[] = [
 
   // Row 6: Software Engineering root
   { id: "swe", label: "Software Engineering", row: 6, col: 0.5, group: "swe",
-    prereqs: ["Programming Fundamentals"], topics: ["SDLC", "Git", "Code Review", "Documentation"],
+    prereqs: ["Programming Fundamentals"], topics: ["SDLC", "System Analysis & SRS", "Git", "Code Review", "Documentation"],
     careerRelevance: ["Production Engineer"] },
 
   // Row 7: SWE branches

@@ -9,7 +9,10 @@ export const PATH_CATEGORIES: Record<string, string> = {
   "algorithms": "Core Computer Science",
   "competitive-programming": "Applied Specializations",
   "databases": "Applied Specializations",
-  "systems-and-engineering": "Applied Specializations"
+  "operating-systems": "Systems & Engineering",
+  "computer-networking": "Systems & Engineering",
+  "software-engineering": "Systems & Engineering",
+  "project-management": "Systems & Engineering"
 };
 
 export const LEARNING_PATHS: Record<string, LearningPath> = {
@@ -46,6 +49,9 @@ export const LEARNING_PATHS: Record<string, LearningPath> = {
         "units": [
           {
             "unitId": "unit-computer-basics-foundations"
+          },
+          {
+            "unitId": "unit-cpu-architecture-cache"
           }
         ]
       },
@@ -212,7 +218,7 @@ export const LEARNING_PATHS: Record<string, LearningPath> = {
     ],
     "recommendedNextPaths": [
       "data-structures",
-      "systems-and-engineering"
+      "software-engineering"
     ],
     "modules": [
       {
@@ -238,12 +244,15 @@ export const LEARNING_PATHS: Record<string, LearningPath> = {
           "ar": "الوراثة والتجريد وتعدد الأشكال"
         },
         "description": {
-          "en": "Is-a hierarchies, abstract classes, interfaces, method overriding, and vtables.",
-          "ar": "شجرة الوراثة، الفئات المجردة، الواجهات، إعادة تعريف الدوال، وربط وقت التشغيل."
+          "en": "Is-a hierarchies, abstract classes, interfaces, method overriding, vtables, generics, and exceptions.",
+          "ar": "شجرة الوراثة، الفئات المجردة، الواجهات، إعادة تعريف الدوال، ربط وقت التشغيل، والأنواع العامة."
         },
         "units": [
           {
             "unitId": "unit-oop-inheritance-polymorphism"
+          },
+          {
+            "unitId": "unit-oop-abstraction-interfaces"
           }
         ]
       },
@@ -435,6 +444,9 @@ export const LEARNING_PATHS: Record<string, LearningPath> = {
             "unitId": "unit-trees-foundations"
           },
           {
+            "unitId": "unit-heaps-priority-queues"
+          },
+          {
             "unitId": "unit-graphs-foundations"
           }
         ]
@@ -469,7 +481,8 @@ export const LEARNING_PATHS: Record<string, LearningPath> = {
     ],
     "recommendedNextPaths": [
       "competitive-programming",
-      "systems-and-engineering"
+      "operating-systems",
+      "software-engineering"
     ],
     "modules": [
       {
@@ -580,7 +593,7 @@ export const LEARNING_PATHS: Record<string, LearningPath> = {
       }
     ],
     "recommendedNextPaths": [
-      "systems-and-engineering"
+      "software-engineering"
     ],
     "modules": [
       {
@@ -678,7 +691,7 @@ export const LEARNING_PATHS: Record<string, LearningPath> = {
       }
     ],
     "recommendedNextPaths": [
-      "systems-and-engineering"
+      "software-engineering"
     ],
     "modules": [
       {
@@ -740,19 +753,19 @@ export const LEARNING_PATHS: Record<string, LearningPath> = {
       }
     ]
   },
-  "systems-and-engineering": {
-    "id": "systems-and-engineering",
+  "operating-systems": {
+    "id": "operating-systems",
     "title": {
-      "en": "OS, Networking & Software Engineering",
-      "ar": "أنظمة التشغيل والشبكات وهندسة البرمجيات"
+      "en": "Operating Systems Internals",
+      "ar": "أنظمة التشغيل وبنيتها الداخلية"
     },
     "description": {
-      "en": "Understand kernel processes, threads, CPU scheduling, virtual memory, TCP/IP networking, DNS/HTTP, clean SOLID architecture, Git, and automated testing.",
-      "ar": "أتقن أعماق أنظمة التشغيل والخيوط والجدولة والذاكرة الافتراضية وبروتوكولات الشبكات والإنترنت ومبادئ الهندسة النظيفة و Git والاختبارات."
+      "en": "Master kernel architecture, processes & threads, CPU scheduling algorithms, synchronization, deadlocks, memory & virtual memory, file systems, I/O, and security.",
+      "ar": "أتقن معمارية النواة والعمليات والخيوط وخوارزميات جدولة المعالج والتزامن وحالات الاختناق وإدارة الذاكرة والذاكرة الافتراضية وأنظمة الملفات والإدخال والإخراج والأمان."
     },
     "targetAudience": {
-      "en": "Backend and full-stack engineers mastering systems & software craft",
-      "ar": "مهندسو البرمجيات الساعون لفهم الأنظمة العميقة والهندسة النظيفة"
+      "en": "CS undergraduates and systems/backend engineers building kernel-level intuition",
+      "ar": "طلاب علوم الحاسوب ومهندسو الأنظمة الساعون لفهم أعماق أنظمة التشغيل"
     },
     "prerequisites": [
       {
@@ -766,66 +779,323 @@ export const LEARNING_PATHS: Record<string, LearningPath> = {
         ]
       }
     ],
+    "recommendedNextPaths": [
+      "computer-networking",
+      "software-engineering"
+    ],
+    "modules": [
+      {
+        "id": "module-os-kernel-processes",
+        "title": {
+          "en": "OS Architecture, Processes & Threads",
+          "ar": "معمارية نظام التشغيل والعمليات والخيوط"
+        },
+        "description": {
+          "en": "User vs kernel mode, system calls, kernel designs, process control blocks, context switching, and multithreading.",
+          "ar": "وضع المستخدم مقابل النواة، نداءات النظام، تصميمات النواة، جدول العملية PCB، وتبديل السياق والخيوط."
+        },
+        "units": [
+          { "unitId": "unit-os-intro-architecture" },
+          { "unitId": "unit-os-processes-threads" }
+        ]
+      },
+      {
+        "id": "module-os-scheduling-concurrency",
+        "title": {
+          "en": "CPU Scheduling, Synchronization & Deadlocks",
+          "ar": "جدولة المعالج والتزامن وحالات الاختناق"
+        },
+        "description": {
+          "en": "FCFS, SJF/SRTF, Priority, Round Robin, MLFQ scheduling, mutexes, semaphores, Coffman conditions, and Banker's algorithm.",
+          "ar": "خوارزميات الجدولة الثمانية، الأقفال والسيمافور، شروط الاختناق الأربعة، وخوارزمية المصرفي."
+        },
+        "units": [
+          { "unitId": "unit-os-cpu-scheduling" },
+          { "unitId": "unit-os-synchronization" },
+          { "unitId": "unit-os-deadlocks" }
+        ]
+      },
+      {
+        "id": "module-os-memory-storage",
+        "title": {
+          "en": "Memory Management, Paging & File Systems",
+          "ar": "إدارة الذاكرة والصفحات وأنظمة الملفات"
+        },
+        "description": {
+          "en": "Contiguous allocation, fragmentation, segmentation, multi-level paging, TLB, page replacement, inodes, and journaling.",
+          "ar": "تخصيص الذاكرة والتجزؤ والتقسيم، الصفحات متعددة المستويات، TLB، استبدال الصفحات، وبنية الملفات."
+        },
+        "units": [
+          { "unitId": "unit-os-memory-management" },
+          { "unitId": "unit-os-virtual-memory" },
+          { "unitId": "unit-os-file-systems" }
+        ]
+      },
+      {
+        "id": "module-os-io-security",
+        "title": {
+          "en": "I/O Subsystems, Protection & Security",
+          "ar": "أنظمة الإدخال والإخراج والحماية والأمان"
+        },
+        "description": {
+          "en": "Interrupts, DMA controllers, disk scheduling, least privilege, ACLs, capability lists, and OS hardening.",
+          "ar": "المقاطعات والوصول المباشر للذاكرة DMA وجدولة الأقراص وقوائم الصلاحيات وتأمين النظام."
+        },
+        "units": [
+          { "unitId": "unit-os-io-management" },
+          { "unitId": "unit-os-protection-security" }
+        ]
+      }
+    ]
+  },
+  "computer-networking": {
+    "id": "computer-networking",
+    "title": {
+      "en": "Computer Networking & Web Protocols",
+      "ar": "شبكات الحاسوب وبروتوكولات الويب"
+    },
+    "description": {
+      "en": "Understand layered OSI/TCP-IP networking from Ethernet frames and CIDR subnetting to TCP congestion control, DNS, HTTP/TLS, sockets, and security.",
+      "ar": "افهم الشبكات من الإطارات الفيزيائية وتقسيم IP/CIDR إلى تحكم الازدحام في TCP وبروتوكولات DNS وHTTP وTLS والمقابس والأمن الشبكي."
+    },
+    "targetAudience": {
+      "en": "Backend, cloud, and security engineers working across distributed networks",
+      "ar": "مهندسو الواجهات الخلفية والسحابة وأمن الشبكات"
+    },
+    "prerequisites": [
+      {
+        "enforcement": "recommended",
+        "logicalOperator": "all",
+        "conditions": [
+          {
+            "type": "path",
+            "targetId": "pre-programming"
+          }
+        ]
+      }
+    ],
+    "recommendedNextPaths": [
+      "software-engineering"
+    ],
+    "modules": [
+      {
+        "id": "module-net-models-link",
+        "title": {
+          "en": "Protocol Stack & Data Link Switching",
+          "ar": "طبقات البروتوكول وربط البيانات"
+        },
+        "description": {
+          "en": "OSI & TCP/IP encapsulation, Ethernet framing, MAC tables, ARP resolution, switches, and VLANs.",
+          "ar": "تغليف الحزم في OSI وTCP/IP وإطارات Ethernet وعناوين MAC وبروتوكول ARP."
+        },
+        "units": [
+          { "unitId": "unit-networking-protocols" },
+          { "unitId": "unit-net-datalink-switching" }
+        ]
+      },
+      {
+        "id": "module-net-routing-transport",
+        "title": {
+          "en": "IP Routing & Transport Reliability",
+          "ar": "التوجيه عبر IP وموثوقية طبقة النقل"
+        },
+        "description": {
+          "en": "CIDR subnetting, NAT, OSPF/BGP routing, UDP multiplexing, and TCP handshakes & congestion control.",
+          "ar": "تقسيم الشبكات CIDR والترجمة NAT والتوجيه وطرق TCP وUDP."
+        },
+        "units": [
+          { "unitId": "unit-net-ip-routing" },
+          { "unitId": "unit-net-transport-tcp-udp" }
+        ]
+      },
+      {
+        "id": "module-net-app-security",
+        "title": {
+          "en": "Application Protocols, Sockets & Security",
+          "ar": "بروتوكولات التطبيقات والمقابس والأمان"
+        },
+        "description": {
+          "en": "DNS resolution, HTTP/1.1/2/3, TLS/HTTPS handshakes, socket APIs, firewalls, VPNs, and attack mitigation.",
+          "ar": "تحليل DNS وبروتوكولات HTTP وTLS وواجهات المقابس وجدران الحماية."
+        },
+        "units": [
+          { "unitId": "unit-networking-http-dns" },
+          { "unitId": "unit-net-security-sockets" }
+        ]
+      }
+    ]
+  },
+  "software-engineering": {
+    "id": "software-engineering",
+    "title": {
+      "en": "Software Engineering & System Design",
+      "ar": "هندسة البرمجيات وتصميم الأنظمة"
+    },
+    "description": {
+      "en": "Learn disciplined software engineering: SDLC, requirements & SRS, UML modeling, clean architecture, SOLID, System Design, Agile, testing, QA, Git, CI/CD, and maintenance.",
+      "ar": "تعلّم هندسة البرمجيات الاحترافية: دورة الحياة والمتطلبات وUML والمعمارية النظيفة وتصميم الأنظمة وAgile والاختبارات وضمان الجودة وGit وCI/CD والصيانة."
+    },
+    "targetAudience": {
+      "en": "Full-stack engineers, tech leads, and architects delivering reliable production software",
+      "ar": "مهندسو البرمجيات وقادة الفرق ومصممو الأنظمة"
+    },
+    "prerequisites": [
+      {
+        "enforcement": "hard_lock",
+        "logicalOperator": "all",
+        "conditions": [
+          {
+            "type": "path",
+            "targetId": "programming-fundamentals"
+          }
+        ]
+      }
+    ],
+    "recommendedNextPaths": [
+      "project-management"
+    ],
+    "modules": [
+      {
+        "id": "module-se-lifecycle-requirements",
+        "title": {
+          "en": "SE Foundations, SDLC & Requirements",
+          "ar": "أسس هندسة البرمجيات ودورة الحياة والمتطلبات"
+        },
+        "description": {
+          "en": "Software engineering craft, Waterfall/V-Model/Iterative lifecycles, requirements elicitation, and IEEE SRS specification.",
+          "ar": "مبادئ الهندسة البرمجية ونماذج SDLC وهندسة المتطلبات ووثيقة SRS."
+        },
+        "units": [
+          { "unitId": "unit-se-fundamentals" },
+          { "unitId": "unit-se-sdlc" },
+          { "unitId": "unit-se-requirements" },
+          { "unitId": "unit-se-system-analysis" },
+          { "unitId": "unit-se-srs" }
+        ]
+      },
+      {
+        "id": "module-se-architecture-design",
+        "title": {
+          "en": "UML, Software Architecture & System Design",
+          "ar": "النمذجة بـ UML والمعمارية وتصميم الأنظمة"
+        },
+        "description": {
+          "en": "UML diagrams, architectural patterns, shared SOLID/Design Patterns, and distributed scalability case studies.",
+          "ar": "مخططات UML وأنماط المعمارية ومبادئ SOLID المشتركة وتصميم الأنظمة الموزعة."
+        },
+        "units": [
+          { "unitId": "unit-se-uml-modeling" },
+          { "unitId": "unit-se-architecture" },
+          { "unitId": "unit-se-design-principles" },
+          { "unitId": "unit-system-design" },
+          { "unitId": "unit-system-design-distributed" }
+        ]
+      },
+      {
+        "id": "module-se-agile-testing-qa",
+        "title": {
+          "en": "Agile & Scrum, Software Testing & QA",
+          "ar": "المنهجيات الرشيقة والاختبارات وضمان الجودة"
+        },
+        "description": {
+          "en": "Scrum ceremonies & Kanban flow, Testing Pyramid & TDD, code reviews, static analysis, and quality assurance.",
+          "ar": "إطار Scrum وKanban وهرم الاختبارات والتطوير الموجه بالاختبار ومراجعة الشيفرة وضمان الجودة."
+        },
+        "units": [
+          { "unitId": "unit-se-agile-scrum" },
+          { "unitId": "unit-se-testing-methodologies" },
+          { "unitId": "unit-se-quality-assurance" }
+        ]
+      },
+      {
+        "id": "module-se-delivery-evolution",
+        "title": {
+          "en": "Version Control, CI/CD & Maintenance",
+          "ar": "التحكم بالإصدارات والتكامل المستمر والصيانة"
+        },
+        "description": {
+          "en": "Git DAG & team branching workflows, automated CI/CD pipelines, deployment strategies, refactoring, and maintenance.",
+          "ar": "نظام Git والتفريع والدمج وخطوط CI/CD والنشر الآمن وصيانة البرمجيات."
+        },
+        "units": [
+          { "unitId": "unit-se-version-control" },
+          { "unitId": "unit-se-cicd-deployment" },
+          { "unitId": "unit-se-maintenance-evolution" }
+        ]
+      }
+    ]
+  },
+  "project-management": {
+    "id": "project-management",
+    "title": {
+      "en": "Software Project Management & Delivery",
+      "ar": "إدارة المشاريع البرمجية وتسليم المنتجات"
+    },
+    "description": {
+      "en": "Lead engineering teams cleanly from project charter and WBS scope planning to estimation, Critical Path scheduling, Agile/Kanban flow, and risk governance.",
+      "ar": "قُد الفرق الهندسية باحترافية من ميثاق المشروع وتفكيك النطاق WBS إلى التقدير الزمني والمسار الحرج وإدارة المخاطر ومنهجيات Agile وKanban."
+    },
+    "targetAudience": {
+      "en": "Tech leads, engineering managers, Scrum Masters, and product-minded developers",
+      "ar": "قادة الفرق ومديرو المشاريع التقنية والمطورون الطامحون لإدارة المنتجات البرمجية"
+    },
+    "prerequisites": [
+      {
+        "enforcement": "recommended",
+        "logicalOperator": "all",
+        "conditions": [
+          {
+            "type": "path",
+            "targetId": "software-engineering"
+          }
+        ]
+      }
+    ],
     "recommendedNextPaths": [],
     "modules": [
       {
-        "id": "module-sys-os",
+        "id": "module-pm-initiation-planning",
         "title": {
-          "en": "Operating Systems Internals",
-          "ar": "أعماق أنظمة التشغيل"
+          "en": "Project Charter, Scope & Effort Estimation",
+          "ar": "ميثاق المشروع وتحديد النطاق وتقدير الجهد"
         },
         "description": {
-          "en": "Processes, threads, synchronization, CPU scheduling lab, paging, and filesystems.",
-          "ar": "العمليات والخيوط والتزامن ومحاكي جدولة المعالج والذاكرة الافتراضية."
+          "en": "Iron Triangle tradeoffs, project charter, Work Breakdown Structure (WBS), Story Points, PERT, and Critical Path scheduling.",
+          "ar": "مثلث القيود، ميثاق المشروع، هيكل تفكيك العمل WBS، نقاط القصة، وتقنيات PERT والمسار الحرج."
         },
         "units": [
-          {
-            "unitId": "unit-os-processes-threads"
-          },
-          {
-            "unitId": "unit-os-cpu-scheduling"
-          },
-          {
-            "unitId": "unit-os-virtual-memory"
-          }
+          { "unitId": "unit-pm-initiation-scope" },
+          { "unitId": "unit-pm-estimation-scheduling" }
         ]
       },
       {
-        "id": "module-sys-networking",
+        "id": "module-pm-agile-lean",
         "title": {
-          "en": "Computer Networking & Web Protocols",
-          "ar": "شبكات الحاسوب وبروتوكولات الويب"
+          "en": "Agile Delivery, Scrum & Kanban Flow",
+          "ar": "التسليم الرشيق Scrum وتدفق Kanban"
         },
         "description": {
-          "en": "OSI/TCP-IP layers, ARP/IP/TCP/UDP, TLS/HTTPS, and packet lifecycle lab.",
-          "ar": "نموذجا OSI و TCP/IP والتوجيه وبروتوكولات الويب مع مختبر الحزم."
+          "en": "Shared Scrum ceremonies alongside Kanban WIP limits, Little's Law, cycle time, and release predictability.",
+          "ar": "إطار Scrum المشترك إلى جانب حدود العمل الجاري WIP وقانون ليتل وزمن الدورة وموثوقية التسليم."
         },
         "units": [
-          {
-            "unitId": "unit-networking-protocols"
-          },
-          {
-            "unitId": "unit-networking-http-dns"
-          }
+          { "unitId": "unit-se-agile-scrum" },
+          { "unitId": "unit-pm-kanban-metrics" }
         ]
       },
       {
-        "id": "module-sys-software-craft",
+        "id": "module-pm-governance-risk",
         "title": {
-          "en": "Architecture, Design Patterns, Git & Testing",
-          "ar": "المعمارية النظيفة وأنماط التصميم و Git والاختبار"
+          "en": "Risk Management, Stakeholders & Lifecycle",
+          "ar": "إدارة المخاطر وأصحاب المصلحة ودورة الحياة"
         },
         "description": {
-          "en": "Shared SOLID & Design Patterns alongside SDLC, Git branching, and the Testing Pyramid.",
-          "ar": "مبادئ SOLID وأنماط التصميم مع دورة حياة البرمجيات و Git وهرم الاختبارات."
+          "en": "Risk registers, scope-creep prevention, blameless postmortems, stakeholder mapping, and shared SDLC governance.",
+          "ar": "سجل المخاطر ومنع زحف النطاق وتحليل الحوادث وإدارة أصحاب المصلحة وحوكمة دورة الحياة."
         },
         "units": [
-          {
-            "unitId": "unit-se-design-principles"
-          },
-          {
-            "unitId": "unit-se-testing-methodologies"
-          }
+          { "unitId": "unit-pm-risk-stakeholders" },
+          { "unitId": "unit-se-sdlc" }
         ]
       }
     ]

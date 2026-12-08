@@ -19,7 +19,7 @@ export const CAREER_TRACKS: Record<CareerPreferenceDimension, CareerTrack> = {
       en: "Architect robust server-side APIs, microservices, business logic, and transactional data flows.",
       ar: "تصميم واجهات برمجة التطبيقات، الخدمات المصغرة، منطق الأعمال، وتدفق البيانات."
     },
-    recommendedPathIds: ["programming-fundamentals", "data-structures", "databases", "systems-and-engineering"],
+    recommendedPathIds: ["programming-fundamentals", "data-structures", "databases", "software-engineering", "project-management"],
     keySkills: ["C# / .NET", "Node.js", "PostgreSQL", "REST / GraphQL", "Authentication", "Caching"]
   },
 
@@ -30,7 +30,7 @@ export const CAREER_TRACKS: Record<CareerPreferenceDimension, CareerTrack> = {
       en: "Engineer low-level operating systems, memory managers, compilers, and hardware interfaces.",
       ar: "هندسة أنظمة التشغيل منخفضة المستوى، إدارة الذاكرة، المترجمات، والتعامل المباشر مع الـ Hardware."
     },
-    recommendedPathIds: ["pre-programming", "programming-fundamentals", "systems-and-engineering"],
+    recommendedPathIds: ["pre-programming", "programming-fundamentals", "operating-systems"],
     keySkills: ["C / C++", "Rust", "Virtual Memory", "Concurrency", "Linux Kernel", "Assembly"]
   },
 
@@ -63,7 +63,7 @@ export const CAREER_TRACKS: Record<CareerPreferenceDimension, CareerTrack> = {
       en: "Defend computer networks, conduct security audits, protect sensitive data, and mitigate vulnerabilities.",
       ar: "حماية الشبكات الحاسوبية، تدقيق الأمان، حماية البيانات الحساسة، وسد الثغرات."
     },
-    recommendedPathIds: ["pre-programming", "systems-and-engineering", "databases"],
+    recommendedPathIds: ["pre-programming", "computer-networking", "operating-systems", "databases"],
     keySkills: ["Network Protocols", "Cryptography", "Penetration Testing", "Security Architecture"]
   },
 
@@ -74,7 +74,7 @@ export const CAREER_TRACKS: Record<CareerPreferenceDimension, CareerTrack> = {
       en: "Automate CI/CD pipelines, container orchestration, cloud infrastructure, and observability.",
       ar: "أتمتة خطوط التكامل والنشر، إدارة الحاويات، البنية التحتية السحابية، والمراقبة."
     },
-    recommendedPathIds: ["programming-fundamentals", "systems-and-engineering", "databases"],
+    recommendedPathIds: ["programming-fundamentals", "operating-systems", "computer-networking", "software-engineering", "project-management", "databases"],
     keySkills: ["Docker", "Kubernetes", "CI/CD", "Linux", "Cloud (AWS/Azure)", "Monitoring"]
   },
 

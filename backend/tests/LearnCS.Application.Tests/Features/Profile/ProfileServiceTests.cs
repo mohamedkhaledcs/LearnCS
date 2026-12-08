@@ -173,6 +173,23 @@ public class ProfileServiceTests
     }
 
     [Fact]
+    public async Task UpdateMySettingsAsync_InvalidLanguageOrTheme_ReturnsInvalidInputFailure()
+    {
+        var userId = Guid.NewGuid();
+        var badLang = await _sut.UpdateMySettingsAsync(
+            userId,
+            new UpdateSettingsRequest("fr", "dark", true, true, false));
+        Assert.False(badLang.IsSuccess);
+        Assert.Equal("INVALID_INPUT", badLang.ErrorCode);
+
+        var badTheme = await _sut.UpdateMySettingsAsync(
+            userId,
+            new UpdateSettingsRequest("en", "neon", true, true, false));
+        Assert.False(badTheme.IsSuccess);
+        Assert.Equal("INVALID_INPUT", badTheme.ErrorCode);
+    }
+
+    [Fact]
     public void SecurityTest_UserProfileDto_NeverExposesSensitiveDataFields()
     {
         // Verify via Reflection that UserProfileDto does not contain sensitive security properties

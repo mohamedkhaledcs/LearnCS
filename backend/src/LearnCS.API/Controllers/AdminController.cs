@@ -55,6 +55,7 @@ public class AdminController(AppDbContext db) : ApiControllerBase
 
         var pathsCount = await db.CurriculumPaths.CountAsync(cancellationToken);
         var unitsCount = await db.ReusableUnits.CountAsync(cancellationToken);
+        var sessionsCount = await db.UnitSessions.CountAsync(cancellationToken);
         var sectionsCount = await db.UnitSections.CountAsync(cancellationToken);
         var questionsCount = await db.QuestionBankItems.CountAsync(cancellationToken);
 
@@ -99,6 +100,7 @@ public class AdminController(AppDbContext db) : ApiControllerBase
             {
                 Paths = pathsCount,
                 Units = unitsCount,
+                Sessions = sessionsCount,
                 Sections = sectionsCount,
                 Questions = questionsCount
             },
@@ -834,10 +836,18 @@ public class AdminController(AppDbContext db) : ApiControllerBase
             .ToListAsync(cancellationToken);
 
         var allUnits = await db.ReusableUnits
+            .Include(u => u.Sessions.OrderBy(ss => ss.DisplayOrder))
             .Include(u => u.Sections.OrderBy(s => s.DisplayOrder))
             .AsNoTracking()
             .OrderBy(u => u.Id)
             .ToListAsync(cancellationToken);
+
+        var sessionQCounts = await db.UnitQuestionMappings
+            .AsNoTracking()
+            .Where(m => m.SessionId != null)
+            .GroupBy(m => m.SessionId!)
+            .Select(g => new { SessionId = g.Key, Count = g.Select(x => x.QuestionId).Distinct().Count() })
+            .ToDictionaryAsync(x => x.SessionId, x => x.Count, StringComparer.OrdinalIgnoreCase, cancellationToken);
 
         object MapUnitDto(ReusableUnit u)
         {
@@ -863,9 +873,27 @@ public class AdminController(AppDbContext db) : ApiControllerBase
                 ExternalReferences = TryReadJson<List<object>>(u.ExternalReferencesJson) ?? [],
                 ObjectivesEn = TryReadList(u.ObjectivesEnJson),
                 ObjectivesAr = TryReadList(u.ObjectivesArJson),
+                Sessions = u.Sessions.OrderBy(ss => ss.DisplayOrder).Select(ss =>
+                {
+                    sessionQCounts.TryGetValue(ss.Id, out var sqCount);
+                    return new
+                    {
+                        ss.Id,
+                        ss.TitleEn,
+                        ss.TitleAr,
+                        ss.DisplayOrder,
+                        ss.EstimatedMinutes,
+                        ss.RequiresAssessment,
+                        ss.AssessmentQuestionCount,
+                        ss.PassPercentage,
+                        MappedQuestionsCount = sqCount,
+                        SectionsCount = u.Sections.Count(s => string.Equals(s.SessionId, ss.Id, StringComparison.OrdinalIgnoreCase))
+                    };
+                }),
                 Sections = u.Sections.OrderBy(s => s.DisplayOrder).Select(s => new
                 {
                     s.Id,
+                    s.SessionId,
                     s.Type,
                     s.TitleEn,
                     s.TitleAr,
@@ -1096,12 +1124,14 @@ public class AdminController(AppDbContext db) : ApiControllerBase
             request.CodeExplanationEn,
             request.CodeExplanationAr,
             request.ExpectedOutput,
-            request.InteractiveModuleId
+            request.InteractiveModuleId,
+            null,
+            request.SessionId
         );
         db.UnitSections.Add(section);
         db.AuditLogs.Add(AuditLog.Create("UnitSectionCreated", "UnitSection", GetUserId(), newValues: id, actorUserId: GetUserId(), details: $"Added section {id} to {unitId}"));
         await db.SaveChangesAsync(cancellationToken);
-        return Created($"/api/curriculum/units/{unitId}", new { section.Id, section.UnitId, section.TitleEn, section.TitleAr, section.DisplayOrder });
+        return Created($"/api/curriculum/units/{unitId}", new { section.Id, section.UnitId, section.SessionId, section.TitleEn, section.TitleAr, section.DisplayOrder });
     }
 
     [HttpPut("curriculum/sections/{sectionId}")]
@@ -1126,7 +1156,8 @@ public class AdminController(AppDbContext db) : ApiControllerBase
             request.CodeExplanationAr,
             request.ExpectedOutput,
             request.InteractiveModuleId,
-            section.InlineQuestionsJson
+            section.InlineQuestionsJson,
+            request.SessionId
         );
         db.AuditLogs.Add(AuditLog.Create("UnitSectionUpdated", "UnitSection", GetUserId(), newValues: section.Id, actorUserId: GetUserId(), details: $"Updated section {section.Id}"));
         await db.SaveChangesAsync(cancellationToken);
@@ -1237,7 +1268,7 @@ public class AdminController(AppDbContext db) : ApiControllerBase
             var unitId = request.AttachToUnitId.Trim().ToLowerInvariant();
             if (await db.ReusableUnits.AnyAsync(u => u.Id == unitId, cancellationToken))
             {
-                db.UnitQuestionMappings.Add(UnitQuestionMapping.Create(unitId, id, request.AttachToSectionId, 999));
+                db.UnitQuestionMappings.Add(UnitQuestionMapping.Create(unitId, id, request.AttachToSectionId, 999, request.AttachToSessionId));
             }
         }
 
@@ -1288,9 +1319,9 @@ public class AdminController(AppDbContext db) : ApiControllerBase
         {
             var unitId = request.AttachToUnitId.Trim().ToLowerInvariant();
             if (await db.ReusableUnits.AnyAsync(u => u.Id == unitId, cancellationToken)
-                && !await db.UnitQuestionMappings.AnyAsync(m => m.UnitId == unitId && m.QuestionId == item.Id, cancellationToken))
+                && !await db.UnitQuestionMappings.AnyAsync(m => m.UnitId == unitId && m.QuestionId == item.Id && m.SessionId == request.AttachToSessionId, cancellationToken))
             {
-                db.UnitQuestionMappings.Add(UnitQuestionMapping.Create(unitId, item.Id, request.AttachToSectionId, 999));
+                db.UnitQuestionMappings.Add(UnitQuestionMapping.Create(unitId, item.Id, request.AttachToSectionId, 999, request.AttachToSessionId));
             }
         }
 
@@ -1337,8 +1368,19 @@ public class AdminController(AppDbContext db) : ApiControllerBase
             {
                 u.Id,
                 u.TitleEn,
+                SessionsCount = u.Sessions.Count,
                 SectionsCount = u.Sections.Count,
-                MappedQuestionsCount = u.QuestionMappings.Count
+                MappedQuestionsCount = u.QuestionMappings.Select(m => m.QuestionId).Distinct().Count()
+            })
+            .ToListAsync(cancellationToken);
+
+        var sessionCoverage = await db.UnitSessions.AsNoTracking()
+            .Select(s => new
+            {
+                s.Id,
+                s.UnitId,
+                s.TitleEn,
+                MappedQuestionsCount = s.QuestionMappings.Select(m => m.QuestionId).Distinct().Count()
             })
             .ToListAsync(cancellationToken);
 
@@ -1347,9 +1389,12 @@ public class AdminController(AppDbContext db) : ApiControllerBase
             TotalQuestions = byDomain.Sum(d => d.Total),
             TotalDomains = byDomain.Count,
             TotalUnits = unitCoverage.Count,
+            TotalSessions = sessionCoverage.Count,
             UnitsWithQuestions = unitCoverage.Count(u => u.MappedQuestionsCount > 0),
+            SessionsWithQuestions = sessionCoverage.Count(s => s.MappedQuestionsCount > 0),
             Domains = byDomain,
-            UnitsNeedingQuestions = unitCoverage.Where(u => u.MappedQuestionsCount == 0).ToList()
+            UnitsNeedingQuestions = unitCoverage.Where(u => u.MappedQuestionsCount == 0).ToList(),
+            SessionsNeedingQuestions = sessionCoverage.Where(s => s.MappedQuestionsCount == 0).ToList()
         });
     }
 
@@ -1460,7 +1505,8 @@ public record AdminUpsertSectionRequest(
     string? CodeExplanationEn = null,
     string? CodeExplanationAr = null,
     string? ExpectedOutput = null,
-    string? InteractiveModuleId = null
+    string? InteractiveModuleId = null,
+    string? SessionId = null
 );
 public record AdminQuestionOptionInput(string Key, string TextEn, string TextAr, bool IsCorrect);
 public record AdminUpsertQuestionRequest(
@@ -1478,6 +1524,7 @@ public record AdminUpsertQuestionRequest(
     string? CodeLanguage,
     List<AdminQuestionOptionInput> Options,
     string? AttachToUnitId = null,
-    string? AttachToSectionId = null
+    string? AttachToSectionId = null,
+    string? AttachToSessionId = null
 );
 public record ReviewSubscriptionRequestBody(string? Note = null);

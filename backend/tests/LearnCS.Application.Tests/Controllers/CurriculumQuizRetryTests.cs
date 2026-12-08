@@ -212,4 +212,115 @@ public class CurriculumQuizRetryTests : IDisposable
             .First(s => s.GetProperty("Id").GetString() == "sec-2");
         Assert.False(sec2.GetProperty("IsCompleted").GetBoolean());
     }
+
+    [Fact]
+    public async Task SessionUnlockAndScopedAssessments_EnforcesSequentialOrderAndStrictQuestionScope()
+    {
+        var userId = Guid.NewGuid();
+        SetUser(userId);
+
+        // Seed multi-session unit + unrelated unit to verify strict isolation
+        var sessUnit = ReusableUnit.Create("unit-sess", "concept-test", "Sessions Unit", "وحدة الجلسات", "Desc", "وصف", "beginner", 60, "[]", quizPassPercentage: 60, quizQuestionCount: 4);
+        var foreignUnit = ReusableUnit.Create("unit-foreign", "concept-test", "Foreign Unit", "وحدة أخرى", "Desc", "وصف", "beginner", 30, "[]", quizPassPercentage: 60, quizQuestionCount: 3);
+        _db.ReusableUnits.AddRange(sessUnit, foreignUnit);
+
+        var s1 = UnitSession.Create("sess-1", "unit-sess", "Session 1", "الجلسة 1", "D1", "و1", 1, 20, true, 2, 100);
+        var s2 = UnitSession.Create("sess-2", "unit-sess", "Session 2", "الجلسة 2", "D2", "و2", 2, 20, true, 2, 100);
+        _db.UnitSessions.AddRange(s1, s2);
+
+        _db.UnitSections.AddRange(
+            UnitSection.Create("s1-sec1", "unit-sess", "theory", "S1 Sec1", "ج1 ق1", "Body", "محتوى", 1, true, sessionId: "sess-1"),
+            UnitSection.Create("s2-sec1", "unit-sess", "theory", "S2 Sec1", "ج2 ق1", "Secret S2 Content", "محتوى 2", 1, true, sessionId: "sess-2")
+        );
+
+        foreach (var (qid, targetSess, targetUnit) in new[]
+        {
+            ("Q-S1-1", (string?)"sess-1", "unit-sess"),
+            ("Q-S1-2", (string?)"sess-1", "unit-sess"),
+            ("Q-S2-1", (string?)"sess-2", "unit-sess"),
+            ("Q-S2-2", (string?)"sess-2", "unit-sess"),
+            ("Q-FOR-1", (string?)null, "unit-foreign")
+        })
+        {
+            _db.QuestionBankItems.Add(QuestionBankItem.Create(qid, "Algorithms", "T", "Sub", "easy", "concept", qid, qid, "Exp", "شرح"));
+            _db.QuestionBankOptions.AddRange(
+                QuestionBankOption.Create(qid, "a", "A", "أ", true, 0),
+                QuestionBankOption.Create(qid, "b", "B", "ب", false, 1)
+            );
+            _db.UnitQuestionMappings.Add(UnitQuestionMapping.Create(targetUnit, qid, null, 1, targetSess));
+        }
+        await _db.SaveChangesAsync();
+
+        // 1. Session 2 cannot be accessed or started directly before passing Session 1
+        var s2GetBlocked = await _controller.GetSession("sess-2", CancellationToken.None);
+        Assert.Equal(403, Assert.IsType<ObjectResult>(s2GetBlocked).StatusCode);
+
+        var s2StartBlocked = await _controller.StartSessionAssessment("sess-2", new StartSessionAssessmentRequest(), CancellationToken.None);
+        Assert.Equal(403, Assert.IsType<ObjectResult>(s2StartBlocked).StatusCode);
+
+        var s2SecCompleteBlocked = await _controller.CompleteSection("s2-sec1", new CompleteSectionRequest(), CancellationToken.None);
+        Assert.Equal(403, Assert.IsType<ObjectResult>(s2SecCompleteBlocked).StatusCode);
+
+        // 2. GetUnit masks locked Session 2 section content
+        var initialUnit = ToJsonElement(await _controller.GetUnit("unit-sess", CancellationToken.None));
+        var sessionsArr = initialUnit.GetProperty("Sessions").EnumerateArray().ToList();
+        Assert.True(sessionsArr[0].GetProperty("IsUnlocked").GetBoolean());
+        Assert.False(sessionsArr[1].GetProperty("IsUnlocked").GetBoolean());
+        Assert.Equal("", sessionsArr[1].GetProperty("Sections")[0].GetProperty("Content").GetProperty("en").GetString());
+
+        // 3. Cannot start Session 1 assessment before completing its required section
+        var s1BeforeSec = await _controller.StartSessionAssessment("sess-1", new StartSessionAssessmentRequest(), CancellationToken.None);
+        Assert.IsType<BadRequestObjectResult>(s1BeforeSec);
+
+        // 4. Complete Session 1 required section, then start Session 1 assessment (must only contain Q-S1-* questions)
+        await _controller.CompleteSection("s1-sec1", new CompleteSectionRequest(), CancellationToken.None);
+        var s1Start = ToJsonElement(await _controller.StartSessionAssessment("sess-1", new StartSessionAssessmentRequest(), CancellationToken.None));
+        var s1AttemptId = s1Start.GetProperty("AttemptId").GetGuid();
+        var s1QIds = s1Start.GetProperty("Questions").EnumerateArray().Select(q => q.GetProperty("Id").GetString()!).ToList();
+        Assert.All(s1QIds, id => Assert.StartsWith("Q-S1-", id));
+
+        // 5. Reject foreign question ID on submission
+        var tamperedRes = await _controller.SubmitSessionAssessment(
+            "sess-1",
+            new SubmitUnitQuizRequest(s1AttemptId, new() { new("Q-FOR-1", "a") }, 10),
+            CancellationToken.None);
+        Assert.IsType<BadRequestObjectResult>(tamperedRes);
+
+        // 6. Fail Session 1 assessment -> Session 2 stays locked
+        var failRes = ToJsonElement(await _controller.SubmitSessionAssessment(
+            "sess-1",
+            new SubmitUnitQuizRequest(s1AttemptId, s1QIds.Select(id => new QuizAnswerSubmissionDto(id, "b")).ToList(), 15),
+            CancellationToken.None));
+        Assert.False(failRes.GetProperty("Passed").GetBoolean());
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await _controller.GetSession("sess-2", CancellationToken.None)).StatusCode);
+
+        // 7. Pass Session 1 retry -> Session 2 unlocks immediately & only 1 progress row exists
+        var s1StartRetry = ToJsonElement(await _controller.StartSessionAssessment("sess-1", new StartSessionAssessmentRequest(), CancellationToken.None));
+        var s1RetryId = s1StartRetry.GetProperty("AttemptId").GetGuid();
+        var s1RetryQs = s1StartRetry.GetProperty("Questions").EnumerateArray().Select(q => q.GetProperty("Id").GetString()!).ToList();
+        var passRes = ToJsonElement(await _controller.SubmitSessionAssessment(
+            "sess-1",
+            new SubmitUnitQuizRequest(s1RetryId, s1RetryQs.Select(id => new QuizAnswerSubmissionDto(id, "a")).ToList(), 20),
+            CancellationToken.None));
+        Assert.True(passRes.GetProperty("Passed").GetBoolean());
+        Assert.Equal("sess-2", passRes.GetProperty("UnlockedNextSessionId").GetString());
+        Assert.Equal(1, await _db.UserSessionProgresses.CountAsync(p => p.UserId == userId && p.SessionId == "sess-1"));
+
+        // 8. Session 2 is now accessible, while Unit Quiz stays blocked until Session 2 passes
+        Assert.IsType<OkObjectResult>(await _controller.GetSession("sess-2", CancellationToken.None));
+        Assert.IsType<BadRequestObjectResult>(await _controller.StartUnitQuiz("unit-sess", new StartUnitQuizRequest(), CancellationToken.None));
+
+        // Pass Session 2 -> Unit Quiz unlocks and draws ONLY from unit-sess questions
+        await _controller.CompleteSection("s2-sec1", new CompleteSectionRequest(), CancellationToken.None);
+        var s2Start = ToJsonElement(await _controller.StartSessionAssessment("sess-2", new StartSessionAssessmentRequest(), CancellationToken.None));
+        var s2AttemptId = s2Start.GetProperty("AttemptId").GetGuid();
+        var s2Qs = s2Start.GetProperty("Questions").EnumerateArray().Select(q => q.GetProperty("Id").GetString()!).ToList();
+        Assert.All(s2Qs, id => Assert.StartsWith("Q-S2-", id));
+        await _controller.SubmitSessionAssessment("sess-2", new SubmitUnitQuizRequest(s2AttemptId, s2Qs.Select(id => new QuizAnswerSubmissionDto(id, "a")).ToList(), 20), CancellationToken.None);
+
+        var unitQuizStart = ToJsonElement(await _controller.StartUnitQuiz("unit-sess", new StartUnitQuizRequest(), CancellationToken.None));
+        var unitQuizIds = unitQuizStart.GetProperty("Questions").EnumerateArray().Select(q => q.GetProperty("Id").GetString()!).ToList();
+        Assert.DoesNotContain("Q-FOR-1", unitQuizIds);
+        Assert.Equal(4, unitQuizIds.Count);
+    }
 }

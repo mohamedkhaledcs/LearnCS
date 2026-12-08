@@ -131,9 +131,21 @@ public class ProfileService(
             return Result<UserSettingsDto>.Failure("Language preference is required.", "INVALID_INPUT");
         }
 
+        var normalizedLang = request.Language.Trim().ToLowerInvariant();
+        if (normalizedLang != "en" && normalizedLang != "ar")
+        {
+            return Result<UserSettingsDto>.Failure("Unsupported language preference. Supported values: en, ar.", "INVALID_INPUT");
+        }
+
         if (string.IsNullOrWhiteSpace(request.Theme))
         {
             return Result<UserSettingsDto>.Failure("Theme preference is required.", "INVALID_INPUT");
+        }
+
+        var normalizedTheme = request.Theme.Trim().ToLowerInvariant();
+        if (normalizedTheme != "dark" && normalizedTheme != "light" && normalizedTheme != "system")
+        {
+            return Result<UserSettingsDto>.Failure("Unsupported theme preference. Supported values: dark, light, system.", "INVALID_INPUT");
         }
 
         var user = await userRepository.FindByIdAsync(userId, cancellationToken);
@@ -147,8 +159,8 @@ public class ProfileService(
         {
             settings = UserSettings.CreateDefaults(userId);
             settings.Update(
-                request.Language.Trim(),
-                request.Theme.Trim(),
+                normalizedLang,
+                normalizedTheme,
                 request.EmailNotifications,
                 request.PushNotifications,
                 request.MarketingEmails
@@ -158,8 +170,8 @@ public class ProfileService(
         else
         {
             settings.Update(
-                request.Language.Trim(),
-                request.Theme.Trim(),
+                normalizedLang,
+                normalizedTheme,
                 request.EmailNotifications,
                 request.PushNotifications,
                 request.MarketingEmails

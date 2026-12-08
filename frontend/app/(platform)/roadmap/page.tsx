@@ -47,6 +47,7 @@ interface RoadmapUnitDto {
   tags: string[];
   interactiveModuleIds: string[];
   prerequisites?: PrereqRuleDto[];
+  sessionsCount?: number;
   sectionsCount: number;
   status: "completed" | "in_progress" | "not_started";
   isUnlocked: boolean;
@@ -86,12 +87,12 @@ interface TrackAreaGroup {
 const TRACK_AREAS: TrackAreaGroup[] = [
   {
     id: "all",
-    label: { en: "All 5 Track Areas (9 Paths)", ar: "جميع المجالات الخمسة (9 مسارات)" },
+    label: { en: "All 5 Track Areas (12 Paths)", ar: "جميع المجالات الخمسة (12 مساراً)" },
     pathIds: []
   },
   {
     id: "foundations",
-    label: { en: "1. Foundations", ar: "1. التأسيس البرمجي" },
+    label: { en: "1. Foundations & Architecture", ar: "1. التأسيس والمعمارية" },
     pathIds: ["pre-programming", "programming-fundamentals"]
   },
   {
@@ -106,8 +107,8 @@ const TRACK_AREAS: TrackAreaGroup[] = [
   },
   {
     id: "systems-se",
-    label: { en: "4. Systems & SE", ar: "4. النظم وهندسة البرمجيات" },
-    pathIds: ["systems-and-engineering"]
+    label: { en: "4. OS, Networking, SE & PM", ar: "4. النظم والشبكات وهندسة وإدارة البرمجيات" },
+    pathIds: ["operating-systems", "computer-networking", "software-engineering", "project-management"]
   },
   {
     id: "data-db",
@@ -166,7 +167,7 @@ export default function RoadmapPage() {
           if (area) setSelectedArea(area.id);
         }
       } catch (err: any) {
-        if (active) setError(err?.response?.data?.message || (isAr ? "تعذر تحميل خريطة التعلم." : "Could not load curriculum roadmap."));
+        if (active) setError(err?.message || err?.response?.data?.message || (isAr ? "تعذر تحميل خريطة التعلم." : "Could not load curriculum roadmap."));
       } finally {
         if (active) setLoading(false);
       }
@@ -565,6 +566,12 @@ export default function RoadmapPage() {
                                     <Clock className="h-3 w-3" />
                                     {u.estimatedMinutes}m
                                   </span>
+                                  {Boolean(u.sessionsCount && u.sessionsCount > 0) && (
+                                    <>
+                                      <span>•</span>
+                                      <span>{u.sessionsCount} {isAr ? "جلسات" : "sess"}</span>
+                                    </>
+                                  )}
                                   <span>•</span>
                                   <span>{u.sectionsCount} {isAr ? "أقسام" : "sec"}</span>
                                   {u.interactiveModuleIds.length > 0 && (

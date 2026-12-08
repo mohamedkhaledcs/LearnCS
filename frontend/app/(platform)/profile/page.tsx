@@ -18,19 +18,43 @@ import {
   Crown,
   BookOpen,
   Settings,
-  Loader2
+  Loader2,
+  MapPin,
+  Globe
 } from "lucide-react";
 
-interface UserProfileResponse {
+interface UserMeDto {
   id: string;
+  username: string;
+  email: string;
+  roles: string[];
+}
+
+interface UserProfileResponse {
+  userId: string;
   email: string;
   username: string;
+  firstName: string;
+  lastName: string;
   fullName?: string | null;
+  displayName?: string | null;
   bio?: string | null;
-  preferredLanguage?: string;
-  createdAt: string;
-  roles: string[];
-  subscription?: { planId: string; planName: string; status: string } | null;
+  country?: string | null;
+  city?: string | null;
+  timezone?: string | null;
+  website?: string | null;
+  joinedAt?: string | null;
+}
+
+interface UserSettingsDto {
+  language: string;
+  theme: string;
+}
+
+interface SubscriptionSummaryDto {
+  planId: string;
+  planName: string;
+  status: string;
 }
 
 interface DashboardPathSummary {
@@ -65,7 +89,10 @@ export default function ProfilePage() {
   const { language: lang } = useI18n();
   const isAr = lang === "ar";
 
+  const [me, setMe] = useState<UserMeDto | null>(null);
   const [profile, setProfile] = useState<UserProfileResponse | null>(null);
+  const [settings, setSettings] = useState<UserSettingsDto | null>(null);
+  const [subscription, setSubscription] = useState<SubscriptionSummaryDto | null>(null);
   const [dash, setDash] = useState<DashboardResponse | null>(null);
   const [achievements, setAchievements] = useState<AchievementItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,17 +102,29 @@ export default function ProfilePage() {
     let active = true;
     async function load() {
       try {
-        const [profRes, dashRes, achRes] = await Promise.all([
+        const [meRes, profRes, settRes, subRes, dashRes, achRes] = await Promise.all([
+          apiClient.get<UserMeDto>("/api/users/me"),
           apiClient.get<UserProfileResponse>("/api/users/me/profile"),
+          apiClient.get<UserSettingsDto>("/api/users/me/settings").catch(() => null),
+          apiClient.get<SubscriptionSummaryDto>("/api/subscriptions/my").catch(() => null),
           apiClient.get<DashboardResponse>("/api/progress/dashboard"),
           apiClient.get<{ achievements: AchievementItem[] }>("/api/achievements/my")
         ]);
         if (!active) return;
+        setMe(meRes.data);
         setProfile(profRes.data);
+        if (settRes?.data) setSettings(settRes.data);
+        if (subRes?.data) setSubscription(subRes.data);
         setDash(dashRes.data);
         setAchievements((achRes.data?.achievements || []).filter((a) => a.unlocked));
       } catch (err: any) {
-        if (active) setError(err?.response?.data?.message || (isAr ? "تعذر تحميل الملف الشخصي." : "Could not load user profile."));
+        if (active) {
+          setError(
+            err?.response?.data?.message ||
+              err?.response?.data?.detail ||
+              (isAr ? "تعذر تحميل الملف الشخصي." : "Could not load user profile.")
+          );
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -94,7 +133,9 @@ export default function ProfilePage() {
     return () => {
       active = false;
     };
-  }, [isAr]);
+    // Load once on mount cleanly
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (loading) {
     return (
@@ -103,6 +144,9 @@ export default function ProfilePage() {
       </div>
     );
   }
+
+  const displayTitle =
+    profile?.displayName || profile?.fullName || profile?.username || me?.username || "Learner";
 
   return (
     <div className="space-y-8 p-6 md:p-8 max-w-6xl mx-auto" dir={isAr ? "rtl" : "ltr"}>
@@ -121,38 +165,48 @@ export default function ProfilePage() {
             </div>
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-bold">
-                  {profile?.fullName || profile?.username || "Learner"}
-                </h1>
-                {(profile?.roles || []).map((r) => (
+                <h1 className="text-2xl font-bold">{displayTitle}</h1>
+                {(me?.roles || []).map((r) => (
                   <Badge key={r} variant="secondary" className="text-xs">{r}</Badge>
                 ))}
-                {profile?.subscription && (
+                {subscription && (
                   <Badge variant="outline" className="gap-1 text-xs border-amber-500/40 text-amber-300">
                     <Crown className="h-3 w-3" />
-                    {profile.subscription.planName}
+                    {subscription.planName}
+                  </Badge>
+                )}
+                {settings?.language && (
+                  <Badge variant="outline" className="gap-1 text-xs border-emerald-500/40 text-emerald-300">
+                    <Globe className="h-3 w-3" />
+                    {settings.language === "ar" ? "العربية" : "English"}
                   </Badge>
                 )}
               </div>
               <p className="text-sm text-muted-foreground">
-                @{profile?.username} • {profile?.email}
+                @{profile?.username || me?.username} • {profile?.email || me?.email}
               </p>
               {profile?.bio && (
                 <p className="text-sm text-slate-300 max-w-2xl pt-1">{profile.bio}</p>
               )}
-              {profile?.createdAt && (
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground pt-1">
-                  <Calendar className="h-3.5 w-3.5" />
-                  <span>
+              <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground pt-1">
+                {profile?.joinedAt && (
+                  <span className="flex items-center gap-1.5">
+                    <Calendar className="h-3.5 w-3.5" />
                     {isAr ? "عضو منذ " : "Joined "}
-                    {new Date(profile.createdAt).toLocaleDateString(isAr ? "ar-EG" : "en-US", {
+                    {new Date(profile.joinedAt).toLocaleDateString(isAr ? "ar-EG" : "en-US", {
                       year: "numeric",
                       month: "long",
                       day: "numeric"
                     })}
                   </span>
-                </div>
-              )}
+                )}
+                {(profile?.city || profile?.country) && (
+                  <span className="flex items-center gap-1.5">
+                    <MapPin className="h-3.5 w-3.5" />
+                    {[profile.city, profile.country].filter(Boolean).join(", ")}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 

@@ -90,11 +90,13 @@ public class AppDbContext : DbContext
     public DbSet<CanonicalConceptRecord> CanonicalConcepts => Set<CanonicalConceptRecord>();
     public DbSet<ReusableUnit> ReusableUnits => Set<ReusableUnit>();
     public DbSet<ModuleUnitPlacement> ModuleUnitPlacements => Set<ModuleUnitPlacement>();
+    public DbSet<UnitSession> UnitSessions => Set<UnitSession>();
     public DbSet<UnitSection> UnitSections => Set<UnitSection>();
     public DbSet<QuestionBankItem> QuestionBankItems => Set<QuestionBankItem>();
     public DbSet<QuestionBankOption> QuestionBankOptions => Set<QuestionBankOption>();
     public DbSet<UnitQuestionMapping> UnitQuestionMappings => Set<UnitQuestionMapping>();
     public DbSet<UserUnitProgress> UserUnitProgresses => Set<UserUnitProgress>();
+    public DbSet<UserSessionProgress> UserSessionProgresses => Set<UserSessionProgress>();
     public DbSet<UserSectionProgress> UserSectionProgresses => Set<UserSectionProgress>();
     public DbSet<UnitQuizAttempt> UnitQuizAttempts => Set<UnitQuizAttempt>();
     public DbSet<UnitQuizAttemptAnswer> UnitQuizAttemptAnswers => Set<UnitQuizAttemptAnswer>();

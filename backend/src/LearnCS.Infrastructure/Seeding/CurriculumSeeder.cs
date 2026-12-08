@@ -78,8 +78,11 @@ public static class CurriculumSeeder
         }
         await db.SaveChangesAsync(cancellationToken);
 
-        // 2. Reusable Units + Sections
-        var existingUnits = await db.ReusableUnits.Include(u => u.Sections).ToDictionaryAsync(u => u.Id, cancellationToken);
+        // 2. Reusable Units + Sessions + Sections
+        var existingUnits = await db.ReusableUnits
+            .Include(u => u.Sessions)
+            .Include(u => u.Sections)
+            .ToDictionaryAsync(u => u.Id, cancellationToken);
         foreach (var u in doc.Units)
         {
             var unitId = u.Id.Trim().ToLowerInvariant();
@@ -137,73 +140,154 @@ public static class CurriculumSeeder
                 );
             }
 
+            // Upsert UnitSessions
+            var existingSessions = unitEntity.Sessions.ToDictionary(ss => ss.Id);
+            var targetSessionIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var existingSections = unitEntity.Sections.ToDictionary(s => s.Id);
             var targetSectionIds = new HashSet<string>(StringComparer.Ordinal);
-            var orderIdx = 1;
-            foreach (var s in u.Sections)
-            {
-                targetSectionIds.Add(s.Id);
-                var inlineJson = s.InlineQuestions != null && s.InlineQuestions.Count > 0
-                    ? JsonSerializer.Serialize(s.InlineQuestions)
-                    : null;
 
-                if (!existingSections.TryGetValue(s.Id, out var secEntity))
+            if (u.Sessions != null && u.Sessions.Count > 0)
+            {
+                var sessOrder = 1;
+                var secOrder = 1;
+                foreach (var ss in u.Sessions)
                 {
-                    secEntity = UnitSection.Create(
-                        s.Id,
-                        unitId,
-                        s.Type,
-                        s.TitleEn,
-                        s.TitleAr,
-                        s.ContentEn,
-                        s.ContentAr,
-                        s.DisplayOrder > 0 ? s.DisplayOrder : orderIdx,
-                        s.IsRequired,
-                        s.CodeSnippet,
-                        s.CodeLanguage,
-                        s.CodeExplanationEn,
-                        s.CodeExplanationAr,
-                        s.ExpectedOutput,
-                        s.InteractiveModuleId,
-                        inlineJson
-                    );
-                    db.UnitSections.Add(secEntity);
+                    var sessId = ss.Id.Trim().ToLowerInvariant();
+                    targetSessionIds.Add(sessId);
+                    var sObjEnJson = ss.ObjectivesEn != null ? JsonSerializer.Serialize(ss.ObjectivesEn) : null;
+                    var sObjArJson = ss.ObjectivesAr != null ? JsonSerializer.Serialize(ss.ObjectivesAr) : null;
+                    var sRefsJson = ss.ExternalReferences != null ? JsonSerializer.Serialize(ss.ExternalReferences) : null;
+
+                    if (!existingSessions.TryGetValue(sessId, out var sessEntity))
+                    {
+                        sessEntity = UnitSession.Create(
+                            sessId,
+                            unitId,
+                            ss.TitleEn,
+                            ss.TitleAr,
+                            ss.DescriptionEn,
+                            ss.DescriptionAr,
+                            ss.DisplayOrder > 0 ? ss.DisplayOrder : sessOrder,
+                            ss.EstimatedMinutes > 0 ? ss.EstimatedMinutes : 25,
+                            ss.RequiresAssessment,
+                            ss.AssessmentQuestionCount > 0 ? ss.AssessmentQuestionCount : 3,
+                            ss.PassPercentage > 0 ? ss.PassPercentage : 60,
+                            sObjEnJson,
+                            sObjArJson,
+                            sRefsJson
+                        );
+                        db.UnitSessions.Add(sessEntity);
+                        existingSessions[sessId] = sessEntity;
+                    }
+                    else
+                    {
+                        sessEntity.Update(
+                            ss.TitleEn,
+                            ss.TitleAr,
+                            ss.DescriptionEn,
+                            ss.DescriptionAr,
+                            ss.DisplayOrder > 0 ? ss.DisplayOrder : sessOrder,
+                            ss.EstimatedMinutes > 0 ? ss.EstimatedMinutes : 25,
+                            ss.RequiresAssessment,
+                            ss.AssessmentQuestionCount > 0 ? ss.AssessmentQuestionCount : 3,
+                            ss.PassPercentage > 0 ? ss.PassPercentage : 60,
+                            sObjEnJson,
+                            sObjArJson,
+                            sRefsJson,
+                            ContentPublishStatus.Published
+                        );
+                    }
+                    sessOrder++;
+
+                    foreach (var s in ss.Sections)
+                    {
+                        targetSectionIds.Add(s.Id);
+                        var inlineJson = s.InlineQuestions != null && s.InlineQuestions.Count > 0
+                            ? JsonSerializer.Serialize(s.InlineQuestions)
+                            : null;
+                        var resolvedSecOrder = s.DisplayOrder > 0 ? s.DisplayOrder : secOrder;
+                        if (!existingSections.TryGetValue(s.Id, out var secEntity))
+                        {
+                            secEntity = UnitSection.Create(
+                                s.Id, unitId, s.Type, s.TitleEn, s.TitleAr, s.ContentEn, s.ContentAr,
+                                resolvedSecOrder, s.IsRequired, s.CodeSnippet, s.CodeLanguage,
+                                s.CodeExplanationEn, s.CodeExplanationAr, s.ExpectedOutput,
+                                s.InteractiveModuleId, inlineJson, sessId
+                            );
+                            db.UnitSections.Add(secEntity);
+                            existingSections[s.Id] = secEntity;
+                        }
+                        else
+                        {
+                            secEntity.Update(
+                                s.Type, s.TitleEn, s.TitleAr, s.ContentEn, s.ContentAr,
+                                resolvedSecOrder, s.IsRequired, s.CodeSnippet, s.CodeLanguage,
+                                s.CodeExplanationEn, s.CodeExplanationAr, s.ExpectedOutput,
+                                s.InteractiveModuleId, inlineJson, sessId
+                            );
+                        }
+                        secOrder++;
+                    }
                 }
-                else
+            }
+            else
+            {
+                var orderIdx = 1;
+                foreach (var s in u.Sections)
                 {
-                    secEntity.Update(
-                        s.Type,
-                        s.TitleEn,
-                        s.TitleAr,
-                        s.ContentEn,
-                        s.ContentAr,
-                        s.DisplayOrder > 0 ? s.DisplayOrder : orderIdx,
-                        s.IsRequired,
-                        s.CodeSnippet,
-                        s.CodeLanguage,
-                        s.CodeExplanationEn,
-                        s.CodeExplanationAr,
-                        s.ExpectedOutput,
-                        s.InteractiveModuleId,
-                        inlineJson
-                    );
+                    targetSectionIds.Add(s.Id);
+                    var inlineJson = s.InlineQuestions != null && s.InlineQuestions.Count > 0
+                        ? JsonSerializer.Serialize(s.InlineQuestions)
+                        : null;
+                    var sIdNorm = string.IsNullOrWhiteSpace(s.SessionId) ? null : s.SessionId.Trim().ToLowerInvariant();
+                    if (!existingSections.TryGetValue(s.Id, out var secEntity))
+                    {
+                        secEntity = UnitSection.Create(
+                            s.Id, unitId, s.Type, s.TitleEn, s.TitleAr, s.ContentEn, s.ContentAr,
+                            s.DisplayOrder > 0 ? s.DisplayOrder : orderIdx, s.IsRequired,
+                            s.CodeSnippet, s.CodeLanguage, s.CodeExplanationEn, s.CodeExplanationAr,
+                            s.ExpectedOutput, s.InteractiveModuleId, inlineJson, sIdNorm
+                        );
+                        db.UnitSections.Add(secEntity);
+                    }
+                    else
+                    {
+                        secEntity.Update(
+                            s.Type, s.TitleEn, s.TitleAr, s.ContentEn, s.ContentAr,
+                            s.DisplayOrder > 0 ? s.DisplayOrder : orderIdx, s.IsRequired,
+                            s.CodeSnippet, s.CodeLanguage, s.CodeExplanationEn, s.CodeExplanationAr,
+                            s.ExpectedOutput, s.InteractiveModuleId, inlineJson, sIdNorm
+                        );
+                    }
+                    orderIdx++;
                 }
-                orderIdx++;
             }
 
-            // Prune obsolete sections removed from canonical unit seed
             foreach (var staleSec in existingSections.Values.Where(x => !targetSectionIds.Contains(x.Id)))
             {
                 db.UnitSections.Remove(staleSec);
             }
+            foreach (var staleSess in existingSessions.Values.Where(x => !targetSessionIds.Contains(x.Id)))
+            {
+                db.UnitSessions.Remove(staleSess);
+            }
         }
         await db.SaveChangesAsync(cancellationToken);
 
-        // 3. Paths + Modules + Placements
+        // Remove obsolete paths cleanly when syncing full canonical path catalog
         var existingPaths = await db.CurriculumPaths
             .Include(p => p.Modules)
                 .ThenInclude(m => m.Placements)
             .ToDictionaryAsync(p => p.Id, cancellationToken);
+        var targetPathIds = doc.Paths.Select(p => p.Id.Trim().ToLowerInvariant()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (doc.Paths.Count >= 5)
+        {
+            foreach (var stalePath in existingPaths.Values.Where(p => !targetPathIds.Contains(p.Id)).ToList())
+            {
+                db.CurriculumPaths.Remove(stalePath);
+                existingPaths.Remove(stalePath.Id);
+            }
+        }
 
         foreach (var p in doc.Paths)
         {
@@ -548,26 +632,55 @@ public static class CurriculumSeeder
             }
         }
 
-        // Upsert unit <-> question mappings safely
+        // Upsert unit/session <-> question mappings safely (and prune stale mappings on full seed)
         if (doc.UnitMappings.Count > 0)
         {
             var validUnits = await db.ReusableUnits.AsNoTracking().Select(u => u.Id).ToHashSetAsync(cancellationToken);
-            var existingKeys = await db.UnitQuestionMappings
-                .AsNoTracking()
-                .Select(m => m.UnitId + "|" + (m.SectionId ?? "") + "|" + m.QuestionId)
-                .ToHashSetAsync(cancellationToken);
+            var validSessions = await db.UnitSessions.AsNoTracking().Select(s => s.Id).ToHashSetAsync(cancellationToken);
+
+            static string MappingKey(string uId, string? sId, string? secId, string qId) =>
+                $"{uId}|{sId ?? ""}|{secId ?? ""}|{qId}";
+
+            var desiredKeys = new HashSet<string>(StringComparer.Ordinal);
+            var existingMappings = await db.UnitQuestionMappings.ToListAsync(cancellationToken);
+            var existingKeys = new HashSet<string>(
+                existingMappings.Select(m => MappingKey(m.UnitId, m.SessionId, m.SectionId, m.QuestionId)),
+                StringComparer.Ordinal);
 
             var newMappings = new List<UnitQuestionMapping>();
             var order = 1;
             foreach (var map in doc.UnitMappings)
             {
                 var uId = map.UnitId.Trim().ToLowerInvariant();
+                var sessId = string.IsNullOrWhiteSpace(map.SessionId) ? null : map.SessionId.Trim().ToLowerInvariant();
                 if (!validUnits.Contains(uId) || !existingQuestionIds.Contains(map.QuestionId)) continue;
-                var secKey = map.SectionId ?? "";
-                var composite = uId + "|" + secKey + "|" + map.QuestionId;
+                if (sessId != null && !validSessions.Contains(sessId)) continue;
+
+                var composite = MappingKey(uId, sessId, map.SectionId, map.QuestionId);
+                desiredKeys.Add(composite);
                 if (!existingKeys.Add(composite)) continue;
 
-                newMappings.Add(UnitQuestionMapping.Create(uId, map.QuestionId, map.SectionId, order++));
+                newMappings.Add(UnitQuestionMapping.Create(
+                    uId,
+                    map.QuestionId,
+                    map.SectionId,
+                    order++,
+                    sessId,
+                    map.ModuleId,
+                    map.PathId,
+                    map.ScopeLevel));
+            }
+
+            if (doc.UnitMappings.Count >= 50)
+            {
+                var staleMappings = existingMappings
+                    .Where(m => !desiredKeys.Contains(MappingKey(m.UnitId, m.SessionId, m.SectionId, m.QuestionId)))
+                    .ToList();
+                if (staleMappings.Count > 0)
+                {
+                    db.UnitQuestionMappings.RemoveRange(staleMappings);
+                    await db.SaveChangesAsync(cancellationToken);
+                }
             }
 
             if (newMappings.Count > 0)
@@ -619,12 +732,32 @@ public sealed class UnitSeedDto
     public List<object>? ExternalReferences { get; set; }
     public List<string>? ObjectivesEn { get; set; }
     public List<string>? ObjectivesAr { get; set; }
+    public List<UnitSessionSeedDto>? Sessions { get; set; }
+    public List<UnitSectionSeedDto> Sections { get; set; } = [];
+}
+
+public sealed class UnitSessionSeedDto
+{
+    public string Id { get; set; } = "";
+    public string TitleEn { get; set; } = "";
+    public string TitleAr { get; set; } = "";
+    public string DescriptionEn { get; set; } = "";
+    public string DescriptionAr { get; set; } = "";
+    public int DisplayOrder { get; set; }
+    public int EstimatedMinutes { get; set; } = 25;
+    public bool RequiresAssessment { get; set; } = true;
+    public int AssessmentQuestionCount { get; set; } = 3;
+    public int PassPercentage { get; set; } = 60;
+    public List<string>? ObjectivesEn { get; set; }
+    public List<string>? ObjectivesAr { get; set; }
+    public List<object>? ExternalReferences { get; set; }
     public List<UnitSectionSeedDto> Sections { get; set; } = [];
 }
 
 public sealed class UnitSectionSeedDto
 {
     public string Id { get; set; } = "";
+    public string? SessionId { get; set; }
     public string Type { get; set; } = "theory";
     public string TitleEn { get; set; } = "";
     public string TitleAr { get; set; } = "";
@@ -705,6 +838,10 @@ public sealed class QuestionOptionSeedDto
 public sealed class UnitMappingSeedDto
 {
     public string UnitId { get; set; } = "";
+    public string? SessionId { get; set; }
     public string? SectionId { get; set; }
+    public string? ModuleId { get; set; }
+    public string? PathId { get; set; }
+    public string? ScopeLevel { get; set; }
     public string QuestionId { get; set; } = "";
 }

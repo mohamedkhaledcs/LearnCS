@@ -170,13 +170,14 @@ export function normalizeApiError(error: AxiosError<ProblemDetails>): ApiErrorRe
     }
 
     const message = pd.detail || 
+      pd.message ||
       validationMsg || 
       (pd.title && pd.title !== 'One or more validation errors occurred.' ? pd.title : null) || 
       'Invalid request. Please check your inputs.';
 
     return {
       message,
-      code: pd.extensions?.code,
+      code: pd.code || pd.extensions?.code,
       status: error.response.status,
       problemDetails: pd,
     };

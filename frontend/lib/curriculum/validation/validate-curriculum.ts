@@ -40,6 +40,7 @@ export function validateCurriculum(): ValidationReport {
       }
       allUnitsMap.set(unit.id, { conceptId: concept.id, unit });
 
+      const unitQSet = new Set<string>(unit.assessmentQuestionIds || []);
       // Validate assessment questions attached to this unit
       if (unit.assessmentQuestionIds) {
         unit.assessmentQuestionIds.forEach((qId: string) => {
@@ -47,6 +48,31 @@ export function validateCurriculum(): ValidationReport {
             errors.push(
               `Unit "${unit.id}" references non-existent Assessment Question ID: "${qId}".`
             );
+          }
+        });
+      }
+
+      // Validate ordered learning sessions inside this unit
+      if (unit.sessions && unit.sessions.length > 0) {
+        unit.sessions.forEach((sess: any) => {
+          if (!sess.id) {
+            errors.push(`Unit "${unit.id}" contains a session with empty ID.`);
+          }
+          if (!Array.isArray(sess.sections) || sess.sections.length === 0) {
+            errors.push(`Session "${sess.id}" in unit "${unit.id}" has 0 sections.`);
+          }
+          if (sess.requiresAssessment !== false) {
+            const sQIds = sess.assessmentQuestionIds || [];
+            if (sQIds.length < 5) {
+              errors.push(`Session "${sess.id}" in unit "${unit.id}" has only ${sQIds.length} mapped questions (expected >= 5).`);
+            }
+            for (const qId of sQIds) {
+              if (!validQuestionIds.has(qId)) {
+                errors.push(`Session "${sess.id}" maps non-existent question ID "${qId}".`);
+              } else if (!unitQSet.has(qId)) {
+                errors.push(`Session "${sess.id}" maps question "${qId}" missing from parent unit "${unit.id}".`);
+              }
+            }
           }
         });
       }

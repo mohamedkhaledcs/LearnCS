@@ -9,6 +9,7 @@ import { programming_fundamentals_questions } from './programming-fundamentals';
 import { oop_questions } from './oop';
 import { software_engineering_questions } from './software-engineering';
 import { EXPANDED_QUESTIONS } from './expanded';
+import { EXPANDED_V2_QUESTIONS } from './expanded-v2';
 
 import { AssessmentQuestion } from '../schema';
 
@@ -23,5 +24,6 @@ export const QUESTION_BANK: AssessmentQuestion[] = [
   ...programming_fundamentals_questions,
   ...oop_questions,
   ...software_engineering_questions,
-  ...EXPANDED_QUESTIONS
+  ...EXPANDED_QUESTIONS,
+  ...EXPANDED_V2_QUESTIONS
 ];

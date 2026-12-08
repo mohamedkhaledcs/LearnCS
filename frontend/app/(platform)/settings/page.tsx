@@ -15,13 +15,67 @@ import {
   Shield
 } from "lucide-react";
 
+interface UserProfileDto {
+  userId: string;
+  username: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  fullName: string;
+  displayName?: string | null;
+  bio?: string | null;
+  country?: string | null;
+  city?: string | null;
+  timezone?: string | null;
+  website?: string | null;
+}
+
+interface UserSettingsDto {
+  userId: string;
+  language: string;
+  theme: string;
+  emailNotifications: boolean;
+  pushNotifications: boolean;
+  marketingEmails: boolean;
+}
+
+function extractApiError(err: any, fallback: string): string {
+  const data = err?.problemDetails || err?.response?.data;
+  if (typeof data?.message === "string" && data.message.trim()) return data.message;
+  if (typeof data?.detail === "string" && data.detail.trim()) return data.detail;
+  if (data?.errors && typeof data.errors === "object") {
+    const firstKey = Object.keys(data.errors)[0];
+    const firstErr = firstKey ? data.errors[firstKey] : null;
+    if (Array.isArray(firstErr) && firstErr[0]) return String(firstErr[0]);
+    if (typeof firstErr === "string" && firstErr) return firstErr;
+  }
+  if (typeof data?.title === "string" && data.title.trim() && data.title !== "One or more validation errors occurred.") return data.title;
+  if (typeof err?.message === "string" && err.message.trim()) return err.message;
+  return fallback;
+}
+
 export default function SettingsPage() {
   const { language: lang, setLanguage: setLang } = useI18n();
   const isAr = lang === "ar";
 
-  const [fullName, setFullName] = useState("");
+  // Profile fields matching backend UpdateProfileRequest exactly
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [bio, setBio] = useState("");
-  const [preferredLanguage, setPreferredLanguage] = useState<"en" | "ar">(lang);
+  const [country, setCountry] = useState("");
+  const [city, setCity] = useState("");
+  const [timezone, setTimezone] = useState("");
+  const [website, setWebsite] = useState("");
+
+  // Settings fields matching backend UpdateSettingsRequest exactly
+  const [selectedLanguage, setSelectedLanguage] = useState<"en" | "ar">(lang);
+  const [theme, setTheme] = useState<"dark" | "system" | "light">("dark");
+  const [emailNotifications, setEmailNotifications] = useState(true);
+  const [pushNotifications, setPushNotifications] = useState(true);
+  const [marketingEmails, setMarketingEmails] = useState(false);
+
+  // Password change
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
 
@@ -36,21 +90,39 @@ export default function SettingsPage() {
     async function load() {
       try {
         const [profRes, settRes] = await Promise.all([
-          apiClient.get<{ fullName?: string; bio?: string; preferredLanguage?: string }>("/api/users/me/profile"),
-          apiClient.get<{ preferredLanguage?: string }>("/api/users/me/settings").catch(() => null)
+          apiClient.get<UserProfileDto>("/api/users/me/profile"),
+          apiClient.get<UserSettingsDto>("/api/users/me/settings")
         ]);
         if (!active) return;
-        setFullName(profRes.data.fullName || "");
-        setBio(profRes.data.bio || "");
-        const serverLang = settRes?.data?.preferredLanguage || profRes.data.preferredLanguage;
-        if (serverLang === "ar" || serverLang === "en") {
-          setPreferredLanguage(serverLang);
+
+        const p = profRes.data;
+        setFirstName(p.firstName || "");
+        setLastName(p.lastName || "");
+        setDisplayName(p.displayName || "");
+        setBio(p.bio || "");
+        setCountry(p.country || "");
+        setCity(p.city || "");
+        setTimezone(p.timezone || "");
+        setWebsite(p.website || "");
+
+        const s = settRes.data;
+        const srvLang = (s?.language || "").toLowerCase();
+        if (srvLang === "ar" || srvLang === "en") {
+          setSelectedLanguage(srvLang);
+          setLang(srvLang);
         }
+        const srvTheme = (s?.theme || "dark").toLowerCase();
+        if (srvTheme === "dark" || srvTheme === "light" || srvTheme === "system") {
+          setTheme(srvTheme);
+        }
+        setEmailNotifications(Boolean(s?.emailNotifications ?? true));
+        setPushNotifications(Boolean(s?.pushNotifications ?? true));
+        setMarketingEmails(Boolean(s?.marketingEmails ?? false));
       } catch (err: any) {
         if (active) {
           setStatusMsg({
             type: "error",
-            text: err?.response?.data?.message || (isAr ? "تعذر تحميل الإعدادات." : "Could not load account settings.")
+            text: extractApiError(err, isAr ? "تعذر تحميل إعدادات الحساب." : "Could not load account settings.")
           });
         }
       } finally {
@@ -61,22 +133,53 @@ export default function SettingsPage() {
     return () => {
       active = false;
     };
-  }, [isAr]);
+    // Intentionally load once on mount so switching language never resets unsaved edits
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingProfile) return;
+
+    if (!firstName.trim() || !lastName.trim()) {
+      setStatusMsg({
+        type: "error",
+        text: isAr
+          ? "الاسم الأول واسم العائلة مطلوبان لحفظ الملف الشخصي."
+          : "First name and last name are both required."
+      });
+      return;
+    }
+
     setSavingProfile(true);
     setStatusMsg(null);
     try {
-      await apiClient.put("/api/users/me/profile", { fullName, bio });
+      const res = await apiClient.put<UserProfileDto>("/api/users/me/profile", {
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        displayName: displayName.trim() || null,
+        bio: bio.trim() || null,
+        country: country.trim() || null,
+        city: city.trim() || null,
+        timezone: timezone.trim() || null,
+        website: website.trim() || null
+      });
+      setFirstName(res.data.firstName);
+      setLastName(res.data.lastName);
+      setDisplayName(res.data.displayName || "");
+      setBio(res.data.bio || "");
+      setCountry(res.data.country || "");
+      setCity(res.data.city || "");
+      setTimezone(res.data.timezone || "");
+      setWebsite(res.data.website || "");
       setStatusMsg({
         type: "success",
-        text: isAr ? "تم حفظ بيانات الملف الشخصي بنجاح." : "Profile details updated in database."
+        text: isAr ? "تم حفظ بيانات الملف الشخصي في قاعدة البيانات بنجاح." : "Profile details saved successfully."
       });
     } catch (err: any) {
       setStatusMsg({
         type: "error",
-        text: err?.response?.data?.message || (isAr ? "تعذر حفظ الملف الشخصي." : "Failed to save profile.")
+        text: extractApiError(err, isAr ? "تعذر حفظ الملف الشخصي." : "Failed to save profile details.")
       });
     } finally {
       setSavingProfile(false);
@@ -84,19 +187,34 @@ export default function SettingsPage() {
   };
 
   const handleSavePreferences = async () => {
+    if (savingPrefs) return;
     setSavingPrefs(true);
     setStatusMsg(null);
     try {
-      await apiClient.put("/api/users/me/settings", { preferredLanguage });
-      setLang(preferredLanguage);
+      const res = await apiClient.put<UserSettingsDto>("/api/users/me/settings", {
+        language: selectedLanguage,
+        theme,
+        emailNotifications,
+        pushNotifications,
+        marketingEmails
+      });
+      const savedLang = res.data.language === "ar" ? "ar" : "en";
+      setSelectedLanguage(savedLang);
+      setLang(savedLang);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("learncs:language-sync", { detail: { language: savedLang } }));
+      }
       setStatusMsg({
         type: "success",
-        text: preferredLanguage === "ar" ? "تم حفظ اللغة وتفضيلات الواجهة." : "Language preference saved successfully."
+        text:
+          savedLang === "ar"
+            ? "تم حفظ اللغة وتفضيلات المنصة في قاعدة البيانات بنجاح."
+            : "Language and interface preferences saved to your account."
       });
     } catch (err: any) {
       setStatusMsg({
         type: "error",
-        text: err?.response?.data?.message || (isAr ? "تعذر حفظ التفضيلات." : "Failed to save preferences.")
+        text: extractApiError(err, isAr ? "تعذر حفظ التفضيلات." : "Failed to save language preferences.")
       });
     } finally {
       setSavingPrefs(false);
@@ -105,7 +223,7 @@ export default function SettingsPage() {
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentPassword || !newPassword) return;
+    if (!currentPassword || !newPassword || savingPass) return;
     setSavingPass(true);
     setStatusMsg(null);
     try {
@@ -119,7 +237,7 @@ export default function SettingsPage() {
     } catch (err: any) {
       setStatusMsg({
         type: "error",
-        text: err?.response?.data?.message || (isAr ? "تأكد من كلمة المرور الحالية." : "Failed to update password. Check your current password.")
+        text: extractApiError(err, isAr ? "تأكد من كلمة المرور الحالية." : "Failed to update password. Check your current password.")
       });
     } finally {
       setSavingPass(false);
@@ -141,12 +259,14 @@ export default function SettingsPage() {
           {isAr ? "إعدادات الحساب واللغة" : "Account & Platform Settings"}
         </h1>
         <p className="text-muted-foreground mt-1">
-          {isAr ? "حدّث بياناتك الشخصية ولغة المنصة والأمان." : "Manage your personal details, language preference, and password."}
+          {isAr ? "حدّث بياناتك الشخصية ولغة المنصة والأمان." : "Manage your personal details, language preference, notifications, and password."}
         </p>
       </div>
 
       {statusMsg && (
         <div
+          role="status"
+          data-testid="settings-status-banner"
           className={`flex items-center gap-2.5 rounded-xl border p-4 text-sm ${
             statusMsg.type === "success"
               ? "border-emerald-500/40 bg-emerald-950/20 text-emerald-200"
@@ -166,23 +286,89 @@ export default function SettingsPage() {
             {isAr ? "المعلومات الشخصية" : "Profile Information"}
           </CardTitle>
           <CardDescription>
-            {isAr ? "الاسم الكامل والنبذة التعريفية." : "Public display name and short bio."}
+            {isAr ? "الاسم الأول والأخير واسم العرض والنبذة التعريفية." : "Your name, display handle, location, and developer bio."}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSaveProfile} className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium">{isAr ? "الاسم الكامل" : "Full Name"}</label>
-              <Input
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder={isAr ? "أدخل اسمك الكامل" : "Your full name"}
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">{isAr ? "الاسم الأول *" : "First Name *"}</label>
+                <Input
+                  name="firstName"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  placeholder={isAr ? "أدخل الاسم الأول" : "First name"}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">{isAr ? "اسم العائلة *" : "Last Name *"}</label>
+                <Input
+                  name="lastName"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  placeholder={isAr ? "أدخل اسم العائلة" : "Last name"}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">{isAr ? "الاسم الظاهر" : "Display Name"}</label>
+                <Input
+                  name="displayName"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder={isAr ? "الاسم المختار للعرض" : "Optional display name"}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">{isAr ? "الموقع الإلكتروني" : "Website"}</label>
+                <Input
+                  name="website"
+                  value={website}
+                  onChange={(e) => setWebsite(e.target.value)}
+                  placeholder="https://github.com/username"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">{isAr ? "الدولة" : "Country"}</label>
+                <Input
+                  name="country"
+                  value={country}
+                  onChange={(e) => setCountry(e.target.value)}
+                  placeholder={isAr ? "مثال: مصر" : "Country"}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">{isAr ? "المدينة" : "City"}</label>
+                <Input
+                  name="city"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder={isAr ? "مثال: القاهرة" : "City"}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">{isAr ? "المنطقة الزمنية" : "Timezone"}</label>
+                <Input
+                  name="timezone"
+                  value={timezone}
+                  onChange={(e) => setTimezone(e.target.value)}
+                  placeholder="Africa/Cairo"
+                />
+              </div>
             </div>
 
             <div className="space-y-1.5">
               <label className="text-sm font-medium">{isAr ? "نبذة تعريفية" : "Bio"}</label>
               <textarea
+                name="bio"
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
                 rows={3}
@@ -199,37 +385,96 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      {/* Language Preferences */}
+      {/* Language & Preferences */}
       <Card className="border-white/10 bg-card/60">
         <CardHeader>
           <CardTitle className="text-lg flex items-center gap-2">
             <Globe className="h-5 w-5 text-emerald-400" />
-            {isAr ? "اللغة وتفضيلات العرض" : "Language & Localization"}
+            {isAr ? "اللغة وتفضيلات العرض والإشعارات" : "Language, Theme & Notifications"}
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap gap-3">
-            <Button
-              type="button"
-              variant={preferredLanguage === "en" ? "default" : "outline"}
-              className={preferredLanguage === "en" ? "bg-indigo-600 text-white" : ""}
-              onClick={() => setPreferredLanguage("en")}
-            >
-              English (LTR)
-            </Button>
-            <Button
-              type="button"
-              variant={preferredLanguage === "ar" ? "default" : "outline"}
-              className={preferredLanguage === "ar" ? "bg-indigo-600 text-white" : ""}
-              onClick={() => setPreferredLanguage("ar")}
-            >
-              العربية (RTL)
-            </Button>
+        <CardContent className="space-y-5">
+          <div className="space-y-2">
+            <label className="text-sm font-medium block">{isAr ? "لغة المنصة" : "Platform Language"}</label>
+            <div className="flex flex-wrap gap-3">
+              <Button
+                type="button"
+                data-testid="lang-option-en"
+                variant={selectedLanguage === "en" ? "default" : "outline"}
+                className={selectedLanguage === "en" ? "bg-indigo-600 text-white" : ""}
+                onClick={() => setSelectedLanguage("en")}
+              >
+                English (LTR)
+              </Button>
+              <Button
+                type="button"
+                data-testid="lang-option-ar"
+                variant={selectedLanguage === "ar" ? "default" : "outline"}
+                className={selectedLanguage === "ar" ? "bg-indigo-600 text-white" : ""}
+                onClick={() => setSelectedLanguage("ar")}
+              >
+                العربية (RTL)
+              </Button>
+            </div>
           </div>
 
-          <Button onClick={handleSavePreferences} disabled={savingPrefs} variant="outline">
+          <div className="space-y-2">
+            <label className="text-sm font-medium block">{isAr ? "المظهر" : "Theme Preference"}</label>
+            <div className="flex flex-wrap gap-2">
+              {(["dark", "system", "light"] as const).map((tOpt) => (
+                <Button
+                  key={tOpt}
+                  type="button"
+                  size="sm"
+                  variant={theme === tOpt ? "default" : "outline"}
+                  className={theme === tOpt ? "bg-emerald-600 text-white" : ""}
+                  onClick={() => setTheme(tOpt)}
+                >
+                  {tOpt.charAt(0).toUpperCase() + tOpt.slice(1)}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2 text-sm">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={emailNotifications}
+                onChange={(e) => setEmailNotifications(e.target.checked)}
+                className="rounded border-white/20"
+              />
+              <span>{isAr ? "إشعارات التقدم عبر البريد الإلكتروني" : "Email progress notifications"}</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={pushNotifications}
+                onChange={(e) => setPushNotifications(e.target.checked)}
+                className="rounded border-white/20"
+              />
+              <span>{isAr ? "تنبيهات المنصة الفورية" : "In-app & push study reminders"}</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={marketingEmails}
+                onChange={(e) => setMarketingEmails(e.target.checked)}
+                className="rounded border-white/20"
+              />
+              <span>{isAr ? "تحديثات المسارات والمحتوى الجديد" : "Curriculum updates & new learning paths"}</span>
+            </label>
+          </div>
+
+          <Button
+            type="button"
+            data-testid="save-preferences-btn"
+            onClick={handleSavePreferences}
+            disabled={savingPrefs}
+            variant="outline"
+          >
             {savingPrefs && <Loader2 className="h-4 w-4 me-2 animate-spin" />}
-            {isAr ? "حفظ تفضيل اللغة" : "Save Language Preference"}
+            {isAr ? "حفظ تفضيل اللغة والإعدادات" : "Save Preferences"}
           </Button>
         </CardContent>
       </Card>

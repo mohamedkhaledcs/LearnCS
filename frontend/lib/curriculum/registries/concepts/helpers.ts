@@ -1,0 +1,178 @@
+import {
+  CanonicalConcept,
+  ContentSection,
+  ExternalReference,
+  LearningSession,
+  ReusableLearningUnit
+} from "../../schema/concept";
+import { PrerequisiteRule } from "../../schema/prerequisites";
+import { EXTRA_REFS_BY_UNIT } from "../unit-labs-and-refs";
+import { QUESTION_SESSION_MAP_V2 } from "../../../assessment/data/expanded-v2";
+
+export const requireUnit = (unitId: string): PrerequisiteRule => ({
+  enforcement: "hard_lock",
+  logicalOperator: "all",
+  conditions: [{ type: "unit", targetId: unitId }]
+});
+
+export const recommendUnit = (unitId: string): PrerequisiteRule => ({
+  enforcement: "recommended",
+  logicalOperator: "all",
+  conditions: [{ type: "unit", targetId: unitId }]
+});
+
+export interface UnitSpecInput extends Omit<ReusableLearningUnit, "sections" | "sessions" | "assessmentQuestionIds"> {
+  sessions: LearningSession[];
+  extraAssessmentQuestionIds?: string[];
+}
+
+/**
+ * Curated legacy V1 question IDs scoped cleanly to sessions of the 32 new units
+ * so established questions (e.g. NW-SUB-M-001, SE-AGILE-E-001, OS-RACE-M-001) are preserved.
+ */
+const V1_EXTRAS_BY_SESSION: Record<string, string[]> = {
+  "sess-arch-memory-cache": ["PRE-CPU-M-002"],
+  "sess-hp-binary-heap": ["DS-TRE-M-004", "EXP-TRE-103"],
+  "sess-hp-build-priority-queue": ["DS-HEAP-M-001", "DS-PQ-M-001"],
+  "sess-hp-heapsort-tries": ["AL-HEAPSORT-M-001", "CP-TRIE-M-001"],
+  "sess-os-intro-modes-syscalls": ["OS-CONC-E-001", "PRE-OS-E-002", "OS-SYSC-E-001", "EXP-CPU-103"],
+  "sess-os-sync-critical-section": ["EXP-PRC-101"],
+  "sess-os-sync-mutex-atomics": ["OS-RACE-M-001", "OS-PRC-M-003"],
+  "sess-os-sync-semaphores-classic": ["OS-PRC-M-004", "OS-SEM-M-001"],
+  "sess-os-dl-coffman-rag": ["OS-SYNC-M-001", "OS-DLPREV-M-001", "OS-DLDET-M-001"],
+  "sess-os-dl-prevention-banker": ["OS-PRC-H-005", "OS-DLAV-H-001", "EXP-PRC-102"],
+  "sess-os-mm-segmentation": ["OS-SEG-E-001"],
+  "sess-os-fs-files-dirs": ["OS-FS-E-002", "OS-PERM-E-001", "EXP-VM-104", "OS-VM-H-005"],
+  "sess-os-fs-allocation-inodes": ["OS-VM-E-006"],
+  "sess-net-arp-vlans": ["NW-MAC-E-001", "NW-ETH-E-001"],
+  "sess-net-ipv4-cidr": ["NW-TCPIP-E-001", "NW-IP-M-002", "NW-IPV6-E-001", "NW-SUB-M-001", "NW-PRT-M-003", "NW-ROUT-M-001", "NW-PRT-E-006"],
+  "sess-net-ports-udp": ["NW-PORT-E-001", "NW-PRT-E-002", "NW-UDP-E-001"],
+  "sess-net-tcp-handshake": ["NW-TCP-M-001"],
+  "sess-net-tcp-flow-congestion": ["NW-PRT-H-005", "NW-CC-H-001"],
+  "sess-se-sdlc-waterfall-v": ["SE-WF-E-001"],
+  "sess-se-req-func-nfr": ["SE-REQ-E-001"],
+  "sess-se-arch-layered-hexagonal": ["SE-DES-M-001"],
+  "sess-se-agile-manifesto-scrum": ["SE-AGILE-E-001", "SE-SCRUM-E-001"],
+  "sess-se-agile-kanban-metrics": ["SE-KAN-E-001"],
+  "sess-se-git-internals-dag": ["SE-GIT-E-001"],
+  "sess-se-git-branch-rebase": ["SE-BR-M-001", "SE-TST-M-004"]
+};
+
+function getScopedV2QuestionIds(unitId: string, sessionId: string): string[] {
+  const out: string[] = [];
+  for (const [qId, meta] of Object.entries(QUESTION_SESSION_MAP_V2)) {
+    if (meta.unitId === unitId && meta.sessionId === sessionId) {
+      out.push(qId);
+    }
+  }
+  return out;
+}
+
+function mergeExternalRefs(unitId: string, baseRefs: ExternalReference[] = []): ExternalReference[] {
+  const extras = EXTRA_REFS_BY_UNIT[unitId] || [];
+  const seen = new Set<string>();
+  const merged: ExternalReference[] = [];
+  for (const r of [...baseRefs, ...extras]) {
+    const key = (r.url || r.title || "").trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    merged.push(r);
+  }
+  return merged;
+}
+
+function normalizeSection(sec: ContentSection): ContentSection {
+  const existingEn = typeof sec.content?.en === "string" ? sec.content.en.trim() : "";
+  const existingAr = typeof sec.content?.ar === "string" ? sec.content.ar.trim() : "";
+  if (existingEn && existingAr) return sec;
+
+  let en = existingEn;
+  let ar = existingAr;
+
+  if ((!en || !ar) && Array.isArray(sec.pitfalls) && sec.pitfalls.length > 0) {
+    if (!en) en = sec.pitfalls.map((p) => `- ${p.en}`).join("\n");
+    if (!ar) ar = sec.pitfalls.map((p) => `- ${p.ar}`).join("\n");
+  }
+
+  if ((!en || !ar) && Array.isArray(sec.examples) && sec.examples.length > 0) {
+    if (!en) {
+      en = sec.examples
+        .map((ex) => {
+          const parts = [`### ${ex.title.en}`, ex.description.en];
+          if (ex.code) parts.push(`\`\`\`${ex.language || ""}\n${ex.code}\n\`\`\``);
+          if (ex.output) parts.push(`Expected Output:\n\`\`\`text\n${ex.output}\n\`\`\``);
+          return parts.filter(Boolean).join("\n\n");
+        })
+        .join("\n\n");
+    }
+    if (!ar) {
+      ar = sec.examples
+        .map((ex) => {
+          const parts = [`### ${ex.title.ar}`, ex.description.ar];
+          if (ex.code) parts.push(`\`\`\`${ex.language || ""}\n${ex.code}\n\`\`\``);
+          if (ex.output) parts.push(`الناتج المتوقع:\n\`\`\`text\n${ex.output}\n\`\`\``);
+          return parts.filter(Boolean).join("\n\n");
+        })
+        .join("\n\n");
+    }
+  }
+
+  return en !== existingEn || ar !== existingAr ? { ...sec, content: { en, ar } } : sec;
+}
+
+/**
+ * Normalizes a ReusableLearningUnit so:
+ * - unit.sessions is ordered and every session's assessmentQuestionIds syncs cleanly with QUESTION_SESSION_MAP_V2 + V1 extras
+ * - unit.sections is flattened strictly from unit.sessions with clean sequential ordering
+ * - unit.assessmentQuestionIds is the exact union of child session question IDs + curated unit extra IDs
+ * - externalReferences merges EXTRA_REFS_BY_UNIT deduplicated
+ */
+export function defineUnit(spec: UnitSpecInput): ReusableLearningUnit {
+  const orderedSessions: LearningSession[] = spec.sessions.map((ss, idx) => {
+    const v1Extras = V1_EXTRAS_BY_SESSION[ss.id] || [];
+    const v2Ids = getScopedV2QuestionIds(spec.id, ss.id);
+    const mergedQIds = Array.from(new Set([...(ss.assessmentQuestionIds || []), ...v1Extras, ...v2Ids]));
+    return {
+      ...ss,
+      sections: ss.sections.map(normalizeSection),
+      displayOrder: ss.displayOrder ?? idx + 1,
+      requiresAssessment: ss.requiresAssessment ?? true,
+      assessmentQuestionCount: ss.assessmentQuestionCount ?? Math.min(5, Math.max(3, mergedQIds.length || 3)),
+      passPercentage: ss.passPercentage ?? 60,
+      assessmentQuestionIds: mergedQIds
+    };
+  });
+
+  const flattenedSections: ContentSection[] = orderedSessions.flatMap((ss) => ss.sections);
+
+  const allQuestionIds = Array.from(
+    new Set([
+      ...(spec.extraAssessmentQuestionIds || []),
+      ...orderedSessions.flatMap((ss) => ss.assessmentQuestionIds || [])
+    ])
+  );
+
+  return {
+    id: spec.id,
+    version: spec.version ?? 2,
+    publishStatus: spec.publishStatus ?? "published",
+    isFreeTier: spec.isFreeTier ?? true,
+    title: spec.title,
+    description: spec.description,
+    difficulty: spec.difficulty,
+    estimatedMinutes: spec.estimatedMinutes,
+    tags: spec.tags,
+    objectives: spec.objectives,
+    quizConfig: spec.quizConfig ?? { passPercentage: 60, questionCount: 5 },
+    prerequisites: spec.prerequisites ?? [],
+    interactiveModuleIds: spec.interactiveModuleIds ?? [],
+    externalReferences: mergeExternalRefs(spec.id, spec.externalReferences || []),
+    sessions: orderedSessions,
+    sections: flattenedSections,
+    assessmentQuestionIds: allQuestionIds
+  };
+}
+
+export function defineConcept(concept: CanonicalConcept): CanonicalConcept {
+  return concept;
+}

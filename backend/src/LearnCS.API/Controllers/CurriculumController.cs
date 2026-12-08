@@ -113,6 +113,10 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
                 .ThenInclude(m => m.Placements.OrderBy(pl => pl.DisplayOrder))
                     .ThenInclude(pl => pl.Unit)
                         .ThenInclude(u => u!.Sections)
+            .Include(p => p.Modules)
+                .ThenInclude(m => m.Placements)
+                    .ThenInclude(pl => pl.Unit)
+                        .ThenInclude(u => u!.Sessions)
             .AsNoTracking()
             .ToListAsync(cancellationToken);
 
@@ -180,6 +184,7 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
                                 Tags = TryDeserialize<List<string>>(u.TagsJson) ?? [],
                                 InteractiveModuleIds = TryDeserialize<List<string>>(u.InteractiveModuleIdsJson) ?? [],
                                 Prerequisites = unitPrereqs,
+                                SessionsCount = u.Sessions.Count,
                                 SectionsCount = u.Sections.Count,
                                 Status = completedUnits.Contains(u.Id) ? "completed" : (inProgressUnits.Contains(u.Id) ? "in_progress" : "not_started"),
                                 IsUnlocked = unlocked,
@@ -202,6 +207,7 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
         var normalizedId = unitId.Trim().ToLowerInvariant();
         var unit = await db.ReusableUnits
             .Include(u => u.Concept)
+            .Include(u => u.Sessions.OrderBy(ss => ss.DisplayOrder))
             .Include(u => u.Sections.OrderBy(s => s.DisplayOrder))
             .Include(u => u.Placements)
                 .ThenInclude(pl => pl.Module)
@@ -222,15 +228,26 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
             : await db.UserSectionProgresses.AsNoTracking()
                 .Where(sp => sp.UserId == userId && sp.UnitId == normalizedId)
                 .ToDictionaryAsync(sp => sp.SectionId, cancellationToken);
+        var sessionProgresses = userId == Guid.Empty
+            ? new Dictionary<string, UserSessionProgress>()
+            : await db.UserSessionProgresses.AsNoTracking()
+                .Where(sp => sp.UserId == userId && sp.UnitId == normalizedId)
+                .ToDictionaryAsync(sp => sp.SessionId, cancellationToken);
         var unitProgress = userId == Guid.Empty
             ? null
             : await db.UserUnitProgresses.AsNoTracking()
                 .FirstOrDefaultAsync(p => p.UserId == userId && p.UnitId == normalizedId, cancellationToken);
-        var mappedQuestionsCount = await db.UnitQuestionMappings
-            .CountAsync(m => m.UnitId == normalizedId && m.SectionId == null, cancellationToken);
-        var anyMappedCount = mappedQuestionsCount > 0
-            ? mappedQuestionsCount
-            : await db.UnitQuestionMappings.CountAsync(m => m.UnitId == normalizedId, cancellationToken);
+        var anyMappedCount = await db.UnitQuestionMappings
+            .Where(m => m.UnitId == normalizedId)
+            .Select(m => m.QuestionId)
+            .Distinct()
+            .CountAsync(cancellationToken);
+        var sessionQuestionCounts = await db.UnitQuestionMappings
+            .AsNoTracking()
+            .Where(m => m.UnitId == normalizedId && m.SessionId != null)
+            .GroupBy(m => m.SessionId!)
+            .Select(g => new { SessionId = g.Key, Count = g.Select(x => x.QuestionId).Distinct().Count() })
+            .ToDictionaryAsync(x => x.SessionId, x => x.Count, StringComparer.OrdinalIgnoreCase, cancellationToken);
 
         var recentAttempts = userId == Guid.Empty
             ? []
@@ -261,40 +278,6 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
             .DistinctBy(x => x.PathId)
             .ToList();
 
-        var sanitizedSections = unit.Sections
-            .OrderBy(s => s.DisplayOrder)
-            .Select(s =>
-            {
-                sectionProgresses.TryGetValue(s.Id, out var sp);
-                var rawInline = TryDeserialize<List<InlineQuestionFullDto>>(s.InlineQuestionsJson) ?? [];
-                // Never return correctOptionId before completion!
-                var publicQuestions = rawInline.Select(q => new
-                {
-                    q.Id,
-                    q.Question,
-                    Options = q.Options.Select(o => new { o.Id, o.Text }).ToList()
-                }).ToList();
-
-                return new
-                {
-                    s.Id,
-                    s.Type,
-                    Title = new { en = s.TitleEn, ar = s.TitleAr },
-                    Content = new { en = s.ContentEn, ar = s.ContentAr },
-                    s.DisplayOrder,
-                    s.IsRequired,
-                    s.CodeSnippet,
-                    s.CodeLanguage,
-                    CodeExplanation = s.CodeExplanationEn != null ? new { en = s.CodeExplanationEn, ar = s.CodeExplanationAr ?? s.CodeExplanationEn } : null,
-                    s.ExpectedOutput,
-                    s.InteractiveModuleId,
-                    InlineQuestions = publicQuestions,
-                    IsCompleted = sp?.IsCompleted ?? false,
-                    CheckpointPassed = sp?.CheckpointPassed ?? false
-                };
-            })
-            .ToList();
-
         var unitPrereqs = TryDeserialize<List<PrereqRuleDto>>(unit.PrerequisitesJson) ?? [];
         var missingUnitPrereqs = new List<string>();
         foreach (var rule in unitPrereqs.Where(r => r.Enforcement == "hard_lock"))
@@ -307,6 +290,104 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
                 if (!ok) missingUnitPrereqs.AddRange(rule.RequiredIds.Where(id => !completedUnits.Contains(id)));
             }
         }
+        var unitUnlocked = isElevated || (hasSubscriptionAccess && missingUnitPrereqs.Count == 0);
+
+        // Compute sequential unlock state per session
+        var orderedSessions = unit.Sessions.OrderBy(ss => ss.DisplayOrder).ToList();
+        var sessionUnlockMap = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var prevPassedChain = unitUnlocked;
+        foreach (var ss in orderedSessions)
+        {
+            var isSessUnlocked = isElevated || (unitUnlocked && prevPassedChain);
+            sessionUnlockMap[ss.Id] = isSessUnlocked;
+            sessionProgresses.TryGetValue(ss.Id, out var ssProg);
+            var passedCurrent = isElevated || (ssProg != null && ssProg.IsCompleted && (!ss.RequiresAssessment || ssProg.AssessmentPassed));
+            prevPassedChain = prevPassedChain && passedCurrent;
+        }
+
+        object SanitizeSection(UnitSection s, bool unlocked)
+        {
+            sectionProgresses.TryGetValue(s.Id, out var sp);
+            var rawInline = unlocked ? (TryDeserialize<List<InlineQuestionFullDto>>(s.InlineQuestionsJson) ?? []) : [];
+            var publicQuestions = rawInline.Select(q => new
+            {
+                q.Id,
+                q.Question,
+                Options = q.Options.Select(o => new { o.Id, o.Text }).ToList()
+            }).ToList();
+
+            return new
+            {
+                s.Id,
+                s.SessionId,
+                s.Type,
+                Title = new { en = s.TitleEn, ar = s.TitleAr },
+                Content = unlocked ? new { en = s.ContentEn, ar = s.ContentAr } : new { en = "", ar = "" },
+                s.DisplayOrder,
+                s.IsRequired,
+                CodeSnippet = unlocked ? s.CodeSnippet : null,
+                CodeLanguage = unlocked ? s.CodeLanguage : null,
+                CodeExplanation = unlocked && s.CodeExplanationEn != null
+                    ? new { en = s.CodeExplanationEn, ar = s.CodeExplanationAr ?? s.CodeExplanationEn }
+                    : null,
+                ExpectedOutput = unlocked ? s.ExpectedOutput : null,
+                s.InteractiveModuleId,
+                InlineQuestions = publicQuestions,
+                IsLocked = !unlocked,
+                IsCompleted = sp?.IsCompleted ?? false,
+                CheckpointPassed = sp?.CheckpointPassed ?? false
+            };
+        }
+
+        var sanitizedSections = unit.Sections
+            .OrderBy(s => s.DisplayOrder)
+            .Select(s =>
+            {
+                var unlocked = string.IsNullOrWhiteSpace(s.SessionId)
+                    ? true
+                    : sessionUnlockMap.GetValueOrDefault(s.SessionId, false);
+                return SanitizeSection(s, unlocked);
+            })
+            .ToList();
+
+        var sessionDtos = orderedSessions.Select(ss =>
+        {
+            sessionProgresses.TryGetValue(ss.Id, out var ssProg);
+            sessionQuestionCounts.TryGetValue(ss.Id, out var qCount);
+            var unlocked = sessionUnlockMap.GetValueOrDefault(ss.Id, false);
+            var ssSections = unit.Sections
+                .Where(s => string.Equals(s.SessionId, ss.Id, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(s => s.DisplayOrder)
+                .Select(s => SanitizeSection(s, unlocked))
+                .ToList();
+
+            return new
+            {
+                ss.Id,
+                ss.UnitId,
+                Title = new { en = ss.TitleEn, ar = ss.TitleAr },
+                Description = new { en = ss.DescriptionEn, ar = ss.DescriptionAr },
+                Objectives = new
+                {
+                    en = TryDeserialize<List<string>>(ss.ObjectivesEnJson) ?? [],
+                    ar = TryDeserialize<List<string>>(ss.ObjectivesArJson) ?? []
+                },
+                ss.DisplayOrder,
+                ss.EstimatedMinutes,
+                ss.RequiresAssessment,
+                ss.AssessmentQuestionCount,
+                ss.PassPercentage,
+                MappedQuestionsCount = qCount,
+                ExternalReferences = TryDeserialize<List<object>>(ss.ExternalReferencesJson) ?? [],
+                IsUnlocked = unlocked,
+                IsCompleted = ssProg?.IsCompleted ?? false,
+                AssessmentPassed = ssProg?.AssessmentPassed ?? false,
+                BestScorePercentage = ssProg?.BestScorePercentage ?? 0m,
+                AttemptsCount = ssProg?.AttemptsCount ?? 0,
+                LastSectionId = ssProg?.LastSectionId,
+                Sections = ssSections
+            };
+        }).ToList();
 
         return Ok(new
         {
@@ -345,10 +426,165 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
             Status = completedUnits.Contains(normalizedId) ? "completed" : (unitProgress?.Status.ToString().ToLowerInvariant() ?? "not_started"),
             MasteryScore = unitProgress?.MasteryScore ?? (completedUnits.Contains(normalizedId) ? 100m : 0m),
             LastSectionId = unitProgress?.LastSectionId,
-            IsUnlocked = isElevated || (hasSubscriptionAccess && missingUnitPrereqs.Count == 0),
+            IsUnlocked = unitUnlocked,
             MissingPrerequisites = missingUnitPrereqs.Distinct().ToList(),
+            Sessions = sessionDtos,
             Sections = sanitizedSections,
             RecentQuizAttempts = recentAttempts
+        });
+    }
+
+    private async Task<(bool Unlocked, string? BlockCode, string? RequiredSessionId)> CheckSessionAccessAsync(
+        UnitSession session,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        if (HasElevatedPreviewRole()) return (true, null, null);
+
+        var unit = await db.ReusableUnits.AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == session.UnitId, cancellationToken);
+        if (unit != null && !unit.IsFreeTier && !await HasActivePaidSubscriptionAsync(userId, cancellationToken))
+        {
+            return (false, "SUBSCRIPTION_REQUIRED", null);
+        }
+
+        if (unit != null)
+        {
+            var unitPrereqs = TryDeserialize<List<PrereqRuleDto>>(unit.PrerequisitesJson) ?? [];
+            if (unitPrereqs.Any(r => r.Enforcement == "hard_lock"))
+            {
+                var completedUnits = await GetCompletedUnitSetAsync(userId, cancellationToken);
+                var missing = unitPrereqs.Where(r => r.Enforcement == "hard_lock" && r.TargetType == "unit")
+                    .Any(r => !(r.Operator == "any"
+                        ? r.RequiredIds.Any(completedUnits.Contains)
+                        : r.RequiredIds.All(completedUnits.Contains)));
+                if (missing) return (false, "UNIT_LOCKED", null);
+            }
+        }
+
+        var priorSessions = await db.UnitSessions.AsNoTracking()
+            .Where(s => s.UnitId == session.UnitId && s.DisplayOrder < session.DisplayOrder)
+            .OrderBy(s => s.DisplayOrder)
+            .ToListAsync(cancellationToken);
+
+        if (priorSessions.Count == 0) return (true, null, null);
+
+        if (userId == Guid.Empty)
+        {
+            return (false, "SESSION_LOCKED", priorSessions[^1].Id);
+        }
+
+        var priorProgress = await db.UserSessionProgresses.AsNoTracking()
+            .Where(p => p.UserId == userId && p.UnitId == session.UnitId)
+            .ToDictionaryAsync(p => p.SessionId, StringComparer.OrdinalIgnoreCase, cancellationToken);
+
+        foreach (var prev in priorSessions)
+        {
+            priorProgress.TryGetValue(prev.Id, out var prog);
+            var passed = prog != null && prog.IsCompleted && (!prev.RequiresAssessment || prog.AssessmentPassed);
+            if (!passed)
+            {
+                return (false, "SESSION_LOCKED", prev.Id);
+            }
+        }
+
+        return (true, null, null);
+    }
+
+    [HttpGet("sessions/{sessionId}")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetSession(string sessionId, CancellationToken cancellationToken)
+    {
+        var normalizedSessionId = sessionId.Trim().ToLowerInvariant();
+        var session = await db.UnitSessions
+            .Include(s => s.Sections.OrderBy(sec => sec.DisplayOrder))
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == normalizedSessionId, cancellationToken);
+        if (session == null)
+            return NotFound(new { message = $"Session '{sessionId}' was not found." });
+
+        var userId = GetUserId();
+        var (unlocked, blockCode, reqSessionId) = await CheckSessionAccessAsync(session, userId, cancellationToken);
+        if (!unlocked)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new
+            {
+                code = blockCode,
+                sessionId = normalizedSessionId,
+                unitId = session.UnitId,
+                requiredSessionId = reqSessionId,
+                message = blockCode == "SESSION_LOCKED"
+                    ? "Complete and pass the previous session knowledge check before accessing this session."
+                    : "Access to this session is restricted."
+            });
+        }
+
+        var secProgress = userId == Guid.Empty
+            ? new Dictionary<string, UserSectionProgress>()
+            : await db.UserSectionProgresses.AsNoTracking()
+                .Where(sp => sp.UserId == userId && sp.UnitId == session.UnitId)
+                .ToDictionaryAsync(sp => sp.SectionId, cancellationToken);
+
+        var sessProgress = userId == Guid.Empty
+            ? null
+            : await db.UserSessionProgresses.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.UserId == userId && p.SessionId == normalizedSessionId, cancellationToken);
+
+        var mappedCount = await db.UnitQuestionMappings
+            .Where(m => m.SessionId == normalizedSessionId)
+            .Select(m => m.QuestionId)
+            .Distinct()
+            .CountAsync(cancellationToken);
+
+        return Ok(new
+        {
+            session.Id,
+            session.UnitId,
+            Title = new { en = session.TitleEn, ar = session.TitleAr },
+            Description = new { en = session.DescriptionEn, ar = session.DescriptionAr },
+            Objectives = new
+            {
+                en = TryDeserialize<List<string>>(session.ObjectivesEnJson) ?? [],
+                ar = TryDeserialize<List<string>>(session.ObjectivesArJson) ?? []
+            },
+            session.DisplayOrder,
+            session.EstimatedMinutes,
+            session.RequiresAssessment,
+            session.AssessmentQuestionCount,
+            session.PassPercentage,
+            MappedQuestionsCount = mappedCount,
+            ExternalReferences = TryDeserialize<List<object>>(session.ExternalReferencesJson) ?? [],
+            IsUnlocked = true,
+            IsCompleted = sessProgress?.IsCompleted ?? false,
+            AssessmentPassed = sessProgress?.AssessmentPassed ?? false,
+            BestScorePercentage = sessProgress?.BestScorePercentage ?? 0m,
+            AttemptsCount = sessProgress?.AttemptsCount ?? 0,
+            Sections = session.Sections.OrderBy(s => s.DisplayOrder).Select(s =>
+            {
+                secProgress.TryGetValue(s.Id, out var sp);
+                var rawInline = TryDeserialize<List<InlineQuestionFullDto>>(s.InlineQuestionsJson) ?? [];
+                return new
+                {
+                    s.Id,
+                    s.SessionId,
+                    s.Type,
+                    Title = new { en = s.TitleEn, ar = s.TitleAr },
+                    Content = new { en = s.ContentEn, ar = s.ContentAr },
+                    s.DisplayOrder,
+                    s.IsRequired,
+                    s.CodeSnippet,
+                    s.CodeLanguage,
+                    CodeExplanation = s.CodeExplanationEn != null ? new { en = s.CodeExplanationEn, ar = s.CodeExplanationAr ?? s.CodeExplanationEn } : null,
+                    s.ExpectedOutput,
+                    s.InteractiveModuleId,
+                    InlineQuestions = rawInline.Select(q => new { q.Id, q.Question, Options = q.Options.Select(o => new { o.Id, o.Text }).ToList() }).ToList(),
+                    IsCompleted = sp?.IsCompleted ?? false,
+                    CheckpointPassed = sp?.CheckpointPassed ?? false
+                };
+            })
         });
     }
 
@@ -370,11 +606,41 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
         var normalizedUnitId = unitId.Trim().ToLowerInvariant();
         var sectionId = request.SectionId.Trim();
 
-        var sectionExists = await db.UnitSections
+        var section = await db.UnitSections
             .AsNoTracking()
-            .AnyAsync(s => s.Id == sectionId && s.UnitId == normalizedUnitId, cancellationToken);
-        if (!sectionExists)
+            .FirstOrDefaultAsync(s => s.Id == sectionId && s.UnitId == normalizedUnitId, cancellationToken);
+        if (section == null)
             return NotFound(new { message = $"Section '{sectionId}' was not found in unit '{unitId}'." });
+
+        if (!string.IsNullOrWhiteSpace(section.SessionId))
+        {
+            var session = await db.UnitSessions.AsNoTracking()
+                .FirstOrDefaultAsync(ss => ss.Id == section.SessionId, cancellationToken);
+            if (session != null)
+            {
+                var (unlocked, blockCode, reqSessionId) = await CheckSessionAccessAsync(session, userId, cancellationToken);
+                if (!unlocked)
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new
+                    {
+                        code = blockCode,
+                        sessionId = session.Id,
+                        unitId = normalizedUnitId,
+                        requiredSessionId = reqSessionId,
+                        message = "Complete and pass the previous session checkpoint before accessing this session."
+                    });
+                }
+
+                var sessProg = await db.UserSessionProgresses
+                    .FirstOrDefaultAsync(p => p.UserId == userId && p.SessionId == session.Id, cancellationToken);
+                if (sessProg == null)
+                {
+                    sessProg = UserSessionProgress.Create(userId, normalizedUnitId, session.Id);
+                    db.UserSessionProgresses.Add(sessProg);
+                }
+                sessProg.RecordVisit(sectionId);
+            }
+        }
 
         var unitProgress = await db.UserUnitProgresses
             .FirstOrDefaultAsync(p => p.UserId == userId && p.UnitId == normalizedUnitId, cancellationToken);
@@ -390,6 +656,7 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
         return Ok(new
         {
             UnitId = normalizedUnitId,
+            SessionId = section.SessionId,
             LastSectionId = sectionId
         });
     }
@@ -412,7 +679,30 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
         if (section == null)
             return NotFound(new { message = $"Section '{sectionId}' was not found." });
 
-        if (!HasElevatedPreviewRole())
+        UnitSession? parentSession = null;
+        if (!string.IsNullOrWhiteSpace(section.SessionId))
+        {
+            parentSession = await db.UnitSessions.AsNoTracking()
+                .FirstOrDefaultAsync(ss => ss.Id == section.SessionId, cancellationToken);
+            if (parentSession != null)
+            {
+                var (unlocked, blockCode, reqSessionId) = await CheckSessionAccessAsync(parentSession, userId, cancellationToken);
+                if (!unlocked)
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new
+                    {
+                        code = blockCode,
+                        sessionId = parentSession.Id,
+                        unitId = section.UnitId,
+                        requiredSessionId = reqSessionId,
+                        message = blockCode == "SESSION_LOCKED"
+                            ? "You must pass the previous session assessment before completing sections in this session."
+                            : "Access to this session is restricted."
+                    });
+                }
+            }
+        }
+        else if (!HasElevatedPreviewRole())
         {
             var unit = await db.ReusableUnits.AsNoTracking()
                 .FirstOrDefaultAsync(u => u.Id == section.UnitId, cancellationToken);
@@ -502,16 +792,404 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
         }
         streak.RecordStudy(DateOnly.FromDateTime(DateTime.UtcNow));
 
+        if (parentSession != null)
+        {
+            var sessProg = await db.UserSessionProgresses
+                .FirstOrDefaultAsync(p => p.UserId == userId && p.SessionId == parentSession.Id, cancellationToken);
+            if (sessProg == null)
+            {
+                sessProg = UserSessionProgress.Create(userId, section.UnitId, parentSession.Id);
+                db.UserSessionProgresses.Add(sessProg);
+            }
+            sessProg.RecordVisit(section.Id);
+            if (!parentSession.RequiresAssessment)
+            {
+                var sessRequiredIds = await db.UnitSections.AsNoTracking()
+                    .Where(s => s.SessionId == parentSession.Id && s.IsRequired)
+                    .Select(s => s.Id)
+                    .ToListAsync(cancellationToken);
+                var doneIds = await db.UserSectionProgresses.AsNoTracking()
+                    .Where(x => x.UserId == userId && x.UnitId == section.UnitId && x.IsCompleted)
+                    .Select(x => x.SectionId)
+                    .ToHashSetAsync(cancellationToken);
+                doneIds.Add(section.Id);
+                if (sessRequiredIds.All(doneIds.Contains))
+                {
+                    sessProg.MarkCompletedWithoutAssessment();
+                }
+            }
+        }
+
         await db.SaveChangesAsync(cancellationToken);
 
         return Ok(new
         {
             SectionId = section.Id,
+            section.SessionId,
             section.UnitId,
             Completed = true,
             CheckpointPassed = true,
             ScorePercentage = checkpointScore,
             Feedback = feedback
+        });
+    }
+
+    private (List<QuestionBankItem> Selected, int FreshUsed, bool PoolExhausted) PickAssessmentQuestions(
+        List<QuestionBankItem> distinctPool,
+        List<string> recentAttemptQIdsJson,
+        int targetCount)
+    {
+        var mostRecentSet = new HashSet<string>(
+            recentAttemptQIdsJson.Count > 0 ? (TryDeserialize<List<string>>(recentAttemptQIdsJson[0]) ?? []) : [],
+            StringComparer.OrdinalIgnoreCase);
+        var recentUsedSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var json in recentAttemptQIdsJson)
+        {
+            foreach (var qid in TryDeserialize<List<string>>(json) ?? [])
+            {
+                recentUsedSet.Add(qid);
+            }
+        }
+
+        var freshCandidates = distinctPool.Where(q => !recentUsedSet.Contains(q.Id)).ToList();
+        var olderRecentCandidates = distinctPool
+            .Where(q => recentUsedSet.Contains(q.Id) && !mostRecentSet.Contains(q.Id))
+            .ToList();
+        var mostRecentCandidates = distinctPool.Where(q => mostRecentSet.Contains(q.Id)).ToList();
+
+        var rng = Random.Shared;
+        List<QuestionBankItem> PickStratified(List<QuestionBankItem> source, int needed)
+        {
+            var picked = new List<QuestionBankItem>();
+            if (needed <= 0 || source.Count == 0) return picked;
+            var byDiff = new[] { "easy", "medium", "hard" }
+                .ToDictionary(d => d, d => source.Where(x => x.Difficulty == d).OrderBy(_ => rng.Next()).ToList());
+            var madeProgress = true;
+            while (picked.Count < needed && madeProgress)
+            {
+                madeProgress = false;
+                foreach (var diff in new[] { "easy", "medium", "hard" })
+                {
+                    if (picked.Count >= needed) break;
+                    if (byDiff[diff].Count > 0)
+                    {
+                        picked.Add(byDiff[diff][0]);
+                        byDiff[diff].RemoveAt(0);
+                        madeProgress = true;
+                    }
+                }
+            }
+            return picked;
+        }
+
+        var selected = PickStratified(freshCandidates, targetCount);
+        var freshQuestionsUsed = selected.Count;
+        if (selected.Count < targetCount)
+        {
+            selected.AddRange(PickStratified(olderRecentCandidates, targetCount - selected.Count));
+        }
+        if (selected.Count < targetCount)
+        {
+            selected.AddRange(PickStratified(mostRecentCandidates, targetCount - selected.Count));
+        }
+        selected = selected.OrderBy(_ => rng.Next()).ToList();
+
+        return (selected, freshQuestionsUsed, freshCandidates.Count < targetCount);
+    }
+
+    [HttpPost("sessions/{sessionId}/assessment/start")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> StartSessionAssessment(
+        string sessionId,
+        [FromBody] StartSessionAssessmentRequest? request,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        if (userId == Guid.Empty) return Unauthorized();
+
+        var normalizedSessionId = sessionId.Trim().ToLowerInvariant();
+        var session = await db.UnitSessions
+            .Include(s => s.Sections)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == normalizedSessionId, cancellationToken);
+        if (session == null)
+            return NotFound(new { message = $"Session '{sessionId}' not found." });
+
+        var (unlocked, blockCode, reqSessionId) = await CheckSessionAccessAsync(session, userId, cancellationToken);
+        if (!unlocked)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new
+            {
+                code = blockCode,
+                sessionId = normalizedSessionId,
+                unitId = session.UnitId,
+                requiredSessionId = reqSessionId,
+                message = blockCode == "SESSION_LOCKED"
+                    ? "Complete and pass the preceding session before starting this knowledge check."
+                    : "Access to this session assessment is restricted."
+            });
+        }
+
+        var isAdminPreview = (request?.PreviewMode ?? false) && HasElevatedPreviewRole();
+        if (!isAdminPreview)
+        {
+            var requiredSectionIds = session.Sections.Where(s => s.IsRequired).Select(s => s.Id).ToList();
+            if (requiredSectionIds.Count > 0)
+            {
+                var completedSectionIds = await db.UserSectionProgresses.AsNoTracking()
+                    .Where(sp => sp.UserId == userId && sp.UnitId == session.UnitId && sp.IsCompleted)
+                    .Select(sp => sp.SectionId)
+                    .ToHashSetAsync(cancellationToken);
+
+                var pendingSections = requiredSectionIds.Where(id => !completedSectionIds.Contains(id)).ToList();
+                if (pendingSections.Count > 0)
+                {
+                    return BadRequest(new
+                    {
+                        code = "SECTIONS_INCOMPLETE",
+                        message = "Complete all required lesson sections inside this session before attempting its knowledge check.",
+                        pendingSectionIds = pendingSections
+                    });
+                }
+            }
+        }
+
+        // Strict session-only mapping: NEVER fall back to unit-wide or global question bank
+        var pool = await db.UnitQuestionMappings
+            .Where(m => m.SessionId == normalizedSessionId)
+            .Include(m => m.Question!)
+                .ThenInclude(q => q.Options)
+            .Where(m => m.Question != null && m.Question.PublishStatus == ContentPublishStatus.Published)
+            .Select(m => m.Question!)
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+
+        var distinctPool = pool.GroupBy(q => q.Id).Select(g => g.First()).ToList();
+        if (distinctPool.Count == 0)
+        {
+            return BadRequest(new
+            {
+                code = "NO_SESSION_QUESTIONS",
+                message = "No mapped knowledge-check questions exist for this session."
+            });
+        }
+
+        var targetCount = Math.Min(Math.Max(session.AssessmentQuestionCount, 1), distinctPool.Count);
+        var recentAttemptQIdsJson = await db.UnitQuizAttempts.AsNoTracking()
+            .Where(a => a.UserId == userId && a.Scope == "session" && a.ScopeId == normalizedSessionId)
+            .OrderByDescending(a => a.StartedAt)
+            .Take(3)
+            .Select(a => a.QuestionIdsJson)
+            .ToListAsync(cancellationToken);
+
+        var (selected, freshUsed, poolExhausted) = PickAssessmentQuestions(distinctPool, recentAttemptQIdsJson, targetCount);
+        var questionIds = selected.Select(q => q.Id).ToList();
+        var passThreshold = session.PassPercentage > 0 ? session.PassPercentage : 60;
+
+        var attempt = UnitQuizAttempt.Create(
+            userId,
+            "session",
+            normalizedSessionId,
+            JsonSerializer.Serialize(questionIds),
+            passThreshold,
+            request?.PathId
+        );
+        db.UnitQuizAttempts.Add(attempt);
+        await db.SaveChangesAsync(cancellationToken);
+
+        var rng = Random.Shared;
+        var publicQuestions = selected.Select(q => new
+        {
+            q.Id,
+            q.Domain,
+            q.Topic,
+            q.Subtopic,
+            q.Difficulty,
+            q.QuestionType,
+            q.CodeSnippet,
+            q.CodeLanguage,
+            Question = new { en = q.QuestionEn, ar = q.QuestionAr },
+            Options = q.Options
+                .OrderBy(_ => rng.Next())
+                .Select(o => new
+                {
+                    Key = o.OptionKey,
+                    Text = new { en = o.TextEn, ar = o.TextAr }
+                }).ToList()
+        });
+
+        return Ok(new
+        {
+            AttemptId = attempt.Id,
+            SessionId = normalizedSessionId,
+            session.UnitId,
+            PassThreshold = attempt.PassThreshold,
+            IsPreview = isAdminPreview,
+            PoolSize = distinctPool.Count,
+            FreshQuestionsUsed = freshUsed,
+            PoolExhausted = poolExhausted,
+            Questions = publicQuestions
+        });
+    }
+
+    [HttpPost("sessions/{sessionId}/assessment/submit")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SubmitSessionAssessment(
+        string sessionId,
+        [FromBody] SubmitUnitQuizRequest request,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        if (userId == Guid.Empty) return Unauthorized();
+
+        var normalizedSessionId = sessionId.Trim().ToLowerInvariant();
+        var session = await db.UnitSessions.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == normalizedSessionId, cancellationToken);
+        if (session == null)
+            return NotFound(new { message = $"Session '{sessionId}' not found." });
+
+        var attempt = await db.UnitQuizAttempts
+            .Include(a => a.Answers)
+            .FirstOrDefaultAsync(a => a.Id == request.AttemptId && a.UserId == userId && a.Scope == "session" && a.ScopeId == normalizedSessionId, cancellationToken);
+        if (attempt == null)
+            return NotFound(new { message = "Session assessment attempt not found." });
+        if (attempt.IsCompleted)
+            return BadRequest(new { message = "This session assessment attempt has already been submitted." });
+
+        var attemptQuestionIds = TryDeserialize<List<string>>(attempt.QuestionIdsJson) ?? [];
+        var attemptQSet = new HashSet<string>(attemptQuestionIds, StringComparer.OrdinalIgnoreCase);
+
+        var scopedQuestionIds = await db.UnitQuestionMappings.AsNoTracking()
+            .Where(m => m.SessionId == normalizedSessionId)
+            .Select(m => m.QuestionId)
+            .ToHashSetAsync(cancellationToken);
+
+        var answersInput = request.Answers ?? [];
+        var seenSubmitted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var ans in answersInput)
+        {
+            if (string.IsNullOrWhiteSpace(ans.QuestionId) ||
+                !attemptQSet.Contains(ans.QuestionId) ||
+                !scopedQuestionIds.Contains(ans.QuestionId) ||
+                !seenSubmitted.Add(ans.QuestionId))
+            {
+                return BadRequest(new
+                {
+                    code = "INVALID_QUESTION_SCOPE",
+                    message = $"Question '{ans.QuestionId}' does not belong to this session assessment attempt."
+                });
+            }
+        }
+
+        var dbQuestions = await db.QuestionBankItems
+            .Include(q => q.Options)
+            .Where(q => attemptQuestionIds.Contains(q.Id))
+            .AsNoTracking()
+            .ToDictionaryAsync(q => q.Id, cancellationToken);
+
+        var submittedMap = answersInput.ToDictionary(a => a.QuestionId, a => a.SelectedOptionKey ?? "", StringComparer.OrdinalIgnoreCase);
+        var correctCount = 0;
+        var feedbackList = new List<object>();
+
+        foreach (var qId in attemptQuestionIds)
+        {
+            if (!dbQuestions.TryGetValue(qId, out var q)) continue;
+            submittedMap.TryGetValue(qId, out var selectedKey);
+
+            var correctOption = q.Options.FirstOrDefault(o => o.IsCorrect);
+            var isCorrect = correctOption != null && !string.IsNullOrWhiteSpace(selectedKey) &&
+                string.Equals(correctOption.OptionKey.Trim(), selectedKey.Trim(), StringComparison.OrdinalIgnoreCase);
+            if (isCorrect) correctCount++;
+
+            db.UnitQuizAttemptAnswers.Add(UnitQuizAttemptAnswer.Create(
+                attempt.Id,
+                qId,
+                JsonSerializer.Serialize(string.IsNullOrWhiteSpace(selectedKey) ? Array.Empty<string>() : new[] { selectedKey }),
+                isCorrect,
+                isCorrect ? 1 : 0
+            ));
+
+            feedbackList.Add(new
+            {
+                QuestionId = qId,
+                SelectedOptionKey = selectedKey,
+                CorrectOptionKey = isCorrect ? (correctOption?.OptionKey ?? "") : (correctOption?.OptionKey ?? ""),
+                IsCorrect = isCorrect,
+                Explanation = new { en = q.ExplanationEn ?? "", ar = q.ExplanationAr ?? q.ExplanationEn ?? "" },
+                Hint = isCorrect
+                    ? null
+                    : new
+                    {
+                        en = $"Review core rule in '{q.Subtopic}': focus on how the correct mechanism differs from common edge cases.",
+                        ar = $"راجع القاعدة الأساسية في موضوع '{q.Subtopic}': ركز على آلية العمل الدقيقة والفرق عن الأخطاء الشائعة."
+                    }
+            });
+        }
+
+        attempt.Complete(correctCount, attemptQuestionIds.Count);
+
+        var sessProgress = await db.UserSessionProgresses
+            .FirstOrDefaultAsync(p => p.UserId == userId && p.SessionId == normalizedSessionId, cancellationToken);
+        var wasAlreadyPassed = sessProgress?.AssessmentPassed == true;
+        if (sessProgress == null)
+        {
+            sessProgress = UserSessionProgress.Create(userId, session.UnitId, normalizedSessionId);
+            db.UserSessionProgresses.Add(sessProgress);
+        }
+        sessProgress.RecordAssessmentAttempt(attempt.Percentage, attempt.Passed);
+
+        var xpAwarded = 0;
+        string? unlockedNextSessionId = null;
+        if (attempt.Passed)
+        {
+            if (!wasAlreadyPassed)
+            {
+                xpAwarded = 15;
+                db.UserXpEvents.Add(UserXpEvent.Create(
+                    userId, xpAwarded, "SessionAssessmentPassed", attempt.Id,
+                    $"Passed session {normalizedSessionId} ({attempt.Percentage}%)"
+                ));
+            }
+
+            var streak = await db.StudyStreaks.FirstOrDefaultAsync(s => s.UserId == userId, cancellationToken);
+            if (streak == null)
+            {
+                streak = StudyStreak.Create(userId);
+                db.StudyStreaks.Add(streak);
+            }
+            streak.RecordStudy(DateOnly.FromDateTime(DateTime.UtcNow));
+
+            var nextSession = await db.UnitSessions.AsNoTracking()
+                .Where(s => s.UnitId == session.UnitId && s.DisplayOrder > session.DisplayOrder)
+                .OrderBy(s => s.DisplayOrder)
+                .Select(s => s.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+            unlockedNextSessionId = nextSession;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Ok(new
+        {
+            AttemptId = attempt.Id,
+            SessionId = normalizedSessionId,
+            session.UnitId,
+            attempt.Score,
+            attempt.MaxScore,
+            attempt.Percentage,
+            attempt.PassThreshold,
+            attempt.Passed,
+            NewlyPassed = attempt.Passed && !wasAlreadyPassed,
+            UnlockedNextSessionId = unlockedNextSessionId,
+            XpAwarded = xpAwarded,
+            Feedback = feedbackList
         });
     }
 
@@ -531,6 +1209,7 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
         var normalizedUnitId = unitId.Trim().ToLowerInvariant();
         var unit = await db.ReusableUnits
             .Include(u => u.Sections)
+            .Include(u => u.Sessions)
             .AsNoTracking()
             .FirstOrDefaultAsync(u => u.Id == normalizedUnitId, cancellationToken);
         if (unit == null)
@@ -546,10 +1225,30 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
             });
         }
 
-        // Enforce required section completion unless elevated admin preview
+        // Enforce required sessions & section completion unless elevated admin preview
         var isAdminPreview = (request?.PreviewMode ?? false) && HasElevatedPreviewRole();
         if (!isAdminPreview)
         {
+            var requiredSessions = unit.Sessions.Where(s => s.RequiresAssessment).OrderBy(s => s.DisplayOrder).ToList();
+            if (requiredSessions.Count > 0)
+            {
+                var passedSessions = await db.UserSessionProgresses.AsNoTracking()
+                    .Where(sp => sp.UserId == userId && sp.UnitId == normalizedUnitId && sp.IsCompleted && sp.AssessmentPassed)
+                    .Select(sp => sp.SessionId)
+                    .ToHashSetAsync(cancellationToken);
+
+                var pendingSessions = requiredSessions.Where(s => !passedSessions.Contains(s.Id)).Select(s => s.Id).ToList();
+                if (pendingSessions.Count > 0)
+                {
+                    return BadRequest(new
+                    {
+                        code = "SESSIONS_INCOMPLETE",
+                        message = "Complete and pass every session knowledge check inside this unit before starting the final Unit Mastery Quiz.",
+                        pendingSessionIds = pendingSessions
+                    });
+                }
+            }
+
             var requiredSectionIds = unit.Sections.Where(s => s.IsRequired).Select(s => s.Id).ToList();
             if (requiredSectionIds.Count > 0)
             {
@@ -572,7 +1271,7 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
             }
         }
 
-        // Gather mapped questions scoped to this unit
+        // Gather mapped questions strictly scoped to this unit (never global fallback)
         var pool = await db.UnitQuestionMappings
             .Where(m => m.UnitId == normalizedUnitId)
             .Include(m => m.Question!)
@@ -603,63 +1302,8 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
             .Select(a => a.QuestionIdsJson)
             .ToListAsync(cancellationToken);
 
-        var mostRecentSet = new HashSet<string>(
-            recentAttemptQIdsJson.Count > 0 ? (TryDeserialize<List<string>>(recentAttemptQIdsJson[0]) ?? []) : [],
-            StringComparer.OrdinalIgnoreCase);
-        var recentUsedSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var json in recentAttemptQIdsJson)
-        {
-            foreach (var qid in TryDeserialize<List<string>>(json) ?? [])
-            {
-                recentUsedSet.Add(qid);
-            }
-        }
-
-        var freshCandidates = distinctPool.Where(q => !recentUsedSet.Contains(q.Id)).ToList();
-        var olderRecentCandidates = distinctPool
-            .Where(q => recentUsedSet.Contains(q.Id) && !mostRecentSet.Contains(q.Id))
-            .ToList();
-        var mostRecentCandidates = distinctPool.Where(q => mostRecentSet.Contains(q.Id)).ToList();
-
+        var (selected, freshQuestionsUsed, poolExhausted) = PickAssessmentQuestions(distinctPool, recentAttemptQIdsJson, targetCount);
         var rng = Random.Shared;
-        List<QuestionBankItem> PickStratified(List<QuestionBankItem> source, int needed)
-        {
-            var picked = new List<QuestionBankItem>();
-            if (needed <= 0 || source.Count == 0) return picked;
-
-            var byDiff = new[] { "easy", "medium", "hard" }
-                .ToDictionary(d => d, d => source.Where(x => x.Difficulty == d).OrderBy(_ => rng.Next()).ToList());
-
-            // Round-robin across difficulty buckets for balanced quizzes
-            var madeProgress = true;
-            while (picked.Count < needed && madeProgress)
-            {
-                madeProgress = false;
-                foreach (var diff in new[] { "easy", "medium", "hard" })
-                {
-                    if (picked.Count >= needed) break;
-                    if (byDiff[diff].Count > 0)
-                    {
-                        picked.Add(byDiff[diff][0]);
-                        byDiff[diff].RemoveAt(0);
-                        madeProgress = true;
-                    }
-                }
-            }
-            return picked;
-        }
-
-        var selected = PickStratified(freshCandidates, targetCount);
-        var freshQuestionsUsed = selected.Count;
-        if (selected.Count < targetCount)
-        {
-            selected.AddRange(PickStratified(olderRecentCandidates, targetCount - selected.Count));
-        }
-        if (selected.Count < targetCount)
-        {
-            selected.AddRange(PickStratified(mostRecentCandidates, targetCount - selected.Count));
-        }
-        selected = selected.OrderBy(_ => rng.Next()).ToList();
 
         var questionIds = selected.Select(q => q.Id).ToList();
         var attempt = UnitQuizAttempt.Create(
@@ -702,7 +1346,7 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
             IsPreview = isAdminPreview,
             PoolSize = distinctPool.Count,
             FreshQuestionsUsed = freshQuestionsUsed,
-            PoolExhausted = freshCandidates.Count < targetCount,
+            PoolExhausted = poolExhausted,
             Questions = publicQuestions
         });
     }
@@ -723,7 +1367,7 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
         var normalizedUnitId = unitId.Trim().ToLowerInvariant();
         var attempt = await db.UnitQuizAttempts
             .Include(a => a.Answers)
-            .FirstOrDefaultAsync(a => a.Id == request.AttemptId && a.UserId == userId && a.ScopeId == normalizedUnitId, cancellationToken);
+            .FirstOrDefaultAsync(a => a.Id == request.AttemptId && a.UserId == userId && a.Scope == "unit" && a.ScopeId == normalizedUnitId, cancellationToken);
 
         if (attempt == null)
             return NotFound(new { message = "Quiz attempt not found." });
@@ -731,13 +1375,37 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
             return BadRequest(new { message = "This quiz attempt has already been submitted." });
 
         var attemptQuestionIds = TryDeserialize<List<string>>(attempt.QuestionIdsJson) ?? [];
+        var attemptQSet = new HashSet<string>(attemptQuestionIds, StringComparer.OrdinalIgnoreCase);
+
+        var scopedQuestionIds = await db.UnitQuestionMappings.AsNoTracking()
+            .Where(m => m.UnitId == normalizedUnitId)
+            .Select(m => m.QuestionId)
+            .ToHashSetAsync(cancellationToken);
+
+        var answersInput = request.Answers ?? [];
+        var seenSubmitted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var ans in answersInput)
+        {
+            if (string.IsNullOrWhiteSpace(ans.QuestionId) ||
+                !attemptQSet.Contains(ans.QuestionId) ||
+                !scopedQuestionIds.Contains(ans.QuestionId) ||
+                !seenSubmitted.Add(ans.QuestionId))
+            {
+                return BadRequest(new
+                {
+                    code = "INVALID_QUESTION_SCOPE",
+                    message = $"Submitted question '{ans.QuestionId}' does not belong to this unit assessment attempt."
+                });
+            }
+        }
+
         var dbQuestions = await db.QuestionBankItems
             .Include(q => q.Options)
             .Where(q => attemptQuestionIds.Contains(q.Id))
             .AsNoTracking()
             .ToDictionaryAsync(q => q.Id, cancellationToken);
 
-        var submittedMap = (request.Answers ?? []).ToDictionary(a => a.QuestionId, a => a.SelectedOptionKey ?? "", StringComparer.OrdinalIgnoreCase);
+        var submittedMap = answersInput.ToDictionary(a => a.QuestionId, a => a.SelectedOptionKey ?? "", StringComparer.OrdinalIgnoreCase);
 
         var correctCount = 0;
         var feedbackList = new List<object>();
@@ -913,6 +1581,7 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
 
 public record VisitUnitSectionRequest(string SectionId);
 public record CompleteSectionRequest(Dictionary<string, string>? Answers = null, int TimeSpentSeconds = 0);
+public record StartSessionAssessmentRequest(string? PathId = null, bool PreviewMode = false);
 public record StartUnitQuizRequest(string? PathId = null, bool PreviewMode = false);
 public record QuizAnswerSubmissionDto(string QuestionId, string? SelectedOptionKey);
 public record SubmitUnitQuizRequest(Guid AttemptId, List<QuizAnswerSubmissionDto> Answers, int TimeSpentSeconds = 0);

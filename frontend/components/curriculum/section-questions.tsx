@@ -80,7 +80,9 @@ export function SectionQuestions({
       if (res.message) setServerMsg(res.message);
     } catch (err: any) {
       setError(
-        err?.response?.data?.message ||
+        err?.message ||
+          err?.problemDetails?.message ||
+          err?.response?.data?.message ||
           (isAr ? "حدث خطأ أثناء التحقق من الإجابات." : "Could not verify checkpoint answers.")
       );
     } finally {

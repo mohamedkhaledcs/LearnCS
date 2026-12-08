@@ -119,16 +119,23 @@ export function UnitQuiz({
       setAttempt(res.data);
       setStartedAt(Date.now());
     } catch (err: any) {
-      const code = err?.response?.data?.code;
+      const code = err?.code || err?.problemDetails?.code || err?.response?.data?.code;
+      const msg = err?.message || err?.problemDetails?.message || err?.response?.data?.message;
       if (code === "SECTIONS_INCOMPLETE") {
         setError(
           isAr
             ? "يرجى إكمال جميع أقسام الدرس المطلوبة واجتياز أسئلة التحقق أولاً قبل بدء الاختبار النهائي."
             : "Please finish all required lesson sections and inline checkpoints before starting the final assessment."
         );
+      } else if (code === "SESSIONS_INCOMPLETE") {
+        setError(
+          isAr
+            ? "يجب إكمال جميع جلسات الوحدة واجتياز اختبار معرفة كل جلسة قبل بدء الاختبار النهائي للوحدة."
+            : "Complete every learning session and pass each session's knowledge check before starting the final unit quiz."
+        );
       } else {
         setError(
-          err?.response?.data?.message ||
+          msg ||
             (isAr ? "تعذر بدء اختبار الوحدة." : "Could not start the unit mastery quiz.")
         );
       }
