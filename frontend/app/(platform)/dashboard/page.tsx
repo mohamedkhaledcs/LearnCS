@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiClient } from "@/lib/api/client";
+import { RevisionService, type RevisionQueueResponseDto } from "@/lib/api/revision.service";
+import { ProjectsService, type ProjectSubmissionDto } from "@/lib/api/projects.service";
 import { useAuth } from "@/lib/auth/auth-context";
 import { useI18n } from "@/lib/i18n/i18n-context";
 import { pickLocalized, CATEGORY_LABELS } from "@/lib/i18n/platform-labels";
@@ -23,7 +25,9 @@ import {
   Layers,
   Target,
   Crown,
-  Loader2
+  Loader2,
+  Brain,
+  FolderGit2
 } from "lucide-react";
 
 interface PathSummaryItem {
@@ -88,6 +92,50 @@ interface MySubscriptionSummary {
   paymentStatus: string;
 }
 
+function CircularRing({ percent, size = 108 }: { percent: number; size?: number }) {
+  const stroke = 8;
+  const r = (size - stroke) / 2;
+  const circ = 2 * Math.PI * r;
+  const clamped = Math.max(0, Math.min(100, percent));
+  const offset = circ - (clamped / 100) * circ;
+
+  return (
+    <div className="relative flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke="rgba(255,255,255,0.08)"
+          strokeWidth={stroke}
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke="url(#dashRingGrad)"
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={circ}
+          strokeDashoffset={offset}
+          className="transition-all duration-700 ease-out"
+        />
+        <defs>
+          <linearGradient id="dashRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#818cf8" />
+            <stop offset="100%" stopColor="#22d3ee" />
+          </linearGradient>
+        </defs>
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-xl font-black text-white tabular-nums">{Math.round(clamped)}%</span>
+      </div>
+    </div>
+  );
+}
+
 export default function DashboardPage() {
   const { user } = useAuth();
   const { language: lang } = useI18n();
@@ -95,6 +143,8 @@ export default function DashboardPage() {
 
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [subscription, setSubscription] = useState<MySubscriptionSummary | null>(null);
+  const [revisionQueue, setRevisionQueue] = useState<RevisionQueueResponseDto | null>(null);
+  const [submissions, setSubmissions] = useState<ProjectSubmissionDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -102,15 +152,24 @@ export default function DashboardPage() {
     let active = true;
     async function load() {
       try {
-        const [dashRes, subRes] = await Promise.all([
+        const [dashRes, subRes, revRes, projRes] = await Promise.all([
           apiClient.get<DashboardResponse>("/api/progress/dashboard"),
-          apiClient.get<MySubscriptionSummary>("/api/subscriptions/my").catch(() => null)
+          apiClient.get<MySubscriptionSummary>("/api/subscriptions/my").catch(() => null),
+          RevisionService.getQueue().catch(() => null),
+          ProjectsService.getMySubmissions().catch(() => [])
         ]);
         if (!active) return;
         setData(dashRes.data);
         if (subRes?.data) setSubscription(subRes.data);
+        if (revRes) setRevisionQueue(revRes);
+        setSubmissions(projRes || []);
       } catch (err: any) {
-        if (active) setError(err?.response?.data?.message || (isAr ? "تعذر تحميل بيانات لوحة المتابعة." : "Could not load dashboard metrics."));
+        if (active) {
+          setError(
+            err?.response?.data?.message ||
+              (isAr ? "تعذر تحميل بيانات لوحة المتابعة." : "Could not load dashboard metrics.")
+          );
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -122,10 +181,10 @@ export default function DashboardPage() {
   }, [isAr]);
 
   const nextRecommendation = data?.pathSummaries?.find((p) => p.nextUnitId) || null;
-  const overallProgress = data && data.totalUnitsCount > 0
-    ? Math.round((data.completedUnitsCount / data.totalUnitsCount) * 100)
-    : 0;
+  const overallProgress =
+    data && data.totalUnitsCount > 0 ? Math.round((data.completedUnitsCount / data.totalUnitsCount) * 100) : 0;
   const studyMinutes = Math.round((data?.totalStudySeconds || 0) / 60);
+  const submittedProjectsCount = submissions.filter((s) => s.status === "Submitted" || s.status === "Reviewed").length;
 
   if (loading) {
     return (
@@ -136,80 +195,128 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="space-y-8 p-6 md:p-8 max-w-7xl mx-auto" dir={isAr ? "rtl" : "ltr"}>
-      {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <Badge variant="secondary" className="bg-indigo-500/10 text-indigo-400 border-indigo-500/20">
-              {data?.level || "Beginner"}
-            </Badge>
-            {subscription && (
-              <Badge variant={subscription.status === "PendingApproval" ? "warning" : "outline"} className="gap-1">
-                <Crown className="h-3 w-3" />
-                {subscription.planName}
-                {subscription.status === "PendingApproval" ? (isAr ? " (بانتظار التفعيل)" : " (Pending Approval)") : ""}
+    <div className="space-y-8 max-w-7xl mx-auto" dir={isAr ? "rtl" : "ltr"}>
+      {/* Hero Cockpit Banner */}
+      <div className="relative overflow-hidden rounded-3xl border border-indigo-500/25 bg-gradient-to-br from-indigo-950/60 via-slate-950/90 to-cyan-950/35 p-6 md:p-8 shadow-2xl">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="space-y-3 max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge className="bg-indigo-500/20 text-indigo-200 border border-indigo-400/30 px-2.5 py-0.5">
+                {data?.level || "Beginner"}
               </Badge>
-            )}
-          </div>
-          <h1 className="text-3xl font-bold tracking-tight">
-            {isAr ? `مرحباً بعودتك، ${user?.username || "متعلم"}` : `Welcome back, ${user?.username || "Learner"}`}
-          </h1>
-          <p className="text-muted-foreground mt-1">
-            {isAr
-              ? "تابع رحلتك في علوم الحاسوب خطوة بخطوة مع تتبع فوري للتقدم والإنجازات."
-              : "Track your mastery across canonical CS tracks, interactive labs, and verified assessments."}
-          </p>
-        </div>
+              {subscription && (
+                <Badge
+                  variant={subscription.status === "PendingApproval" ? "warning" : "outline"}
+                  className="gap-1 border-white/15 bg-white/5"
+                >
+                  <Crown className="h-3 w-3 text-amber-400" />
+                  {subscription.planName}
+                  {subscription.status === "PendingApproval"
+                    ? isAr
+                      ? " (بانتظار التفعيل)"
+                      : " (Pending Approval)"
+                    : ""}
+                </Badge>
+              )}
+              <Badge variant="outline" className="gap-1 border-cyan-500/30 bg-cyan-500/10 text-cyan-300">
+                <FolderGit2 className="h-3 w-3" />
+                {submittedProjectsCount} {isAr ? "مشاريع مقدمة" : "projects shipped"}
+              </Badge>
+            </div>
 
-        <div className="flex flex-wrap gap-3">
-          <Button asChild variant="outline">
-            <Link href="/assessment">
-              <Target className="h-4 w-4 me-2" />
-              {isAr ? "التقييم التشخيصي" : "Skill Assessment"}
-            </Link>
-          </Button>
-          <Button asChild className="bg-indigo-600 hover:bg-indigo-700 text-white">
-            <Link href={nextRecommendation?.nextUnitId ? `/roadmap/unit/${nextRecommendation.nextUnitId}` : "/roadmap"}>
-              <Sparkles className="h-4 w-4 me-2" />
-              {isAr ? "أكمل التعلم الآن" : "Continue Learning"}
-            </Link>
-          </Button>
+            <h1 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-white">
+              {isAr ? `مرحباً بعودتك، ${user?.username || "متعلم"}` : `Welcome back, ${user?.username || "Learner"}`}
+            </h1>
+            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+              {isAr
+                ? "لوحة قيادة رحلتك في علوم الحاسوب: تابع وحداتك، ثبت المفاهيم بالتكرار المتباعد، وقدّم مشاريعك العملية."
+                : "Your Computer Science command center: continue active sessions, reinforce decaying concepts, and build portfolio proof."}
+            </p>
+
+            <div className="flex flex-wrap gap-3 pt-1">
+              <Button
+                asChild
+                className="bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white shadow-lg shadow-indigo-600/25"
+              >
+                <Link href={nextRecommendation?.nextUnitId ? `/roadmap/unit/${nextRecommendation.nextUnitId}` : "/roadmap"}>
+                  <Sparkles className="h-4 w-4 me-2" />
+                  {isAr ? "استكمل التعلم الآن" : "Continue Learning"}
+                </Link>
+              </Button>
+              <Button asChild variant="outline" className="border-amber-500/35 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20">
+                <Link href="/revision">
+                  <Brain className="h-4 w-4 me-2" />
+                  {isAr
+                    ? `المراجعة اليومية (${revisionQueue?.dueCount ?? 0})`
+                    : `Daily Recall (${revisionQueue?.dueCount ?? 0})`}
+                </Link>
+              </Button>
+              <Button asChild variant="outline" className="border-white/15 bg-white/5 hover:bg-white/10">
+                <Link href="/assessment">
+                  <Target className="h-4 w-4 me-2" />
+                  {isAr ? "التقييم التشخيصي" : "Skill Diagnostic"}
+                </Link>
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-5 rounded-2xl border border-white/10 bg-black/35 backdrop-blur-md p-4 self-start lg:self-center">
+            <CircularRing percent={overallProgress} />
+            <div className="space-y-1">
+              <p className="text-xs uppercase tracking-wider text-slate-400">
+                {isAr ? "التقدم الموحد للمنهج" : "Curriculum Mastery"}
+              </p>
+              <p className="text-lg font-bold text-white tabular-nums">
+                {data?.completedUnitsCount ?? 0} / {data?.totalUnitsCount ?? 0}
+                <span className="text-xs font-normal text-slate-400 ms-1.5">
+                  {isAr ? "وحدة" : "units"}
+                </span>
+              </p>
+              <p className="text-xs text-emerald-400 flex items-center gap-1">
+                <Flame className="h-3.5 w-3.5 text-orange-400" />
+                {data?.currentStreak ?? 0} {isAr ? "يوم متتالي" : "day active streak"}
+              </p>
+            </div>
+          </div>
         </div>
       </div>
 
       {error && (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+        <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
           {error}
         </div>
       )}
 
       {/* Top KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="border-white/10 bg-card/60">
+        <Card className="border-white/10 border-t-2 border-t-indigo-500/70 bg-card/55 backdrop-blur-md hover:border-indigo-500/40 transition-colors">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
               {isAr ? "مجموع نقاط الخبرة XP" : "Total Experience (XP)"}
             </CardTitle>
-            <Sparkles className="h-4 w-4 text-indigo-400" />
+            <span className="h-8 w-8 rounded-lg bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center">
+              <Sparkles className="h-4 w-4 text-indigo-400" />
+            </span>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{(data?.totalXp ?? 0).toLocaleString()} XP</div>
+            <div className="text-2xl font-bold tabular-nums">{(data?.totalXp ?? 0).toLocaleString()} XP</div>
             <p className="text-xs text-muted-foreground mt-1">
-              {isAr ? `المستوى: ${data?.level || "Beginner"}` : `Current Rank: ${data?.level || "Beginner"}`}
+              {isAr ? `الرتبة: ${data?.level || "Beginner"}` : `Current Rank: ${data?.level || "Beginner"}`}
             </p>
           </CardContent>
         </Card>
 
-        <Card className="border-white/10 bg-card/60">
+        <Card className="border-white/10 border-t-2 border-t-orange-500/70 bg-card/55 backdrop-blur-md hover:border-orange-500/40 transition-colors">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
               {isAr ? "سلسلة التعلّم اليومية" : "Study Streak"}
             </CardTitle>
-            <Flame className="h-4 w-4 text-orange-400" />
+            <span className="h-8 w-8 rounded-lg bg-orange-500/15 border border-orange-500/30 flex items-center justify-center">
+              <Flame className="h-4 w-4 text-orange-400" />
+            </span>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">
+            <div className="text-2xl font-bold tabular-nums">
               {data?.currentStreak ?? 0} {isAr ? "يوم" : "days"}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
@@ -218,30 +325,34 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
 
-        <Card className="border-white/10 bg-card/60">
+        <Card className="border-white/10 border-t-2 border-t-emerald-500/70 bg-card/55 backdrop-blur-md hover:border-emerald-500/40 transition-colors">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
               {isAr ? "الوحدات المكتملة" : "Completed Units"}
             </CardTitle>
-            <BookOpen className="h-4 w-4 text-emerald-400" />
+            <span className="h-8 w-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
+              <BookOpen className="h-4 w-4 text-emerald-400" />
+            </span>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">
+            <div className="text-2xl font-bold tabular-nums">
               {data?.completedUnitsCount ?? 0} / {data?.totalUnitsCount ?? 0}
             </div>
             <Progress value={overallProgress} className="h-2 mt-2" />
           </CardContent>
         </Card>
 
-        <Card className="border-white/10 bg-card/60">
+        <Card className="border-white/10 border-t-2 border-t-amber-500/70 bg-card/55 backdrop-blur-md hover:border-amber-500/40 transition-colors">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              {isAr ? "الإنجازات والتقييمات" : "Achievements & Quizzes"}
+              {isAr ? "الإنجازات والاختبارات" : "Achievements & Quizzes"}
             </CardTitle>
-            <Trophy className="h-4 w-4 text-amber-400" />
+            <span className="h-8 w-8 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center">
+              <Trophy className="h-4 w-4 text-amber-400" />
+            </span>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">
+            <div className="text-2xl font-bold tabular-nums">
               {data?.unlockedAchievementsCount ?? 0} / {data?.totalAchievementsCount ?? 0}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
@@ -249,6 +360,71 @@ export default function DashboardPage() {
                 ? `متوسط الدرجات: ${Math.round(data?.averageAssessmentScore ?? 0)}% • ${studyMinutes} د`
                 : `Avg score: ${Math.round(data?.averageAssessmentScore ?? 0)}% • ${studyMinutes} min`}
             </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Live Action Strip: Next Recommended Step & Daily Spaced Revision */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {nextRecommendation && (
+          <Card className="border-indigo-500/30 bg-gradient-to-r from-indigo-950/45 via-slate-900/70 to-neutral-950 shadow-lg">
+            <CardContent className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-6">
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-400">
+                  <Compass className="h-4 w-4" />
+                  {isAr ? "الخطوة الموصى بها تالياً" : "Next Recommended Module"}
+                </div>
+                <h2 className="text-lg font-bold text-white">
+                  {pickLocalized(nextRecommendation.title, lang)}
+                </h2>
+                <p className="text-xs sm:text-sm text-muted-foreground">
+                  {isAr
+                    ? `أنجزت ${nextRecommendation.completedUnits} من ${nextRecommendation.totalUnits} وحدة في هذا المسار (${Math.round(nextRecommendation.progressPercent)}%).`
+                    : `${nextRecommendation.completedUnits} of ${nextRecommendation.totalUnits} units completed (${Math.round(nextRecommendation.progressPercent)}%).`}
+                </p>
+              </div>
+              <Button asChild className="bg-indigo-600 hover:bg-indigo-500 text-white shrink-0">
+                <Link href={`/roadmap/unit/${nextRecommendation.nextUnitId}`}>
+                  {isAr ? "ابدأ الوحدة" : "Launch Unit"}
+                  <ArrowRight className="h-4 w-4 ms-2 rtl:rotate-180" />
+                </Link>
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+
+        <Card className="border-amber-500/30 bg-gradient-to-r from-amber-950/35 via-slate-900/70 to-neutral-950 shadow-lg">
+          <CardContent className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-6">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-400">
+                <Brain className="h-4 w-4" />
+                {isAr ? "مراجعة الذاكرة النشطة (Spaced Repetition)" : "Spaced Repetition Recall Queue"}
+              </div>
+              <h2 className="text-lg font-bold text-white">
+                {revisionQueue && revisionQueue.dueCount > 0
+                  ? isAr
+                    ? `${revisionQueue.dueCount} مفاهيم جاهزة للتثبيت الآن`
+                    : `${revisionQueue.dueCount} concepts due for reinforcement`
+                  : isAr
+                    ? "اختبار تنشيط الذاكرة اليومي (+20 XP)"
+                    : "Daily 5-Question Recall Drill (+20 XP)"}
+              </h2>
+              <p className="text-xs sm:text-sm text-muted-foreground">
+                {revisionQueue?.dueConcepts?.[0]
+                  ? isAr
+                    ? `الأولوية: ${revisionQueue.dueConcepts[0].title} (${Math.round(revisionQueue.dueConcepts[0].masteryScore)}%)`
+                    : `Priority focus: ${revisionQueue.dueConcepts[0].title} (${Math.round(revisionQueue.dueConcepts[0].masteryScore)}%)`
+                  : isAr
+                    ? "5 أسئلة سريعة للحفاظ على ما تعلمته وتنشيط سلسلة أيامك."
+                    : "Stay sharp with 5 randomized recall questions tailored to your progress."}
+              </p>
+            </div>
+            <Button asChild variant="outline" className="border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 shrink-0">
+              <Link href="/revision">
+                {isAr ? "ابدأ المراجعة" : "Start Recall"}
+                <ArrowRight className="h-4 w-4 ms-2 rtl:rotate-180" />
+              </Link>
+            </Button>
           </CardContent>
         </Card>
       </div>
@@ -262,11 +438,11 @@ export default function DashboardPage() {
                 <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/30">
                   {isAr ? "ملف التقييم التشخيصي المحفوظ" : "Saved Diagnostic Baseline"}
                 </Badge>
-                <span className="text-sm font-bold text-white">
+                <span className="text-sm font-bold text-white tabular-nums">
                   {data.latestDiagnostic.overallScore ?? 0} / {data.latestDiagnostic.maxScore ?? 0} ({data.latestDiagnostic.percentage ?? 0}%)
                 </span>
               </div>
-              {data.latestDiagnostic.recommendedPaths && data.latestDiagnostic.recommendedPaths.length > 0 ? (
+              {data.latestDiagnostic.recommendedPaths && data.latestDiagnostic.recommendedPaths.length > 0 && (
                 <div>
                   <h3 className="text-lg font-bold text-white">
                     {isAr ? "المسار الموصى به بناءً على تقييمك: " : "Diagnostic Top Recommendation: "}
@@ -276,7 +452,7 @@ export default function DashboardPage() {
                     {pickLocalized(data.latestDiagnostic.recommendedPaths[0].reason, lang)}
                   </p>
                 </div>
-              ) : null}
+              )}
               <div className="flex flex-wrap gap-2 pt-1">
                 {(data.latestDiagnostic.strongDomains || []).slice(0, 3).map((d) => (
                   <Badge key={`s-${d}`} variant="outline" className="border-emerald-500/30 text-emerald-300 text-[11px]" dir="ltr">
@@ -294,7 +470,7 @@ export default function DashboardPage() {
               <Button asChild variant="outline" size="sm">
                 <Link href="/assessment">{isAr ? "إعادة التقييم" : "Retake Diagnostic"}</Link>
               </Button>
-              {data.latestDiagnostic.recommendedPaths && data.latestDiagnostic.recommendedPaths[0] && (
+              {data.latestDiagnostic.recommendedPaths?.[0] && (
                 <Button asChild size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white">
                   <Link href={`/roadmap/unit/${data.latestDiagnostic.recommendedPaths[0].startUnitId}?path=${data.latestDiagnostic.recommendedPaths[0].pathId}`}>
                     {isAr ? "ابدأ المسار الموصى به" : "Start Recommended Unit"}
@@ -303,34 +479,6 @@ export default function DashboardPage() {
                 </Button>
               )}
             </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Next Recommended Unit Banner */}
-      {nextRecommendation && (
-        <Card className="border-indigo-500/30 bg-gradient-to-r from-indigo-950/50 via-slate-900/60 to-purple-950/40">
-          <CardContent className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 p-6">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-400">
-                <Compass className="h-4 w-4" />
-                {isAr ? "الوحدة الموصى بها تالياً" : "Recommended Next Step"}
-              </div>
-              <h2 className="text-xl font-bold">
-                {pickLocalized(nextRecommendation.title, lang)}
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                {isAr
-                  ? `أنجزت ${nextRecommendation.completedUnits} من ${nextRecommendation.totalUnits} وحدة في هذا المسار (${Math.round(nextRecommendation.progressPercent)}%).`
-                  : `${nextRecommendation.completedUnits} of ${nextRecommendation.totalUnits} units mastered (${Math.round(nextRecommendation.progressPercent)}%).`}
-              </p>
-            </div>
-            <Button asChild className="bg-indigo-600 hover:bg-indigo-700 text-white shrink-0">
-              <Link href={`/roadmap/unit/${nextRecommendation.nextUnitId}`}>
-                {isAr ? "ابدأ الوحدة" : "Open Next Unit"}
-                <ArrowRight className="h-4 w-4 ms-2 rtl:rotate-180" />
-              </Link>
-            </Button>
           </CardContent>
         </Card>
       )}
@@ -351,18 +499,22 @@ export default function DashboardPage() {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {(data?.pathSummaries || []).map((p) => {
               const cat = CATEGORY_LABELS[p.category] || { en: p.category, ar: p.category };
+              const done = p.progressPercent >= 100;
               return (
-                <Card key={p.id} className="border-white/10 bg-card/50 hover:border-indigo-500/30 transition-colors">
+                <Card
+                  key={p.id}
+                  className="border-white/10 bg-card/55 hover:-translate-y-0.5 hover:border-indigo-400/40 transition-all duration-200"
+                >
                   <CardHeader className="pb-3">
                     <div className="flex items-center justify-between gap-2">
-                      <Badge variant="outline" className="text-[11px]">
+                      <Badge variant="outline" className="text-[11px] bg-white/[0.03]">
                         {isAr ? cat.ar : cat.en}
                       </Badge>
-                      <span className="text-xs font-semibold text-indigo-400">
+                      <span className={done ? "text-xs font-bold text-emerald-400" : "text-xs font-semibold text-indigo-400 tabular-nums"}>
                         {Math.round(p.progressPercent)}%
                       </span>
                     </div>
-                    <CardTitle className="text-base mt-2">
+                    <CardTitle className="text-base mt-2 text-white">
                       {pickLocalized(p.title, lang)}
                     </CardTitle>
                     <CardDescription>
@@ -373,10 +525,14 @@ export default function DashboardPage() {
                     <Progress value={p.progressPercent} className="h-2" />
                     <div className="flex justify-between items-center pt-1">
                       <Button asChild variant="ghost" size="sm" className="px-0 text-indigo-400 hover:text-indigo-300">
-                        <Link href={p.nextUnitId ? `/roadmap/unit/${p.nextUnitId}` : `/roadmap`}>
+                        <Link href={p.nextUnitId ? `/roadmap/unit/${p.nextUnitId}` : `/roadmap?path=${p.id}`}>
                           {p.nextUnitId
-                            ? (isAr ? "استكمال المسار" : "Resume Unit")
-                            : (isAr ? "استعراض المسار" : "Browse Path")}
+                            ? isAr
+                              ? "استكمال المسار"
+                              : "Resume Unit"
+                            : isAr
+                              ? "استعراض المسار"
+                              : "Browse Path"}
                           <ArrowRight className="h-3.5 w-3.5 ms-1 rtl:rotate-180" />
                         </Link>
                       </Button>
@@ -398,7 +554,7 @@ export default function DashboardPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              {(!data?.recentActivity || data.recentActivity.length === 0) ? (
+              {!data?.recentActivity || data.recentActivity.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   {isAr ? "لم تسجّل نشاطاً بعد: ابدأ أول وحدة لك من خريطة التعلم!" : "No study activity yet. Open your first learning unit to begin!"}
                 </p>
@@ -408,9 +564,7 @@ export default function DashboardPage() {
                     <div className="flex items-start gap-2.5">
                       <CheckCircle2 className="h-4 w-4 text-emerald-400 mt-0.5 shrink-0" />
                       <div>
-                        <p className="text-sm font-medium leading-snug">
-                          {act.note || act.type}
-                        </p>
+                        <p className="text-sm font-medium leading-snug text-slate-200">{act.note || act.type}</p>
                         <p className="text-xs text-muted-foreground">
                           {new Date(act.createdAt).toLocaleDateString(isAr ? "ar-EG" : "en-US", {
                             month: "short",

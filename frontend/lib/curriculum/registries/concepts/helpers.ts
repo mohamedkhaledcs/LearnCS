@@ -8,6 +8,15 @@ import {
 import { PrerequisiteRule } from "../../schema/prerequisites";
 import { EXTRA_REFS_BY_UNIT } from "../unit-labs-and-refs";
 import { QUESTION_SESSION_MAP_V2 } from "../../../assessment/data/expanded-v2";
+import { SESSION_DEPTH_PART1 } from "./session-depth-part1";
+import { SESSION_DEPTH_PART2 } from "./session-depth-part2";
+import { SESSION_DEPTH_PART3 } from "./session-depth-part3";
+
+const SESSION_DEPTH_BY_ID = {
+  ...SESSION_DEPTH_PART1,
+  ...SESSION_DEPTH_PART2,
+  ...SESSION_DEPTH_PART3
+};
 
 export const requireUnit = (unitId: string): PrerequisiteRule => ({
   enforcement: "hard_lock",
@@ -132,9 +141,48 @@ export function defineUnit(spec: UnitSpecInput): ReusableLearningUnit {
     const v1Extras = V1_EXTRAS_BY_SESSION[ss.id] || [];
     const v2Ids = getScopedV2QuestionIds(spec.id, ss.id);
     const mergedQIds = Array.from(new Set([...(ss.assessmentQuestionIds || []), ...v1Extras, ...v2Ids]));
+    let normalizedSections = ss.sections.map(normalizeSection);
+    const depth = SESSION_DEPTH_BY_ID[ss.id];
+    const deepId = `sec-deep-${ss.id}`;
+    if (depth && !normalizedSections.some((sec) => sec.id === deepId)) {
+      const lastTheoryIdx = normalizedSections.reduce(
+        (acc, sec, sIdx) => (sec.type === "theory" ? sIdx : acc),
+        -1
+      );
+      const deepSection: ContentSection = {
+        id: deepId,
+        type: "theory",
+        isRequired: true,
+        title:
+          lastTheoryIdx >= 0
+            ? {
+                en: `Deep Dive: ${depth.title.en}`,
+                ar: `تعمق وتطبيق: ${depth.title.ar}`
+              }
+            : depth.title,
+        content: depth.content
+      };
+      if (lastTheoryIdx >= 0) {
+        normalizedSections = [
+          ...normalizedSections.slice(0, lastTheoryIdx + 1),
+          deepSection,
+          ...normalizedSections.slice(lastTheoryIdx + 1)
+        ];
+      } else {
+        const firstNonTheoryIdx = normalizedSections.findIndex((sec) =>
+          ["code", "interactive", "pitfalls", "summary"].includes(sec.type)
+        );
+        const insertAt = firstNonTheoryIdx >= 0 ? firstNonTheoryIdx : 0;
+        normalizedSections = [
+          ...normalizedSections.slice(0, insertAt),
+          deepSection,
+          ...normalizedSections.slice(insertAt)
+        ];
+      }
+    }
     return {
       ...ss,
-      sections: ss.sections.map(normalizeSection),
+      sections: normalizedSections,
       displayOrder: ss.displayOrder ?? idx + 1,
       requiresAssessment: ss.requiresAssessment ?? true,
       assessmentQuestionCount: ss.assessmentQuestionCount ?? Math.min(5, Math.max(3, mergedQIds.length || 3)),
