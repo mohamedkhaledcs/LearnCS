@@ -21,6 +21,7 @@ import {
 } from "@/components/curriculum/section-questions";
 import { UnitQuiz } from "@/components/curriculum/unit-quiz";
 import { SessionKnowledgeCheck } from "@/components/curriculum/session-knowledge-check";
+import { UnitAiTutor } from "@/components/curriculum/unit-ai-tutor";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -545,6 +546,28 @@ export default function UnitLearningPage() {
           pathId={pathId}
           canPreview={canPreview}
           fetchUnit={fetchUnit}
+        />
+      )}
+
+      {/* Context-Aware Unit AI Tutor Companion */}
+      {!unit.isSubscriptionLocked && unit.isUnlocked && (
+        <UnitAiTutor
+          unitId={unit.id}
+          unitTitle={pickLocalized(unit.title, lang)}
+          sessionId={hasSessions ? unit.sessions[activeSessionIdx]?.id : undefined}
+          sessionTitle={
+            hasSessions && unit.sessions[activeSessionIdx]
+              ? pickLocalized(unit.sessions[activeSessionIdx].title, lang)
+              : undefined
+          }
+          sessionObjectives={
+            hasSessions && unit.sessions[activeSessionIdx]
+              ? isAr
+                ? unit.sessions[activeSessionIdx].objectives.ar
+                : unit.sessions[activeSessionIdx].objectives.en
+              : objectiveItems
+          }
+          isAr={isAr}
         />
       )}
 

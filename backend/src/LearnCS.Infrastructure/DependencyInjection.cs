@@ -49,7 +49,7 @@ public static class DependencyInjection
 
         // ── AI Infrastructure ─────────────────────────────────────────────────────
         services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
-        services.AddScoped<ILlmProvider, NoOpLlmProvider>();
+        services.AddScoped<ILlmProvider, ConfigurableLlmProvider>();
 
         // ── Authentication & Security Infrastructure ──────────────────────────────
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));

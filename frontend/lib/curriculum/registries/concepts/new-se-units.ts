@@ -1246,7 +1246,7 @@ export const NEW_SE_CONCEPTS: Record<string, CanonicalConcept> = {
             "حل تعارضات الدمج واستخدام git bisect لاكتشاف الالتزام المسبب للعطل."
           ]
         },
-        interactiveModuleIds: [],
+        interactiveModuleIds: ["git-workflow-visualizer"],
         externalReferences: [
           { title: "Pro Git Official Book (Full Free Reference)", url: "https://git-scm.com/book/en/v2", type: "documentation", source: "Git" },
           { title: "GitHub Docs: About Git & Collaboration", url: "https://docs.github.com/en/get-started/using-git/about-git", type: "documentation", source: "GitHub" },
@@ -1311,6 +1311,17 @@ export const NEW_SE_CONCEPTS: Record<string, CanonicalConcept> = {
                 content: {
                   en: "1. **Merge Commit** (`--no-ff` forces an explicit merge node even when linear): Preserves complete branch graph topology & every commit.\n2. **Squash Merge**: Collapses 12 messy `'wip / oops typo'` branch commits into **ONE clean atomic commit** on `main`.\n3. **Rebase**: Replays your local feature commits neatly one-by-one atop latest `main`, creating crystal-clear linear history. **GOLDEN RULE OF REBASING**: NEVER rebase commits already pushed to shared branches (`main` or team branches) - rebasing mints NEW SHA hashes splitting history! On your own private PR branch after interactive cleanup (`git rebase -i`), always push with **`git push --force-with-lease`** (which aborts safely if a reviewer/bot pushed upstream commits you haven't pulled!).\n4. **Trunk-Based Development**: Short `< 1-2 day` branches + Feature Flags eliminate slow multi-week 'merge hell' branches!",
                   ar: "1. **الدمج (Merge)**: يحفظ سجل الفرع وتفرعه كاملا (وخيار `--no-ff` يجبر إنشاء عقدة دمج تحفظ شكل الفرع بدلا من التقديم السريع).\n2. **الضغط (Squash)**: يجمع عشرات التزامات التجارب العشوائية في **التزام نظيف واحد** على `main`.\n3. **إعادة الأساس (Rebase)**: يعيد تطبيق التزاماتك خطيا فوق أحدث نقطة في `main`؛ وقاعدته الذهبية: **لا تُجرِ Rebase لفرع مشترك مع زملاء** لأنه يغير البصمات ويفجر التاريخ! وإن أعدت تنظيم فرعك الشخصي ادفعه بأمان عبر **`--force-with-lease`** الذي يرفض الكتابة إن سبقك أحد لتعديل البعيد.\n4. **تطوير الجذع (Trunk-Based)**: فروع قصيرة (< يومين) + أعلام الميزات تلغي كوابيس تعارضات الدمج المزمنة."
+                }
+              },
+              {
+                id: "sec-se-git-dag-viz",
+                type: "interactive",
+                isRequired: true,
+                interactiveModuleId: "git-workflow-visualizer",
+                title: { en: "Interactive Lab: Git Merge vs Rebase DAG", ar: "مختبر عملي: الفرق البصري بين Merge و Rebase" },
+                content: {
+                  en: "Switch between Merge (`--no-ff` 2-parent node) and Rebase (replayed SHA hashes atop `main`) to see how each command alters commit topology.",
+                  ar: "بدّل بين عمليتي Merge (حفظ عقدة الدمج التاريخية) و Rebase (إعادة كتابة البصمات فوق `main`) وشاهد التغيير على الرسم البياني."
                 }
               },
               {

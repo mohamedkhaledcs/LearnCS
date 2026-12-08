@@ -59,6 +59,31 @@ public class ProjectService(
             return Result<ProjectSubmissionDto>.Failure("Invalid user identifier context.", "UNAUTHORIZED");
         }
 
+        var repoUrl = request.RepositoryUrl?.Trim();
+        var liveUrl = request.LiveUrl?.Trim();
+        var notes = request.Notes?.Trim();
+
+        if (string.IsNullOrWhiteSpace(repoUrl) && string.IsNullOrWhiteSpace(liveUrl))
+        {
+            return Result<ProjectSubmissionDto>.Failure(
+                "Provide at least a Repository URL or a Live Demo URL to submit your project.",
+                "INVALID_INPUT");
+        }
+
+        if (!IsValidHttpUrl(repoUrl) || !IsValidHttpUrl(liveUrl))
+        {
+            return Result<ProjectSubmissionDto>.Failure(
+                "Project links must be valid http:// or https:// URLs.",
+                "INVALID_INPUT");
+        }
+
+        if (!string.IsNullOrEmpty(notes) && notes.Length > 2000)
+        {
+            return Result<ProjectSubmissionDto>.Failure(
+                "Notes cannot exceed 2000 characters.",
+                "INVALID_INPUT");
+        }
+
         var user = await userRepository.FindByIdAsync(userId, cancellationToken);
         if (user == null)
         {
@@ -75,17 +100,25 @@ public class ProjectService(
         if (submission == null)
         {
             submission = ProjectSubmission.Create(userId, projectId);
-            submission.Submit(request.RepositoryUrl?.Trim(), request.LiveUrl?.Trim(), request.Notes?.Trim());
+            submission.Submit(repoUrl, liveUrl, notes);
             projectRepository.AddSubmission(submission);
         }
         else
         {
-            submission.Submit(request.RepositoryUrl?.Trim(), request.LiveUrl?.Trim(), request.Notes?.Trim());
+            submission.Submit(repoUrl, liveUrl, notes);
         }
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<ProjectSubmissionDto>.Success(MapToSubmissionDto(submission, project));
+    }
+
+    private static bool IsValidHttpUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return true;
+        if (url.Length > 500) return false;
+        return Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
     }
 
     public async Task<Result<ProjectSubmissionDto>> GetMySubmissionForProjectAsync(Guid userId, Guid projectId, CancellationToken cancellationToken = default)

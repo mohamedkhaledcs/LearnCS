@@ -45,6 +45,14 @@ public class AiConversationService(
 
         aiConversationRepository.AddConversation(conversation);
 
+        var contextNote = BuildContextNote(request.UnitId, request.SessionId, request.UnitContext);
+        if (!string.IsNullOrWhiteSpace(contextNote))
+        {
+            var sysMsg = AiMessage.Create(conversation.Id, AiMessageRole.System, contextNote);
+            aiConversationRepository.AddMessage(sysMsg);
+            conversation.Messages.Add(sysMsg);
+        }
+
         // Process optional initial prompt if supplied
         if (!string.IsNullOrWhiteSpace(request.InitialMessage))
         {
@@ -62,7 +70,7 @@ public class AiConversationService(
             aiConversationRepository.AddMessage(userMsg);
             conversation.Messages.Add(userMsg);
 
-            var systemPrompt = BuildSystemPrompt(conversation.Mode);
+            var systemPrompt = BuildSystemPrompt(conversation.Mode, contextNote);
             var llmMessages = new List<LlmChatMessage>
             {
                 new(LlmRole.User, initialContent)
@@ -137,15 +145,18 @@ public class AiConversationService(
             return Result<AiMessageDto>.Failure("AI conversation is closed.", "CONVERSATION_CLOSED");
         }
 
-        // Build LLM prompt from conversation history + new user message
-        var llmMessages = conversation.Messages
-            .OrderBy(m => m.CreatedAt)
+        // Extract persisted curriculum context from any System messages and pass non-System history cleanly
+        var orderedMsgs = conversation.Messages.OrderBy(m => m.CreatedAt).ToList();
+        var contextNotes = string.Join("\n", orderedMsgs.Where(m => m.Role == AiMessageRole.System).Select(m => m.Content));
+
+        var llmMessages = orderedMsgs
+            .Where(m => m.Role != AiMessageRole.System)
             .Select(m => new LlmChatMessage(MapToLlmRole(m.Role), m.Content))
             .ToList();
 
         llmMessages.Add(new LlmChatMessage(LlmRole.User, content));
 
-        var systemPrompt = BuildSystemPrompt(conversation.Mode);
+        var systemPrompt = BuildSystemPrompt(conversation.Mode, contextNotes);
         var llmRequest = new LlmCompletionRequest(llmMessages, SystemPrompt: systemPrompt);
 
         LlmCompletionResponse completion;
@@ -244,18 +255,37 @@ public class AiConversationService(
         return Result<bool>.Success(true);
     }
 
-    private static string BuildSystemPrompt(AiMentorMode mode)
+    private static string? BuildContextNote(string? unitId, string? sessionId, string? unitContext)
     {
-        return mode switch
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(unitId)) parts.Add($"UnitId: {unitId.Trim()}");
+        if (!string.IsNullOrWhiteSpace(sessionId)) parts.Add($"SessionId: {sessionId.Trim()}");
+        if (!string.IsNullOrWhiteSpace(unitContext)) parts.Add(unitContext.Trim());
+        if (parts.Count == 0) return null;
+
+        var combined = string.Join(" | ", parts);
+        return combined.Length > 2400 ? combined[..2400] : combined;
+    }
+
+    private static string BuildSystemPrompt(AiMentorMode mode, string? contextNote = null)
+    {
+        var basePrompt = mode switch
         {
             AiMentorMode.Study => "You are LearnCS AI Mentor. Help the student study computer science concepts clearly with simple explanations and practical examples.",
             AiMentorMode.Explain => "You are LearnCS AI Mentor. Explain computer science topics step-by-step with practical code snippets.",
-            AiMentorMode.Hint => "You are LearnCS AI Mentor. Give helpful guidance and hints without revealing full solutions directly.",
-            AiMentorMode.Revision => "You are LearnCS AI Mentor. Guide the student in revising key computer science topics.",
+            AiMentorMode.Hint => "You are LearnCS AI Mentor. Give helpful Socratic guidance and progressive hints without revealing full quiz answers or complete code solutions upfront.",
+            AiMentorMode.Revision => "You are LearnCS AI Mentor. Guide the student in revising key computer science topics through concise active-recall prompts.",
             AiMentorMode.Quiz => "You are LearnCS AI Mentor. Quiz the student on computer science concepts and evaluate their answers.",
             AiMentorMode.CareerMentor => "You are LearnCS AI Career Mentor. Provide guidance on Computer Science career paths, skills, and industry specializations.",
             _ => "You are LearnCS AI Mentor. Assist the student in learning computer science."
         };
+
+        if (string.IsNullOrWhiteSpace(contextNote))
+        {
+            return basePrompt;
+        }
+
+        return $"{basePrompt}\n\n[ACTIVE_UNIT_CONTEXT]\n{contextNote}";
     }
 
     private static LlmRole MapToLlmRole(AiMessageRole role)

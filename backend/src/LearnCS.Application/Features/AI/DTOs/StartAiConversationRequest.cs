@@ -11,5 +11,8 @@ public record StartAiConversationRequest(
     Guid? ConceptId = null,
     Guid? LessonId = null,
     Guid? LearningPathId = null,
-    string? InitialMessage = null
+    string? InitialMessage = null,
+    string? UnitId = null,
+    string? SessionId = null,
+    string? UnitContext = null
 );

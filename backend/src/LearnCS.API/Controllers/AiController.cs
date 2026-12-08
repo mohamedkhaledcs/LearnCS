@@ -1,3 +1,4 @@
+using LearnCS.Application.Contracts.AI;
 using LearnCS.Application.Features.AI.DTOs;
 using LearnCS.Application.Features.AI.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -8,8 +9,28 @@ namespace LearnCS.API.Controllers;
 [ApiController]
 [Route("api/ai")]
 [Authorize]
-public class AiController(IAiConversationService aiConversationService) : ApiControllerBase
+public class AiController(
+    IAiConversationService aiConversationService,
+    ILlmProvider? llmProvider = null) : ApiControllerBase
 {
+    /// <summary>
+    /// Returns the active AI provider mode (live LLM vs guided study fallback).
+    /// </summary>
+    [HttpGet("status")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public IActionResult GetProviderStatus()
+    {
+        var provider = llmProvider?.ProviderName ?? "GuidedFallback";
+        var isLiveConfigured =
+            !string.Equals(provider, "NoOp", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(provider, "GuidedFallback", StringComparison.OrdinalIgnoreCase);
+
+        return Ok(new
+        {
+            Provider = provider,
+            IsLiveConfigured = isLiveConfigured
+        });
+    }
     /// <summary>
     /// Starts a new AI mentor conversation session for the current authenticated learner.
     /// </summary>

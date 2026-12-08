@@ -8,6 +8,8 @@ export const translations = {
     nav: {
       home: "Home",
       learningPath: "Learning Path",
+      projects: "Projects",
+      revision: "Daily Revision",
       careerTracks: "Career Tracks",
       achievements: "Achievements",
       aiMentor: "AI Mentor",
@@ -155,6 +157,8 @@ export const translations = {
     nav: {
       home: "الرئيسية",
       learningPath: "مسار التعلم",
+      projects: "المشاريع العملية",
+      revision: "المراجعة الذكية",
       careerTracks: "مسارات المهن",
       achievements: "الإنجازات",
       aiMentor: "المرشد الذكي",

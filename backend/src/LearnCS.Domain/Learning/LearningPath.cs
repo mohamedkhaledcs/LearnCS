@@ -256,12 +256,29 @@ public class Project : BaseEntity
     private Project() { }
 
     public static Project Create(string title, string slug, ProjectDifficulty difficulty,
-        int estimatedHours, string? description = null)
+        int estimatedHours, string? description = null, string? instructions = null, string? requiredSkillsJson = null)
         => new Project
         {
-            Title = title, Slug = slug.ToLowerInvariant(),
-            Difficulty = difficulty, EstimatedHours = estimatedHours, Description = description
+            Title = title,
+            Slug = slug.ToLowerInvariant(),
+            Difficulty = difficulty,
+            EstimatedHours = estimatedHours,
+            Description = description,
+            Instructions = instructions,
+            RequiredSkillsJson = requiredSkillsJson
         };
+
+    public void UpdateCatalogDetails(string title, ProjectDifficulty difficulty, int estimatedHours,
+        string? description, string? instructions, string? requiredSkillsJson = null)
+    {
+        Title = title;
+        Difficulty = difficulty;
+        EstimatedHours = estimatedHours;
+        Description = description;
+        Instructions = instructions;
+        RequiredSkillsJson = requiredSkillsJson;
+        SetUpdated();
+    }
 
     public void Publish() { Status = ProjectStatus.Published; SetUpdated(); }
 }

@@ -1,0 +1,285 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import { AiService } from "@/lib/api/ai.service";
+import type { AiConversationDetailsDto, AiMentorModeName, AiMessageDto, AiProviderStatusDto } from "@/types/ai";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Bot, ChevronDown, ChevronUp, Loader2, Send, Sparkles, User } from "lucide-react";
+import { cn } from "@/lib/utils/utils";
+
+interface UnitAiTutorProps {
+  unitId: string;
+  unitTitle: string;
+  sessionId?: string;
+  sessionTitle?: string;
+  sessionObjectives?: string[];
+  isAr?: boolean;
+}
+
+export function UnitAiTutor({
+  unitId,
+  unitTitle,
+  sessionId,
+  sessionTitle,
+  sessionObjectives = [],
+  isAr = false
+}: UnitAiTutorProps) {
+  const [expanded, setExpanded] = useState(false);
+  const [status, setStatus] = useState<AiProviderStatusDto | null>(null);
+  const [mode, setMode] = useState<AiMentorModeName>("Hint");
+  const [conversation, setConversation] = useState<AiConversationDetailsDto | null>(null);
+  const [messages, setMessages] = useState<AiMessageDto[]>([]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setConversation(null);
+    setMessages([]);
+    setError(null);
+  }, [unitId, sessionId]);
+
+  useEffect(() => {
+    if (!expanded || status) return;
+    AiService.getStatus()
+      .then(setStatus)
+      .catch(() => setStatus({ provider: "GuidedFallback", isLiveConfigured: false }));
+  }, [expanded, status]);
+
+  const unitContextSummary = [
+    `Unit Title: ${unitTitle}`,
+    sessionTitle ? `Current Session: ${sessionTitle}` : "",
+    sessionObjectives.length > 0 ? `Objectives: ${sessionObjectives.slice(0, 3).join("; ")}` : ""
+  ]
+    .filter(Boolean)
+    .join(" | ");
+
+  const sendPrompt = async (promptText: string, overrideMode?: AiMentorModeName) => {
+    const trimmed = promptText.trim();
+    if (!trimmed || loading) return;
+
+    setLoading(true);
+    setError(null);
+    const chosenMode = overrideMode || mode;
+    if (overrideMode) setMode(overrideMode);
+
+    try {
+      if (!conversation) {
+        const started = await AiService.startConversation({
+          mode: chosenMode,
+          title: sessionTitle ? `${unitTitle} - ${sessionTitle}` : unitTitle,
+          unitId,
+          sessionId,
+          unitContext: unitContextSummary,
+          initialMessage: trimmed
+        });
+        setConversation(started);
+        setMessages(started.messages.filter((m) => m.role !== "System"));
+      } else {
+        const optimisticUser: AiMessageDto = {
+          id: `temp-${Date.now()}`,
+          conversationId: conversation.id,
+          role: "User",
+          content: trimmed,
+          createdAt: new Date().toISOString()
+        };
+        setMessages((prev) => [...prev, optimisticUser]);
+        const reply = await AiService.sendMessage(conversation.id, { content: trimmed });
+        setMessages((prev) => [...prev, reply]);
+      }
+      setInput("");
+    } catch (err: any) {
+      setError(
+        err?.response?.data?.detail ||
+          err?.response?.data?.message ||
+          (isAr ? "تعذر الاتصال بالمساعد الذكي حالياً." : "Could not reach the AI Tutor right now.")
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const quickChips = isAr
+    ? [
+        { label: "أعطني تلميحاً دون حرق الحل", prompt: `أعطني تلميحاً تدريجياً لفهم الفكرة الأساسية في: ${sessionTitle || unitTitle}`, mode: "Hint" as AiMentorModeName },
+        { label: "مثال عملي مبسط", prompt: `اشرح لي ${sessionTitle || unitTitle} بمثال برمجي أو واقعي مبسط خطوة بخطوة`, mode: "Explain" as AiMentorModeName },
+        { label: "ما أشهر الأخطاء هنا؟", prompt: `ما هي أكثر الأخطاء الشائعة والحالات الحدية في ${sessionTitle || unitTitle}؟`, mode: "Revision" as AiMentorModeName }
+      ]
+    : [
+        { label: "Progressive Hint", prompt: `Give me a Socratic hint to understand ${sessionTitle || unitTitle} without spoiling answers`, mode: "Hint" as AiMentorModeName },
+        { label: "Real-World Analogy", prompt: `Explain ${sessionTitle || unitTitle} step by step with a simple concrete analogy`, mode: "Explain" as AiMentorModeName },
+        { label: "Edge Cases & Traps", prompt: `What edge cases or common misconceptions should I watch for in ${sessionTitle || unitTitle}?`, mode: "Revision" as AiMentorModeName }
+      ];
+
+  return (
+    <Card className="border-indigo-500/30 bg-gradient-to-br from-indigo-950/25 via-slate-950/90 to-neutral-950">
+      <CardHeader className="pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center">
+              <Bot className="h-5 w-5 text-indigo-400" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle className="text-base">
+                  {isAr ? "المساعد الذكي المرتبط بهذه الوحدة" : "Context-Aware Unit AI Tutor"}
+                </CardTitle>
+                {status && (
+                  <Badge variant="outline" className="text-[11px] border-indigo-500/30 text-indigo-300">
+                    {status.isLiveConfigured
+                      ? `Live: ${status.provider}`
+                      : isAr
+                        ? "وضع الدراسة الموجه"
+                        : "Guided Study Mode"}
+                  </Badge>
+                )}
+              </div>
+              <CardDescription className="text-xs mt-0.5">
+                {isAr
+                  ? `يعرف سياق جلستك الحالية: ${sessionTitle || unitTitle}`
+                  : `Grounded in your active lesson context: ${sessionTitle || unitTitle}`}
+              </CardDescription>
+            </div>
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setExpanded((prev) => !prev)}
+            className="border-indigo-500/30 text-indigo-300 hover:bg-indigo-500/10"
+          >
+            <Sparkles className="h-3.5 w-3.5 me-1.5" />
+            {expanded
+              ? isAr
+                ? "إخفاء المساعد"
+                : "Hide Tutor"
+              : isAr
+                ? "اسأل عن هذا الدرس"
+                : "Ask About This Lesson"}
+            {expanded ? <ChevronUp className="h-4 w-4 ms-1" /> : <ChevronDown className="h-4 w-4 ms-1" />}
+          </Button>
+        </div>
+      </CardHeader>
+
+      {expanded && (
+        <CardContent className="space-y-4 pt-2 border-t border-white/10">
+          {/* Quick Context Prompts & Mode Selector */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+            <div className="flex flex-wrap gap-2">
+              {quickChips.map((chip) => (
+                <button
+                  key={chip.label}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => sendPrompt(chip.prompt, chip.mode)}
+                  className="text-xs px-3 py-1.5 rounded-full border border-indigo-500/30 bg-indigo-500/10 text-indigo-200 hover:bg-indigo-500/20 transition-colors disabled:opacity-50"
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-1.5 text-xs">
+              {(["Hint", "Explain", "Study"] as AiMentorModeName[]).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMode(m)}
+                  className={cn(
+                    "px-2.5 py-1 rounded-md border text-xs transition-colors",
+                    mode === m
+                      ? "bg-indigo-600 border-indigo-500 text-white"
+                      : "border-white/10 text-neutral-400 hover:text-white"
+                  )}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Chat Thread */}
+          {messages.length > 0 && (
+            <div className="max-h-80 overflow-y-auto space-y-3 rounded-xl border border-white/10 bg-black/30 p-4">
+              {messages.map((msg) => {
+                const isUser = msg.role === "User";
+                return (
+                  <div
+                    key={msg.id}
+                    className={cn("flex items-start gap-2.5", isUser ? "justify-end" : "justify-start")}
+                  >
+                    {!isUser && (
+                      <div className="h-7 w-7 rounded-full bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center shrink-0">
+                        <Bot className="h-3.5 w-3.5 text-indigo-300" />
+                      </div>
+                    )}
+                    <div
+                      className={cn(
+                        "max-w-[85%] rounded-xl px-3.5 py-2.5 text-sm leading-relaxed",
+                        isUser
+                          ? "bg-indigo-600 text-white"
+                          : "bg-neutral-900 border border-white/10 text-neutral-200"
+                      )}
+                    >
+                      {isUser ? (
+                        <p className="whitespace-pre-wrap">{msg.content}</p>
+                      ) : (
+                        <div className="prose prose-invert prose-sm max-w-none">
+                          <ReactMarkdown>{msg.content}</ReactMarkdown>
+                        </div>
+                      )}
+                    </div>
+                    {isUser && (
+                      <div className="h-7 w-7 rounded-full bg-indigo-600 flex items-center justify-center shrink-0">
+                        <User className="h-3.5 w-3.5 text-white" />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {error && (
+            <div className="rounded-lg border border-rose-500/30 bg-rose-950/20 px-3 py-2 text-xs text-rose-300">
+              {error}
+            </div>
+          )}
+
+          {/* Input */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              sendPrompt(input);
+            }}
+            className="flex items-center gap-2"
+          >
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              disabled={loading}
+              placeholder={
+                isAr
+                  ? "اكتب سؤالك عن هذه الجلسة أو الكود..."
+                  : "Ask a question about this unit, session, or code trace..."
+              }
+              className="flex-1 rounded-xl bg-neutral-900 border border-white/10 px-4 py-2.5 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-indigo-500"
+            />
+            <Button
+              type="submit"
+              disabled={!input.trim() || loading}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white shrink-0"
+            >
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            </Button>
+          </form>
+        </CardContent>
+      )}
+    </Card>
+  );
+}

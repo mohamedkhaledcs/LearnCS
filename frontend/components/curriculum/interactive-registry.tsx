@@ -25,6 +25,7 @@ import { RecursionVisualizer } from "./recursion-visualizer";
 import { MemoryHeapVisualizer } from "./memory-heap-visualizer";
 import { SystemDesignVisualizer } from "./system-design-visualizer";
 import { SystemAnalysisVisualizer } from "./system-analysis-visualizer";
+import { GitWorkflowVisualizer } from "./git-workflow-visualizer";
 import { BrainCircuit } from "lucide-react";
 
 interface InteractiveRegistryProps {
@@ -59,7 +60,8 @@ const RECOGNIZED_MODULES = new Set([
   "recursion-visualizer",
   "memory-heap-visualizer",
   "system-design-visualizer",
-  "system-analysis-visualizer"
+  "system-analysis-visualizer",
+  "git-workflow-visualizer"
 ]);
 
 const UNIT_TO_VISUALIZER: Record<string, string> = {
@@ -116,7 +118,9 @@ const UNIT_TO_VISUALIZER: Record<string, string> = {
   "unit-se-system-analysis": "system-analysis-visualizer",
   "unit-se-requirements": "system-analysis-visualizer",
   "unit-se-srs": "system-analysis-visualizer",
-  "unit-pm-initiation-scope": "system-analysis-visualizer"
+  "unit-pm-initiation-scope": "system-analysis-visualizer",
+  "unit-se-version-control": "git-workflow-visualizer",
+  "unit-se-cicd-deployment": "git-workflow-visualizer"
 };
 
 export function hasInteractiveVisualizer(moduleId?: string, unitId?: string): boolean {
@@ -187,6 +191,8 @@ export function InteractiveRegistry({
       return <SystemDesignVisualizer />;
     case "system-analysis-visualizer":
       return <SystemAnalysisVisualizer />;
+    case "git-workflow-visualizer":
+      return <GitWorkflowVisualizer />;
     default:
       return (
         <div className="p-8 rounded-3xl bg-neutral-900/70 border border-white/10 text-center shadow-xl">

@@ -438,6 +438,12 @@ export default function DashboardPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="grid grid-cols-1 gap-2">
+              <Button asChild variant="outline" className="justify-start border-amber-500/30 text-amber-200 hover:bg-amber-500/10">
+                <Link href="/revision">{isAr ? "المراجعة المتباعدة اليومية" : "Daily Smart Revision"}</Link>
+              </Button>
+              <Button asChild variant="outline" className="justify-start border-indigo-500/30 text-indigo-200 hover:bg-indigo-500/10">
+                <Link href="/projects">{isAr ? "المشاريع الهندسية العملية" : "Practical CS Projects"}</Link>
+              </Button>
               <Button asChild variant="outline" className="justify-start">
                 <Link href="/achievements">{isAr ? "لوحة الإنجازات والأوسمة" : "Achievements & Badges"}</Link>
               </Button>

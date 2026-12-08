@@ -394,21 +394,179 @@ public static class DataSeeder
     // ─────────────────────────────────────────────────────────────────────────
     private static async Task SeedProjectsAsync(AppDbContext db)
     {
-        if (await db.Projects.AnyAsync()) return;
-
-        var projects = new[]
+        var specs = new (
+            string Title,
+            string Slug,
+            ProjectDifficulty Difficulty,
+            int Hours,
+            string Description,
+            string Instructions,
+            string SkillsJson)[]
         {
-            Project.Create("Build a Simple Calculator", "simple-calculator", ProjectDifficulty.Beginner, 3,
-                "Create a calculator that handles basic arithmetic operations (+, -, *, /)."),
-            Project.Create("Implement a To-Do List", "todo-list", ProjectDifficulty.Beginner, 5,
-                "Build a to-do list application with add, remove, and mark-complete functionality."),
-            Project.Create("Sorting Visualizer", "sorting-visualizer", ProjectDifficulty.Intermediate, 10,
-                "Create a visual demonstration of sorting algorithms including bubble, merge, and quick sort."),
-            Project.Create("Mini Database Engine", "mini-database", ProjectDifficulty.Advanced, 20,
-                "Build a simplified in-memory database engine supporting basic SQL operations."),
+            (
+                "Build a Simple Calculator",
+                "simple-calculator",
+                ProjectDifficulty.Beginner,
+                3,
+                "Create a clean CLI or web calculator handling arithmetic expressions, parentheses, operator precedence, and zero-division guards.",
+                """
+                ### Objective
+                Build an expression calculator that evaluates `+`, `-`, `*`, `/` safely with explicit error handling.
+
+                ### Core Requirements
+                1. Implement safe division guarding against zero denominators with a descriptive message.
+                2. Handle negative values and operator precedence (`*` and `/` before `+` and `-`).
+                3. Keep calculation logic in pure reusable functions separate from UI/CLI input parsing.
+                4. Write at least 6 unit test cases covering valid expressions and edge cases.
+                """,
+                "[\"variables\",\"control-flow\",\"functions\",\"unit-testing\"]"
+            ),
+            (
+                "Implement a To-Do List Manager",
+                "todo-list",
+                ProjectDifficulty.Beginner,
+                5,
+                "Build a persistent task manager with add, toggle complete, filter by priority, and edit operations backed by clean state modeling.",
+                """
+                ### Objective
+                Build a stateful To-Do application focusing on clean data structures and deterministic state transitions.
+
+                ### Core Requirements
+                1. Model each task explicitly (`id`, `title`, `priority`, `completed`, `createdAt`).
+                2. Support filtering (`All`, `Active`, `Completed`) and sorting by priority or creation time.
+                3. Persist state locally (`localStorage`, JSON file, or SQLite) without losing tasks across restarts.
+                4. Validate non-empty titles and handle invalid input cleanly.
+                """,
+                "[\"arrays\",\"state-management\",\"crud\",\"persistence\"]"
+            ),
+            (
+                "Sorting Algorithm Visualizer",
+                "sorting-visualizer",
+                ProjectDifficulty.Intermediate,
+                10,
+                "Create a step-by-step interactive visualizer comparing Bubble, Insertion, Merge, and Quick Sort with comparison and swap counters.",
+                """
+                ### Objective
+                Turn O(N^2) vs O(N log N) sorting mechanics into live animated bars or array traces with real metrics.
+
+                ### Core Requirements
+                1. Animate array comparisons, swaps, and merged writes cleanly with adjustable speed.
+                2. Track total **Comparisons**, **Swaps/Writes**, and **Wall/Step Count** on random vs nearly-sorted arrays.
+                3. Compare at least two quadratic sorts and two divide-and-conquer sorts (`Merge Sort` / `Quick Sort`).
+                4. Document why Merge Sort allocates `O(N)` auxiliary array space while Quick Sort stays in-place `O(log N)` stack space.
+                """,
+                "[\"sorting\",\"divide-and-conquer\",\"big-o\",\"recursion\"]"
+            ),
+            (
+                "OS CPU Process Scheduler Simulator",
+                "process-scheduler-sim",
+                ProjectDifficulty.Intermediate,
+                12,
+                "Simulate FCFS, Non-Preemptive SJF, SRTF, and Round Robin scheduling with Gantt charts and Turnaround/Waiting Time tables.",
+                """
+                ### Objective
+                Implement an Operating Systems CPU scheduling simulator accepting arbitrary `(PID, ArrivalTime, BurstTime)` inputs.
+
+                ### Core Requirements
+                1. Generate an ordered execution Gantt timeline including explicit CPU `IDLE` slots.
+                2. Compute per-process **Completion Time**, **Turnaround Time (`CT - AT`)**, and **Waiting Time (`TAT - BT`)**.
+                3. Support configurable **Time Quantum `q`** for Round Robin and observe context-switch overhead vs latency.
+                4. Demonstrate the **Convoy Effect** in FCFS with a worked sample workload in your README.
+                """,
+                "[\"operating-systems\",\"cpu-scheduling\",\"queues\",\"heaps\"]"
+            ),
+            (
+                "System Analysis & IEEE-830 SRS Blueprint",
+                "srs-requirements-blueprint",
+                ProjectDifficulty.Intermediate,
+                10,
+                "Author a complete System Analysis & Requirements pack: TELOS feasibility, Functional/NFR SLAs, DFD Level-1, Decision Table, and Use Cases.",
+                """
+                ### Objective
+                Design a production-grade Software Requirements Specification (SRS) for a real system (e.g., Library Management or Clinic Booking).
+
+                ### Core Requirements
+                1. Conduct a **TELOS Feasibility** check with 3-year **Payback / ROI** calculation.
+                2. Write at least 8 testable **Functional Requirements** and 5 measurable **NFRs** (e.g., `p95 < 200ms`).
+                3. Include a **Context Diagram (Level-0)**, balanced **DFD Level-1**, and a **Decision Table** for business rules.
+                4. Attach a **Requirements Traceability Matrix (RTM)** mapping `REQ-ID -> Module -> TestCase-ID`.
+                """,
+                "[\"system-analysis\",\"requirements-engineering\",\"srs\",\"uml\"]"
+            ),
+            (
+                "Thread-Safe LRU & TTL Cache Engine",
+                "concurrent-kv-cache",
+                ProjectDifficulty.Advanced,
+                16,
+                "Build a thread-safe O(1) LRU key-value cache combining Hash Map + Doubly Linked List, TTL expiration, and hit-ratio telemetry.",
+                """
+                ### Objective
+                Engineer an in-memory cache service matching `O(1)` lookup and eviction semantics under concurrent read/write load.
+
+                ### Core Requirements
+                1. Combine a Hash Table (`key -> Node*`) with a custom Doubly Linked List for `O(1)` `get`, `put`, and tail eviction.
+                2. Add per-key **TTL (Time-To-Live)** expiration and lazy/active cleanup.
+                3. Protect mutations against data races using clean lock ordering or sharded mutex buckets.
+                4. Benchmark cache hit ratio and throughput across skewed Zipfian keys in your README.
+                """,
+                "[\"hash-tables\",\"linked-lists\",\"concurrency\",\"caching\"]"
+            ),
+            (
+                "Mini Relational Database Engine",
+                "mini-database",
+                ProjectDifficulty.Advanced,
+                20,
+                "Build a simplified storage and query engine supporting CREATE TABLE, INSERT, B-Tree indexed SELECT, WHERE filtering, and WAL durability.",
+                """
+                ### Objective
+                Explore how SQL queries execute beneath the abstraction layer by implementing storage pages, indexing, and parsing.
+
+                ### Core Requirements
+                1. Parse basic SQL (`CREATE TABLE`, `INSERT`, `SELECT ... WHERE ...`).
+                2. Persist table rows to disk and maintain an in-memory **B-Tree** or sorted primary key index.
+                3. Implement an append-only **Write-Ahead Log (WAL)** so uncommitted writes recover safely on restart.
+                4. Measure full table scan latency vs indexed lookup latency on 10,000+ rows.
+                """,
+                "[\"databases\",\"trees\",\"file-systems\",\"indexing\"]"
+            ),
+            (
+                "Distributed URL Shortener Architecture & API",
+                "distributed-url-shortener",
+                ProjectDifficulty.Advanced,
+                18,
+                "Design and implement a high-throughput URL shortener with Base62 key generation, Cache-Aside Redis layer, rate limiting, and read replicas.",
+                """
+                ### Objective
+                Translate System Design scalability theory into a runnable backend service and clean architecture document.
+
+                ### Core Requirements
+                1. Generate collision-free short codes (`Base62`) for `POST /shorten` and redirect `GET /:code` with `302` or `301` intentionally justified.
+                2. Apply **Cache-Aside** caching with negative caching or Bloom filter protection against cache penetration.
+                3. Add a **Token Bucket** or sliding-window Rate Limiter per client IP on creation endpoints.
+                4. Include capacity math (100M writes/month, read/write ratio, storage estimate, sharding key) in `ARCHITECTURE.md`.
+                """,
+                "[\"system-design\",\"distributed-systems\",\"caching\",\"rate-limiting\"]"
+            )
         };
 
-        foreach (var p in projects) { p.Publish(); db.Projects.Add(p); }
+        var existingBySlug = await db.Projects.ToDictionaryAsync(p => p.Slug);
+        foreach (var spec in specs)
+        {
+            if (!existingBySlug.TryGetValue(spec.Slug, out var proj))
+            {
+                proj = Project.Create(spec.Title, spec.Slug, spec.Difficulty, spec.Hours,
+                    spec.Description, spec.Instructions, spec.SkillsJson);
+                proj.Publish();
+                db.Projects.Add(proj);
+            }
+            else
+            {
+                proj.UpdateCatalogDetails(spec.Title, spec.Difficulty, spec.Hours,
+                    spec.Description, spec.Instructions, spec.SkillsJson);
+                if (proj.Status != ProjectStatus.Published) proj.Publish();
+            }
+        }
+
         await db.SaveChangesAsync();
     }
 

@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils/utils";
-import { ChevronLeft, ChevronRight, Home, LogOut, Map, Settings, Trophy, User, CreditCard, Bot, Compass, Shield, HelpCircle, Languages } from "lucide-react";
+import { ChevronLeft, ChevronRight, Home, LogOut, Map, Settings, Trophy, User, CreditCard, Bot, Compass, Shield, HelpCircle, Languages, FolderGit2, RefreshCw } from "lucide-react";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth/auth-context";
 import { useI18n } from "@/lib/i18n/i18n-context";
@@ -47,6 +47,8 @@ export function Sidebar() {
   const navItems = [
     { name: t.nav.home, href: "/dashboard", icon: Home },
     { name: t.nav.learningPath, href: "/roadmap", icon: Map },
+    { name: t.nav.projects, href: "/projects", icon: FolderGit2 },
+    { name: t.nav.revision, href: "/revision", icon: RefreshCw },
     { name: t.nav.careerTracks, href: "/career", icon: Compass },
     { name: t.nav.achievements, href: "/achievements", icon: Trophy },
     { name: t.nav.aiMentor, href: "/ai", icon: Bot },

@@ -1,9 +1,11 @@
+using System.Text.Json.Serialization;
 using LearnCS.Domain.Common;
 
 namespace LearnCS.Domain.Platform;
 
 public enum AiMessageRole { User = 0, Assistant = 1, System = 2 }
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum AiMentorMode
 {
     Study = 0,

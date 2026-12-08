@@ -1,15 +1,25 @@
 import { apiClient } from "./client";
-import type { 
-  AiConversationDetailsDto, 
-  AiConversationSummaryDto, 
-  AiMessageDto, 
-  StartAiConversationRequest, 
-  SendAiMessageRequest 
+import type {
+  AiConversationDetailsDto,
+  AiConversationSummaryDto,
+  AiMessageDto,
+  AiProviderStatusDto,
+  StartAiConversationRequest,
+  SendAiMessageRequest
 } from "@/types/ai";
 
 export const AiService = {
+  getStatus: async (): Promise<AiProviderStatusDto> => {
+    const response = await apiClient.get<AiProviderStatusDto>("/api/ai/status");
+    return response.data;
+  },
+
   startConversation: async (data: StartAiConversationRequest = {}): Promise<AiConversationDetailsDto> => {
-    const response = await apiClient.post<AiConversationDetailsDto>("/api/ai/conversations", data);
+    const payload: StartAiConversationRequest = {
+      mode: data.mode ?? "Study",
+      ...data
+    };
+    const response = await apiClient.post<AiConversationDetailsDto>("/api/ai/conversations", payload);
     return response.data;
   },
 

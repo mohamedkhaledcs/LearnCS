@@ -41220,7 +41220,9 @@
           "enforcement": "recommended"
         }
       ],
-      "interactiveModuleIds": [],
+      "interactiveModuleIds": [
+        "git-workflow-visualizer"
+      ],
       "externalReferences": [
         {
           "title": "Pro Git Official Book (Full Free Reference)",
@@ -41351,6 +41353,24 @@
               "inlineQuestions": []
             },
             {
+              "id": "sec-se-git-dag-viz",
+              "sessionId": "sess-se-git-branch-rebase",
+              "type": "interactive",
+              "titleEn": "Interactive Lab: Git Merge vs Rebase DAG",
+              "titleAr": "مختبر عملي: الفرق البصري بين Merge و Rebase",
+              "contentEn": "Switch between Merge (`--no-ff` 2-parent node) and Rebase (replayed SHA hashes atop `main`) to see how each command alters commit topology.",
+              "contentAr": "بدّل بين عمليتي Merge (حفظ عقدة الدمج التاريخية) و Rebase (إعادة كتابة البصمات فوق `main`) وشاهد التغيير على الرسم البياني.",
+              "displayOrder": 4,
+              "isRequired": true,
+              "codeSnippet": null,
+              "codeLanguage": null,
+              "codeExplanationEn": null,
+              "codeExplanationAr": null,
+              "expectedOutput": null,
+              "interactiveModuleId": "git-workflow-visualizer",
+              "inlineQuestions": []
+            },
+            {
               "id": "sec-se-git-branch-pitfalls",
               "sessionId": "sess-se-git-branch-rebase",
               "type": "pitfalls",
@@ -41358,7 +41378,7 @@
               "titleAr": "فخ تسريب مفاتيح API داخل تاريخ Git",
               "contentEn": "- Deleting a leaked API key in Commit #2 does NOT erase it from Commit #1 in `.git/objects`! Immediately (1) REVOKE/ROTATE the key as compromised, then (2) scrub history with `git filter-repo`.",
               "contentAr": "- حذف كلمة سر من آخر التزام لا يمحوها من الالتزامات السابقة! يجب فورا (1) إبطال وتدوير المفتاح لأن كشفه وقع فعلا، ثم (2) تنظيف التاريخ بـ `git filter-repo`.",
-              "displayOrder": 4,
+              "displayOrder": 5,
               "isRequired": true,
               "codeSnippet": null,
               "codeLanguage": null,
@@ -41399,7 +41419,7 @@
               "titleAr": "حل التعارضات بوعي، رسائل الالتزام الذكية، والبحث الثنائي بـ `git bisect`",
               "contentEn": "When hitting `<<<<<<< HEAD ... ======= ... >>>>>>> feature`, NEVER click blind 'Accept Incoming' overwriting a teammate's security fix! Read both intents, synthesize the true combined logic, delete ALL markers, and **run tests before committing**.\n\n**`git bisect`**: A feature worked 1,000 commits ago (`good`) and fails today (`bad`). Instead of testing 1,000 builds linearly, **`git bisect`** binary-searches the DAG in just **~`log2(1000) ~ 10` checks** - and can run automatically with `git bisect run npm test`! Pair that with commit messages explaining **WHY** constraints exist rather than `'updated file'` so `git blame` saves future teammates hours!",
               "contentAr": "عند ظهور علامات التعارض، لا تضغط أبدا 'قبول تعديلي' عشوائيا متلفا إصلاح زميلك! اقرأ المنطقين، ادمجهما بوعي، احذف كل علامات `<<<` و `>>>`، وشغّل الاختبارات قبل الالتزام.\n\n**سلاح `git bisect`**: ميزة كانت تعمل قبل 1,000 التزام وتعطلت اليوم! بدلا من التجربة الخطية لـ 1,000 نسخة، ينفذ `bisect` **بحثا ثنائيا** ليكتشف الإيداع المسبب للعطل في **~10 خطوات فقط (`O(log N)`)**، ويمكن أتمتته بالكامل عبر `git bisect run <test>`!",
-              "displayOrder": 5,
+              "displayOrder": 6,
               "isRequired": true,
               "codeSnippet": null,
               "codeLanguage": null,
@@ -41417,7 +41437,7 @@
               "titleAr": "الخلاصة العملية لـ Git",
               "contentEn": "Respect immutable SHAs, keep PR branches clean via `revert` / local `rebase --force-with-lease`, rely on `reflog` for local rescues, and weaponize `git bisect` to isolate bugs in seconds.",
               "contentAr": "احترم ثبات بصمات التاريخ، استخدم `revert` على الفروع المشتركة و `--force-with-lease` بحذر على فروعك، واستفد من `reflog` للإنقاذ و`git bisect` للاكتشاف الخاطف.",
-              "displayOrder": 6,
+              "displayOrder": 7,
               "isRequired": true,
               "codeSnippet": null,
               "codeLanguage": null,
@@ -41486,6 +41506,24 @@
           "inlineQuestions": []
         },
         {
+          "id": "sec-se-git-dag-viz",
+          "sessionId": "sess-se-git-branch-rebase",
+          "type": "interactive",
+          "titleEn": "Interactive Lab: Git Merge vs Rebase DAG",
+          "titleAr": "مختبر عملي: الفرق البصري بين Merge و Rebase",
+          "contentEn": "Switch between Merge (`--no-ff` 2-parent node) and Rebase (replayed SHA hashes atop `main`) to see how each command alters commit topology.",
+          "contentAr": "بدّل بين عمليتي Merge (حفظ عقدة الدمج التاريخية) و Rebase (إعادة كتابة البصمات فوق `main`) وشاهد التغيير على الرسم البياني.",
+          "displayOrder": 4,
+          "isRequired": true,
+          "codeSnippet": null,
+          "codeLanguage": null,
+          "codeExplanationEn": null,
+          "codeExplanationAr": null,
+          "expectedOutput": null,
+          "interactiveModuleId": "git-workflow-visualizer",
+          "inlineQuestions": []
+        },
+        {
           "id": "sec-se-git-branch-pitfalls",
           "sessionId": "sess-se-git-branch-rebase",
           "type": "pitfalls",
@@ -41493,7 +41531,7 @@
           "titleAr": "فخ تسريب مفاتيح API داخل تاريخ Git",
           "contentEn": "- Deleting a leaked API key in Commit #2 does NOT erase it from Commit #1 in `.git/objects`! Immediately (1) REVOKE/ROTATE the key as compromised, then (2) scrub history with `git filter-repo`.",
           "contentAr": "- حذف كلمة سر من آخر التزام لا يمحوها من الالتزامات السابقة! يجب فورا (1) إبطال وتدوير المفتاح لأن كشفه وقع فعلا، ثم (2) تنظيف التاريخ بـ `git filter-repo`.",
-          "displayOrder": 4,
+          "displayOrder": 5,
           "isRequired": true,
           "codeSnippet": null,
           "codeLanguage": null,
@@ -41511,7 +41549,7 @@
           "titleAr": "حل التعارضات بوعي، رسائل الالتزام الذكية، والبحث الثنائي بـ `git bisect`",
           "contentEn": "When hitting `<<<<<<< HEAD ... ======= ... >>>>>>> feature`, NEVER click blind 'Accept Incoming' overwriting a teammate's security fix! Read both intents, synthesize the true combined logic, delete ALL markers, and **run tests before committing**.\n\n**`git bisect`**: A feature worked 1,000 commits ago (`good`) and fails today (`bad`). Instead of testing 1,000 builds linearly, **`git bisect`** binary-searches the DAG in just **~`log2(1000) ~ 10` checks** - and can run automatically with `git bisect run npm test`! Pair that with commit messages explaining **WHY** constraints exist rather than `'updated file'` so `git blame` saves future teammates hours!",
           "contentAr": "عند ظهور علامات التعارض، لا تضغط أبدا 'قبول تعديلي' عشوائيا متلفا إصلاح زميلك! اقرأ المنطقين، ادمجهما بوعي، احذف كل علامات `<<<` و `>>>`، وشغّل الاختبارات قبل الالتزام.\n\n**سلاح `git bisect`**: ميزة كانت تعمل قبل 1,000 التزام وتعطلت اليوم! بدلا من التجربة الخطية لـ 1,000 نسخة، ينفذ `bisect` **بحثا ثنائيا** ليكتشف الإيداع المسبب للعطل في **~10 خطوات فقط (`O(log N)`)**، ويمكن أتمتته بالكامل عبر `git bisect run <test>`!",
-          "displayOrder": 5,
+          "displayOrder": 6,
           "isRequired": true,
           "codeSnippet": null,
           "codeLanguage": null,
@@ -41529,7 +41567,7 @@
           "titleAr": "الخلاصة العملية لـ Git",
           "contentEn": "Respect immutable SHAs, keep PR branches clean via `revert` / local `rebase --force-with-lease`, rely on `reflog` for local rescues, and weaponize `git bisect` to isolate bugs in seconds.",
           "contentAr": "احترم ثبات بصمات التاريخ، استخدم `revert` على الفروع المشتركة و `--force-with-lease` بحذر على فروعك، واستفد من `reflog` للإنقاذ و`git bisect` للاكتشاف الخاطف.",
-          "displayOrder": 6,
+          "displayOrder": 7,
           "isRequired": true,
           "codeSnippet": null,
           "codeLanguage": null,

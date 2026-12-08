@@ -407,6 +407,262 @@ public class ProgressController(IProgressService progressService, AppDbContext d
             return Ok(new { HasDiagnostic = false, Result = (object?)null });
         }
     }
+
+    /// <summary>
+    /// Builds a prioritized Spaced Repetition & Weak-Concept review deck drawn from the learner's ConceptMastery and studied units.
+    /// </summary>
+    [HttpGet("revision-queue")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetRevisionQueue(CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        if (userId == Guid.Empty) return Unauthorized();
+
+        var now = DateTime.UtcNow;
+        var masteries = await db.ConceptMasteries.AsNoTracking()
+            .Where(m => m.UserId == userId)
+            .ToListAsync(cancellationToken);
+
+        var conceptMap = await db.Concepts.AsNoTracking()
+            .ToDictionaryAsync(c => c.Id, cancellationToken);
+
+        var slugToCanonical = ConceptMapping.CanonicalToSlug
+            .GroupBy(kv => kv.Value, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Key, StringComparer.OrdinalIgnoreCase);
+
+        var canonicalUnits = await db.ReusableUnits.AsNoTracking()
+            .Where(u => u.PublishStatus == ContentPublishStatus.Published)
+            .Select(u => new { u.Id, u.ConceptId, u.IsFreeTier })
+            .ToListAsync(cancellationToken);
+
+        var unitsByCanonicalConcept = canonicalUnits
+            .GroupBy(u => u.ConceptId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.Id).ToList(), StringComparer.OrdinalIgnoreCase);
+
+        var dueConcepts = masteries
+            .Select(m =>
+            {
+                conceptMap.TryGetValue(m.ConceptId, out var kc);
+                var slug = kc?.Slug ?? "";
+                slugToCanonical.TryGetValue(slug, out var canonicalId);
+                var unitIds = canonicalId != null && unitsByCanonicalConcept.TryGetValue(canonicalId, out var list)
+                    ? list
+                    : new List<string>();
+                var daysSince = (int)Math.Max(0, Math.Floor((now - m.LastEvaluatedAt).TotalDays));
+                var isWeak = m.MasteryScore < 75m;
+                var isDecaying = daysSince >= 3;
+                var reason = isWeak
+                    ? (daysSince >= 3 ? "WeakScoreAndOverdue" : "NeedsReinforcement")
+                    : (isDecaying ? "SpacedRetentionDue" : "RecentPractice");
+
+                return new
+                {
+                    m.ConceptId,
+                    CanonicalConceptId = canonicalId,
+                    Title = kc?.Title ?? "Concept",
+                    Domain = kc?.Category ?? "Computer Science",
+                    m.MasteryScore,
+                    m.Confidence,
+                    m.LastEvaluatedAt,
+                    DaysSinceReview = daysSince,
+                    IsDue = isWeak || isDecaying,
+                    Reason = reason,
+                    SuggestedUnitId = unitIds.FirstOrDefault(),
+                    UnitIds = unitIds
+                };
+            })
+            .OrderByDescending(c => c.IsDue)
+            .ThenBy(c => c.MasteryScore)
+            .ThenByDescending(c => c.DaysSinceReview)
+            .ToList();
+
+        var candidateUnitIds = dueConcepts
+            .Where(c => c.IsDue)
+            .SelectMany(c => c.UnitIds)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (candidateUnitIds.Count == 0)
+        {
+            candidateUnitIds = await db.UserUnitProgresses.AsNoTracking()
+                .Where(p => p.UserId == userId)
+                .Select(p => p.UnitId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+        }
+
+        if (candidateUnitIds.Count == 0)
+        {
+            candidateUnitIds = canonicalUnits
+                .Where(u => u.IsFreeTier)
+                .Select(u => u.Id)
+                .Take(4)
+                .ToList();
+        }
+
+        var pool = await db.UnitQuestionMappings.AsNoTracking()
+            .Where(m => candidateUnitIds.Contains(m.UnitId))
+            .Include(m => m.Question!)
+                .ThenInclude(q => q.Options)
+            .Where(m => m.Question != null && m.Question.PublishStatus == ContentPublishStatus.Published)
+            .Select(m => m.Question!)
+            .ToListAsync(cancellationToken);
+
+        var distinctPool = pool.GroupBy(q => q.Id).Select(g => g.First()).ToList();
+        var rng = new Random();
+        var picked = distinctPool
+            .OrderBy(_ => rng.Next())
+            .Take(5)
+            .Select(q => new
+            {
+                q.Id,
+                q.Domain,
+                q.Topic,
+                q.Subtopic,
+                q.Difficulty,
+                q.QuestionType,
+                q.CodeSnippet,
+                q.CodeLanguage,
+                Question = new { en = q.QuestionEn, ar = q.QuestionAr },
+                Options = q.Options.OrderBy(o => o.DisplayOrder).Select(o => new
+                {
+                    Key = o.OptionKey,
+                    Text = new { en = o.TextEn, ar = o.TextAr }
+                }).ToList()
+            })
+            .ToList();
+
+        var todayUtc = DateTime.UtcNow.Date;
+        var reviewedTodayCount = await db.UserXpEvents.AsNoTracking()
+            .CountAsync(x => x.UserId == userId && x.Source == "DailyRevision" && x.CreatedAt >= todayUtc, cancellationToken);
+
+        return Ok(new
+        {
+            DueCount = dueConcepts.Count(c => c.IsDue),
+            TotalMasteredTracked = dueConcepts.Count,
+            ReviewedTodayCount = reviewedTodayCount,
+            DueConcepts = dueConcepts.Take(12).Select(c => new
+            {
+                c.ConceptId,
+                c.CanonicalConceptId,
+                c.Title,
+                c.Domain,
+                c.MasteryScore,
+                c.Confidence,
+                c.LastEvaluatedAt,
+                c.DaysSinceReview,
+                c.IsDue,
+                c.Reason,
+                c.SuggestedUnitId
+            }).ToList(),
+            Questions = picked
+        });
+    }
+
+    /// <summary>
+    /// Grades answers from a Spaced Repetition revision session, awards daily revision XP, and refreshes study streak.
+    /// </summary>
+    [HttpPost("revision-queue/submit")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SubmitRevisionQueue(
+        [FromBody] SubmitRevisionQueueRequest request,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        if (userId == Guid.Empty) return Unauthorized();
+
+        var answersInput = request?.Answers ?? [];
+        if (answersInput.Count == 0 || answersInput.Count > 10)
+        {
+            return BadRequest(new { message = "Submit between 1 and 10 revision answers." });
+        }
+
+        var qIds = answersInput.Select(a => a.QuestionId).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToList();
+        var questions = await db.QuestionBankItems
+            .Include(q => q.Options)
+            .Where(q => qIds.Contains(q.Id) && q.PublishStatus == ContentPublishStatus.Published)
+            .AsNoTracking()
+            .ToDictionaryAsync(q => q.Id, cancellationToken);
+
+        if (questions.Count == 0)
+        {
+            return BadRequest(new { message = "No matching published revision questions found." });
+        }
+
+        var score = 0;
+        var maxScore = 0;
+        var feedback = new List<object>();
+
+        foreach (var ans in answersInput.DistinctBy(a => a.QuestionId, StringComparer.OrdinalIgnoreCase))
+        {
+            if (!questions.TryGetValue(ans.QuestionId, out var q)) continue;
+            maxScore++;
+            var correctOpt = q.Options.FirstOrDefault(o => o.IsCorrect);
+            var isCorrect = correctOpt != null && !string.IsNullOrWhiteSpace(ans.SelectedOptionKey) &&
+                string.Equals(correctOpt.OptionKey.Trim(), ans.SelectedOptionKey.Trim(), StringComparison.OrdinalIgnoreCase);
+            if (isCorrect) score++;
+
+            feedback.Add(new
+            {
+                QuestionId = q.Id,
+                SelectedOptionKey = ans.SelectedOptionKey,
+                CorrectOptionKey = correctOpt?.OptionKey ?? "",
+                IsCorrect = isCorrect,
+                Explanation = new { en = q.ExplanationEn ?? "", ar = q.ExplanationAr ?? q.ExplanationEn ?? "" }
+            });
+        }
+
+        var pct = maxScore > 0 ? Math.Round((decimal)score / maxScore * 100m, 1) : 0m;
+
+        // Refresh ConceptMastery timestamps/scores for any canonical units matching reviewed questions
+        var reviewedDomains = questions.Values.Select(q => q.Domain).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var userMasteries = await db.ConceptMasteries
+            .Where(m => m.UserId == userId)
+            .ToListAsync(cancellationToken);
+        var conceptLookup = await db.Concepts.AsNoTracking()
+            .ToDictionaryAsync(c => c.Id, cancellationToken);
+
+        foreach (var m in userMasteries)
+        {
+            if (conceptLookup.TryGetValue(m.ConceptId, out var kc) &&
+                reviewedDomains.Any(d => string.Equals(d, kc.Category, StringComparison.OrdinalIgnoreCase)))
+            {
+                m.UpdateFromEvidence(pct, fromAssessment: false, JsonSerializer.Serialize(new { source = "DailyRevision", pct }));
+            }
+        }
+
+        var todayUtc = DateTime.UtcNow.Date;
+        var alreadyRewardedToday = await db.UserXpEvents.AsNoTracking()
+            .AnyAsync(x => x.UserId == userId && x.Source == "DailyRevision" && x.CreatedAt >= todayUtc, cancellationToken);
+
+        var xpAwarded = 0;
+        if (!alreadyRewardedToday && score > 0)
+        {
+            xpAwarded = 20;
+            db.UserXpEvents.Add(UserXpEvent.Create(userId, xpAwarded, "DailyRevision", null, $"Completed daily spaced revision ({pct}%)"));
+        }
+
+        var streak = await db.StudyStreaks.FirstOrDefaultAsync(s => s.UserId == userId, cancellationToken);
+        if (streak == null)
+        {
+            streak = StudyStreak.Create(userId);
+            db.StudyStreaks.Add(streak);
+        }
+        streak.RecordStudy(DateOnly.FromDateTime(DateTime.UtcNow));
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Ok(new
+        {
+            Score = score,
+            MaxScore = maxScore,
+            Percentage = pct,
+            XpAwarded = xpAwarded,
+            StreakDays = streak.CurrentStreak,
+            Feedback = feedback
+        });
+    }
 }
 
 public record CompleteUnitRequest(string UnitId, int Score = 100, int TimeSpentSeconds = 0);
@@ -417,3 +673,5 @@ public record SaveDiagnosticResultRequest(
     decimal Percentage,
     string? RecommendedLevel,
     string ResultJson);
+public record SubmitRevisionAnswerItem(string QuestionId, string SelectedOptionKey);
+public record SubmitRevisionQueueRequest(List<SubmitRevisionAnswerItem> Answers);

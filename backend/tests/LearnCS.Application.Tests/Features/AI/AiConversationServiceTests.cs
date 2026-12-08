@@ -230,4 +230,38 @@ public class AiConversationServiceTests
         Assert.False(conversation.IsActive);
         _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task StartConversation_WithUnitContext_PersistsSystemContextAndGroundsFollowUps()
+    {
+        var userId = Guid.NewGuid();
+        var user = User.Create("learner1", "learner1@example.com", "hash");
+        _userRepoMock.Setup(r => r.FindByIdAsync(userId, It.IsAny<CancellationToken>())).ReturnsAsync(user);
+
+        LlmCompletionRequest? capturedRequest = null;
+        _llmProviderMock
+            .Setup(l => l.CompleteAsync(It.IsAny<LlmCompletionRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<LlmCompletionRequest, CancellationToken>((req, _) => capturedRequest = req)
+            .ReturnsAsync(new LlmCompletionResponse("Think about halving bounds cleanly.", "gemini-2.5-flash", 20, 12, true));
+
+        var request = new StartAiConversationRequest(
+            AiMentorMode.Hint,
+            "Binary Search Hint",
+            null,
+            null,
+            null,
+            "Why mid = low + (high - low) / 2?",
+            "unit-binary-search-foundations",
+            "sess-bs-fundamentals",
+            "Binary Search over Sorted Arrays"
+        );
+
+        var startResult = await _sut.StartConversationAsync(userId, request);
+
+        Assert.True(startResult.IsSuccess);
+        Assert.NotNull(capturedRequest);
+        Assert.Contains("[ACTIVE_UNIT_CONTEXT]", capturedRequest!.SystemPrompt);
+        Assert.Contains("unit-binary-search-foundations", capturedRequest.SystemPrompt);
+        Assert.Equal(3, startResult.Value!.Messages.Count); // System context + User + Assistant
+    }
 }

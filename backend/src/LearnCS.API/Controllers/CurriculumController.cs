@@ -1174,6 +1174,13 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
             unlockedNextSessionId = nextSession;
         }
 
+        await UpdateConceptMasteryForUnitAsync(
+            userId,
+            session.UnitId,
+            attempt.Percentage,
+            new { unitId = session.UnitId, sessionId = normalizedSessionId, attemptId = attempt.Id },
+            cancellationToken);
+
         await db.SaveChangesAsync(cancellationToken);
 
         return Ok(new
@@ -1479,29 +1486,26 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
             streakDays = streak.CurrentStreak;
 
             // Update matching ConceptMastery in knowledge schema when concept aligns
-            var unit = await db.ReusableUnits.Include(u => u.Concept).AsNoTracking()
-                .FirstOrDefaultAsync(u => u.Id == normalizedUnitId, cancellationToken);
-            if (unit?.Concept != null)
-            {
-                var slugCandidate = ConceptMapping.ResolveSlug(unit.ConceptId);
-                var knowledgeConcept = await db.Concepts.AsNoTracking()
-                    .FirstOrDefaultAsync(c => c.Slug == slugCandidate || c.Title.ToLower() == unit.Concept.TitleEn.ToLower(), cancellationToken);
-                if (knowledgeConcept != null)
-                {
-                    var mastery = await db.ConceptMasteries.FirstOrDefaultAsync(
-                        m => m.UserId == userId && m.ConceptId == knowledgeConcept.Id, cancellationToken);
-                    if (mastery == null)
-                    {
-                        mastery = ConceptMastery.Create(userId, knowledgeConcept.Id);
-                        db.ConceptMasteries.Add(mastery);
-                    }
-                    mastery.UpdateFromEvidence(attempt.Percentage, fromAssessment: true, JsonSerializer.Serialize(new { unitId = normalizedUnitId, attemptId = attempt.Id }));
-                }
-            }
+            await UpdateConceptMasteryForUnitAsync(
+                userId,
+                normalizedUnitId,
+                attempt.Percentage,
+                new { unitId = normalizedUnitId, attemptId = attempt.Id },
+                cancellationToken);
 
             db.AuditLogs.Add(AuditLog.Create(
                 "UnitCompleted", "ReusableUnit", userId, attempt.Id,
                 newValues: normalizedUnitId, details: $"Passed quiz ({attempt.Percentage}%)"));
+        }
+        else
+        {
+            // Keep mastery scores honest when a learner struggles so Spaced Repetition prioritizes weak concepts
+            await UpdateConceptMasteryForUnitAsync(
+                userId,
+                normalizedUnitId,
+                attempt.Percentage,
+                new { unitId = normalizedUnitId, attemptId = attempt.Id, passed = false },
+                cancellationToken);
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -1527,6 +1531,35 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
             UnlockedAchievementsCount = achievements.Count(a => a.Unlocked),
             Feedback = feedbackList
         });
+    }
+
+    private async Task UpdateConceptMasteryForUnitAsync(
+        Guid userId,
+        string unitId,
+        decimal percentage,
+        object evidencePayload,
+        CancellationToken cancellationToken)
+    {
+        var unit = await db.ReusableUnits.Include(u => u.Concept).AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == unitId, cancellationToken);
+        if (unit?.Concept == null) return;
+
+        var slugCandidate = ConceptMapping.ResolveSlug(unit.ConceptId);
+        var knowledgeConcept = await db.Concepts.AsNoTracking()
+            .FirstOrDefaultAsync(
+                c => c.Slug == slugCandidate || c.Title.ToLower() == unit.Concept.TitleEn.ToLower(),
+                cancellationToken);
+        if (knowledgeConcept == null) return;
+
+        var mastery = await db.ConceptMasteries.FirstOrDefaultAsync(
+            m => m.UserId == userId && m.ConceptId == knowledgeConcept.Id,
+            cancellationToken);
+        if (mastery == null)
+        {
+            mastery = ConceptMastery.Create(userId, knowledgeConcept.Id);
+            db.ConceptMasteries.Add(mastery);
+        }
+        mastery.UpdateFromEvidence(percentage, fromAssessment: true, JsonSerializer.Serialize(evidencePayload));
     }
 
     private static bool EvaluateRule(
