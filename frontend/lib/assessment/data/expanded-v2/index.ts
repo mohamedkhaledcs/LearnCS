@@ -12,6 +12,11 @@ import { TOPUP_CORE_ALGO_V2_BUNDLE } from "./topup-core-algo-questions";
 import { TOPUP_DB_CP_SE_V2_BUNDLE } from "./topup-db-cp-se-questions";
 import { NEW_UNITS_V2_BUNDLE } from "./new-units-questions";
 import { NEW_UNITS_TOPUP35_V2_BUNDLE } from "./new-units-topup35";
+import { SESSION_DEPTH_TOPUP_PART1_BUNDLE } from "./session-depth-topup-part1";
+import { SESSION_DEPTH_TOPUP_PART2_BUNDLE } from "./session-depth-topup-part2";
+import { SESSION_DEPTH_TOPUP_PART3_BUNDLE } from "./session-depth-topup-part3";
+import { SESSION_DEPTH_TOPUP_PART4_BUNDLE } from "./session-depth-topup-part4";
+import { SESSION_DEPTH_TOPUP_PART5_BUNDLE } from "./session-depth-topup-part5";
 
 export const EXPANDED_V2_QUESTIONS: AssessmentQuestion[] = [
   ...OS_V2_BUNDLE.questions,
@@ -26,7 +31,12 @@ export const EXPANDED_V2_QUESTIONS: AssessmentQuestion[] = [
   ...TOPUP_CORE_ALGO_V2_BUNDLE.questions,
   ...TOPUP_DB_CP_SE_V2_BUNDLE.questions,
   ...NEW_UNITS_V2_BUNDLE.questions,
-  ...NEW_UNITS_TOPUP35_V2_BUNDLE.questions
+  ...NEW_UNITS_TOPUP35_V2_BUNDLE.questions,
+  ...SESSION_DEPTH_TOPUP_PART1_BUNDLE.questions,
+  ...SESSION_DEPTH_TOPUP_PART2_BUNDLE.questions,
+  ...SESSION_DEPTH_TOPUP_PART3_BUNDLE.questions,
+  ...SESSION_DEPTH_TOPUP_PART4_BUNDLE.questions,
+  ...SESSION_DEPTH_TOPUP_PART5_BUNDLE.questions
 ];
 
 export const QUESTION_SESSION_MAP_V2: Record<string, { unitId: string; sessionId: string }> = {
@@ -42,5 +52,10 @@ export const QUESTION_SESSION_MAP_V2: Record<string, { unitId: string; sessionId
   ...TOPUP_CORE_ALGO_V2_BUNDLE.sessionMap,
   ...TOPUP_DB_CP_SE_V2_BUNDLE.sessionMap,
   ...NEW_UNITS_V2_BUNDLE.sessionMap,
-  ...NEW_UNITS_TOPUP35_V2_BUNDLE.sessionMap
+  ...NEW_UNITS_TOPUP35_V2_BUNDLE.sessionMap,
+  ...SESSION_DEPTH_TOPUP_PART1_BUNDLE.sessionMap,
+  ...SESSION_DEPTH_TOPUP_PART2_BUNDLE.sessionMap,
+  ...SESSION_DEPTH_TOPUP_PART3_BUNDLE.sessionMap,
+  ...SESSION_DEPTH_TOPUP_PART4_BUNDLE.sessionMap,
+  ...SESSION_DEPTH_TOPUP_PART5_BUNDLE.sessionMap
 };

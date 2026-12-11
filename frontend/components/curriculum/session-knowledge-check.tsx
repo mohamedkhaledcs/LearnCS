@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { apiClient } from "@/lib/api/client";
+import { apiClient, getApiErrorMessage } from "@/lib/api/client";
 import { pickLocalized } from "@/lib/i18n/platform-labels";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -203,8 +203,10 @@ export function SessionKnowledgeCheck({
       onAssessmentCompleted?.(res.data);
     } catch (err: any) {
       setError(
-        err?.response?.data?.message ||
-          (isAr ? "حدث خطأ أثناء تصحيح اختبار الجلسة." : "Could not grade session assessment.")
+        getApiErrorMessage(
+          err,
+          isAr ? "حدث خطأ أثناء تصحيح اختبار الجلسة." : "Could not grade session assessment."
+        )
       );
     } finally {
       setSubmitting(false);

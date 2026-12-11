@@ -31,8 +31,8 @@ const HELP_ARTICLES: HelpSectionItem[] = [
       ar: "ما هي منصة LearnCS؟"
     },
     content: {
-      en: "LearnCS is a structured, canonical Computer Science learning platform built to take learners from zero coding background to deep algorithmic, systems, software engineering, and project management mastery. It spans 12 learning paths, 39 modules, 69 canonical concepts, 80 reusable learning units, 222 focused study sessions, 463 guided sections, 1,654 balanced question-bank items, and interactive visual labs.",
-      ar: "منصة LearnCS هي بيئة تعليمية متكاملة لعلوم الحاسوب تنقلك من الصفر حتى الإتقان العميق للخوارزميات والنظم وهندسة البرمجيات وإدارة المشاريع. يغطي المنهج 12 مساراً تعليمياً و39 وحدة تنظيمية و69 مفهوماً موحداً و80 وحدة تعلم قابلة لإعادة الاستخدام موزعة على 222 جلسة دراسية و463 قسماً تعليمياً و1,654 سؤالاً متوازناً مع مختبرات بصرية تفاعلية."
+      en: "LearnCS is a structured, canonical Computer Science learning platform built to take learners from zero coding background to deep algorithmic, systems, software engineering, and project management mastery. It spans 12 learning paths, 39 modules, 69 canonical concepts, 80 reusable learning units, 222 deep study sessions, and 1,923 balanced question-bank items paired with interactive visual labs.",
+      ar: "منصة LearnCS هي بيئة تعليمية متكاملة لعلوم الحاسوب تنقلك من الصفر حتى الإتقان العميق للخوارزميات والنظم وهندسة البرمجيات وإدارة المشاريع. يغطي المنهج 12 مساراً تعليمياً و39 وحدة تنظيمية و69 مفهوماً موحداً و80 وحدة تعلم قابلة لإعادة الاستخدام موزعة على 222 جلسة دراسية معمّقة و1,923 سؤالاً متوازناً مع مختبرات بصرية تفاعلية."
     },
     badge: { en: "Core Architecture", ar: "المعمارية الأساسية" }
   },
@@ -279,31 +279,40 @@ export default function HelpPage() {
   });
 
   return (
-    <div className="pb-20 animate-in fade-in duration-500 max-w-5xl mx-auto px-4" dir={isAr ? "rtl" : "ltr"}>
-      {/* Hero Header */}
-      <div className="text-center mb-12 pt-4">
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-400 text-xs font-semibold uppercase tracking-wider mb-4">
-          <HelpCircle className="w-4 h-4" />
-          <span>{isAr ? "دليل وتوثيق المنصة" : "Platform Documentation"}</span>
-        </div>
+    <div className="pb-20 space-y-8 animate-in fade-in duration-500 max-w-6xl mx-auto" dir={isAr ? "rtl" : "ltr"}>
+      {/* Dark-Glass Help Center Hero */}
+      <div className="relative overflow-hidden rounded-3xl border border-indigo-500/20 bg-gradient-to-br from-indigo-950/60 via-neutral-950/90 to-cyan-950/35 p-6 sm:p-8 shadow-2xl">
+        <div className="pointer-events-none absolute -top-24 -end-20 h-60 w-60 rounded-full bg-indigo-500/15 blur-3xl" />
+        <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="space-y-2.5 max-w-2xl">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-indigo-300 text-xs font-semibold uppercase tracking-wider">
+              <HelpCircle className="w-3.5 h-3.5" />
+              <span>{isAr ? "دليل وتوثيق المنصة" : "Platform Documentation"}</span>
+            </div>
 
-        <h1 className="text-4xl md:text-5xl font-black text-white tracking-tight mb-4">
-          {t.help.title}
-        </h1>
-        <p className="text-neutral-400 max-w-2xl mx-auto text-base md:text-lg leading-relaxed">
-          {t.help.subtitle}
-        </p>
+            <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+              {t.help.title}
+            </h1>
+            <p className="text-neutral-300 text-sm sm:text-base leading-relaxed">
+              {t.help.subtitle}
+            </p>
+          </div>
 
-        {/* Global Keyboard Shortcut Pill */}
-        <div className="mt-6 inline-flex items-center gap-2.5 px-4 py-2 rounded-2xl bg-white/5 border border-white/10 text-xs text-neutral-300">
-          <Keyboard className="w-4 h-4 text-indigo-400" />
-          <span>{t.help.shortcutHint}</span>
+          <div className="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end gap-3 shrink-0">
+            <div className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-black/45 border border-white/10 text-xs text-neutral-200 backdrop-blur-md">
+              <Keyboard className="w-4 h-4 text-cyan-400 shrink-0" />
+              <span>{t.help.shortcutHint}</span>
+            </div>
+            <span className="text-[11px] font-mono text-indigo-300/90 px-2">
+              {isAr ? "12 مساراً • 80 وحدة • 222 جلسة • 1,923 سؤالاً" : "12 Paths • 80 Units • 222 Sessions • 1,923 Questions"}
+            </span>
+          </div>
         </div>
       </div>
 
       {/* Search Bar */}
-      <div className="mb-8 max-w-xl mx-auto relative">
-        <Search className="w-5 h-5 absolute start-4 top-1/2 -translate-y-1/2 text-neutral-400" />
+      <div className="max-w-2xl mx-auto relative">
+        <Search className="w-5 h-5 absolute start-4 top-1/2 -translate-y-1/2 text-indigo-300/70" />
         <input
           type="text"
           value={searchTerm}
@@ -313,12 +322,12 @@ export default function HelpPage() {
               ? "ابحث في المسارات، الاختبارات، المتطلبات، الاشتراكات، أو الاختصارات..."
               : "Search paths, quizzes, prerequisites, billing rules, or shortcuts..."
           }
-          className="w-full ps-12 pe-4 py-3.5 bg-neutral-900/80 border border-white/10 rounded-2xl text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-indigo-500 shadow-xl transition-all"
+          className="w-full ps-12 pe-4 py-3.5 bg-neutral-950/80 border border-white/15 rounded-2xl text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400/30 shadow-xl transition-all"
         />
       </div>
 
       {/* Category Pills */}
-      <div className="flex items-center justify-center flex-wrap gap-2 pb-4 mb-10">
+      <div className="flex items-center justify-center flex-wrap gap-2">
         {categories.map((cat) => {
           const isActive = selectedCategory === cat.id;
           return (
@@ -411,10 +420,10 @@ export default function HelpPage() {
             <Sparkles className="w-5 h-5 text-indigo-400" />
             {isAr ? "مستعد لبدء مسارك في علوم الحاسوب؟" : "Ready to begin your Computer Science journey?"}
           </h3>
-          <p className="text-neutral-400 text-sm max-w-xl">
+          <p className="text-neutral-300 text-sm max-w-xl">
             {isAr
-              ? "استكشف المسارات الـ 12 و80 وحدة تعلم عبر 222 جلسة و1,654 سؤالاً متوازناً مع مختبرات تفاعلية وتتبع دائم لتقدمك."
-              : "Explore all 12 learning paths, 80 reusable learning units across 222 sessions, 1,654 question bank items, and interactive labs with persistent mastery tracking."}
+              ? "استكشف المسارات الـ 12 و80 وحدة تعلم عبر 222 جلسة و1,923 سؤالاً متوازناً مع مختبرات تفاعلية وتتبع دائم لتقدمك."
+              : "Explore all 12 learning paths, 80 reusable learning units across 222 sessions, 1,923 question bank items, and interactive labs with persistent mastery tracking."}
           </p>
         </div>
 

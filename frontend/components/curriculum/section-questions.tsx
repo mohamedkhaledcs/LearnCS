@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { getApiErrorMessage } from "@/lib/api/client";
 import { pickLocalized } from "@/lib/i18n/platform-labels";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -80,10 +81,10 @@ export function SectionQuestions({
       if (res.message) setServerMsg(res.message);
     } catch (err: any) {
       setError(
-        err?.message ||
-          err?.problemDetails?.message ||
-          err?.response?.data?.message ||
-          (isAr ? "حدث خطأ أثناء التحقق من الإجابات." : "Could not verify checkpoint answers.")
+        getApiErrorMessage(
+          err,
+          isAr ? "حدث خطأ أثناء التحقق من الإجابات." : "Could not verify checkpoint answers."
+        )
       );
     } finally {
       setSubmitting(false);

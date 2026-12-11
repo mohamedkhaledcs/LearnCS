@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { apiClient } from "@/lib/api/client";
+import { apiClient, getApiErrorMessage } from "@/lib/api/client";
 import { useI18n } from "@/lib/i18n/i18n-context";
 import { pickLocalized } from "@/lib/i18n/platform-labels";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -120,9 +120,7 @@ export default function ProfilePage() {
       } catch (err: any) {
         if (active) {
           setError(
-            err?.response?.data?.message ||
-              err?.response?.data?.detail ||
-              (isAr ? "تعذر تحميل الملف الشخصي." : "Could not load user profile.")
+            getApiErrorMessage(err, isAr ? "تعذر تحميل الملف الشخصي." : "Could not load user profile.")
           );
         }
       } finally {
@@ -149,18 +147,20 @@ export default function ProfilePage() {
     profile?.displayName || profile?.fullName || profile?.username || me?.username || "Learner";
 
   return (
-    <div className="space-y-8 p-6 md:p-8 max-w-6xl mx-auto" dir={isAr ? "rtl" : "ltr"}>
+    <div className="space-y-8 max-w-6xl mx-auto pb-16" dir={isAr ? "rtl" : "ltr"}>
       {error && (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+        <div className="rounded-2xl border border-rose-500/35 bg-rose-950/25 p-4 text-sm text-rose-300">
           {error}
         </div>
       )}
 
       {/* Profile Identity Header */}
-      <Card className="border-white/10 bg-card/60">
-        <CardContent className="p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+      <Card className="relative overflow-hidden rounded-3xl border border-indigo-500/25 bg-gradient-to-br from-slate-900/90 via-slate-950/95 to-indigo-950/25 shadow-2xl">
+        <div className="pointer-events-none absolute -top-24 -end-16 h-60 w-60 rounded-full bg-indigo-500/15 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 -start-16 h-52 w-52 rounded-full bg-cyan-500/10 blur-3xl" />
+        <CardContent className="relative p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
           <div className="flex items-start gap-4">
-            <div className="h-16 w-16 rounded-2xl bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-300 shrink-0">
+            <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-indigo-500/30 to-violet-600/30 border border-indigo-400/35 flex items-center justify-center text-indigo-200 shrink-0 shadow-lg shadow-indigo-500/20">
               <UserIcon className="h-8 w-8" />
             </div>
             <div className="space-y-1.5">
@@ -210,7 +210,7 @@ export default function ProfilePage() {
             </div>
           </div>
 
-          <Button asChild variant="outline">
+          <Button asChild variant="outline" className="border-white/15 bg-white/5 hover:bg-white/10 text-white shrink-0">
             <Link href="/settings">
               <Settings className="h-4 w-4 me-2" />
               {isAr ? "تعديل الملف الشخصي" : "Edit Profile & Settings"}
@@ -221,48 +221,57 @@ export default function ProfilePage() {
 
       {/* Stats */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Card className="border-white/10 bg-card/60">
-          <CardContent className="p-5 flex items-center justify-between">
+        <Card className="group relative overflow-hidden rounded-2xl border border-indigo-500/25 bg-slate-900/70 backdrop-blur-md transition-all duration-300 hover:-translate-y-0.5 hover:border-indigo-400/45 hover:shadow-[0_12px_36px_rgba(99,102,241,0.18)]">
+          <div className="pointer-events-none absolute -top-10 -end-10 h-28 w-28 rounded-full bg-indigo-500/20 blur-2xl opacity-75 group-hover:opacity-100 transition-opacity" />
+          <CardContent className="relative p-5 flex items-center justify-between">
             <div>
               <p className="text-xs text-muted-foreground">{isAr ? "نقاط الخبرة والمستوى" : "XP & Rank"}</p>
-              <p className="text-2xl font-bold mt-1">{(dash?.totalXp ?? 0).toLocaleString()} XP</p>
-              <p className="text-xs text-indigo-400">{dash?.level || "Beginner"}</p>
+              <p className="text-2xl font-bold mt-1 text-white tabular-nums">{(dash?.totalXp ?? 0).toLocaleString()} XP</p>
+              <p className="text-xs text-indigo-300 mt-0.5">{dash?.level || "Beginner"}</p>
             </div>
-            <Sparkles className="h-7 w-7 text-indigo-400" />
+            <div className="h-11 w-11 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center shrink-0">
+              <Sparkles className="h-5 w-5 text-indigo-400" />
+            </div>
           </CardContent>
         </Card>
 
-        <Card className="border-white/10 bg-card/60">
-          <CardContent className="p-5 flex items-center justify-between">
+        <Card className="group relative overflow-hidden rounded-2xl border border-emerald-500/25 bg-slate-900/70 backdrop-blur-md transition-all duration-300 hover:-translate-y-0.5 hover:border-emerald-400/45 hover:shadow-[0_12px_36px_rgba(16,185,129,0.16)]">
+          <div className="pointer-events-none absolute -top-10 -end-10 h-28 w-28 rounded-full bg-emerald-500/20 blur-2xl opacity-75 group-hover:opacity-100 transition-opacity" />
+          <CardContent className="relative p-5 flex items-center justify-between">
             <div>
               <p className="text-xs text-muted-foreground">{isAr ? "الوحدات المنجزة" : "Completed Units"}</p>
-              <p className="text-2xl font-bold mt-1">
+              <p className="text-2xl font-bold mt-1 text-white tabular-nums">
                 {dash?.completedUnitsCount ?? 0} / {dash?.totalUnitsCount ?? 0}
               </p>
             </div>
-            <BookOpen className="h-7 w-7 text-emerald-400" />
+            <div className="h-11 w-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
+              <BookOpen className="h-5 w-5 text-emerald-400" />
+            </div>
           </CardContent>
         </Card>
 
-        <Card className="border-white/10 bg-card/60">
-          <CardContent className="p-5 flex items-center justify-between">
+        <Card className="group relative overflow-hidden rounded-2xl border border-orange-500/25 bg-slate-900/70 backdrop-blur-md transition-all duration-300 hover:-translate-y-0.5 hover:border-orange-400/45 hover:shadow-[0_12px_36px_rgba(249,115,22,0.16)]">
+          <div className="pointer-events-none absolute -top-10 -end-10 h-28 w-28 rounded-full bg-orange-500/20 blur-2xl opacity-75 group-hover:opacity-100 transition-opacity" />
+          <CardContent className="relative p-5 flex items-center justify-between">
             <div>
               <p className="text-xs text-muted-foreground">{isAr ? "سلسلة التعلّم" : "Study Streak"}</p>
-              <p className="text-2xl font-bold mt-1">
+              <p className="text-2xl font-bold mt-1 text-white tabular-nums">
                 {dash?.currentStreak ?? 0} {isAr ? "يوم" : "days"}
               </p>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-orange-300/80 mt-0.5">
                 {isAr ? `الأطول: ${dash?.longestStreak ?? 0}` : `Best: ${dash?.longestStreak ?? 0}`}
               </p>
             </div>
-            <Flame className="h-7 w-7 text-orange-400" />
+            <div className="h-11 w-11 rounded-2xl bg-orange-500/15 border border-orange-500/30 flex items-center justify-center shrink-0">
+              <Flame className="h-5 w-5 text-orange-400" />
+            </div>
           </CardContent>
         </Card>
       </div>
 
       {/* Real Track Proficiency Bars & Earned Badges */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card className="border-white/10 bg-card/60">
+        <Card className="rounded-3xl border-white/10 bg-slate-900/60 backdrop-blur-md shadow-xl">
           <CardHeader>
             <CardTitle className="text-lg">
               {isAr ? "التقدم الفعلي عبر المسارات" : "Curriculum Path Proficiency"}
@@ -275,8 +284,8 @@ export default function ProfilePage() {
             {(dash?.pathSummaries || []).map((p) => (
               <div key={p.id} className="space-y-1.5">
                 <div className="flex justify-between text-xs">
-                  <span className="font-medium">{pickLocalized(p.title, lang)}</span>
-                  <span className="text-muted-foreground">
+                  <span className="font-medium text-slate-200">{pickLocalized(p.title, lang)}</span>
+                  <span className="text-muted-foreground tabular-nums">
                     {p.completedUnits}/{p.totalUnits} ({Math.round(p.progressPercent)}%)
                   </span>
                 </div>
@@ -286,38 +295,39 @@ export default function ProfilePage() {
           </CardContent>
         </Card>
 
-        <Card className="border-white/10 bg-card/60">
+        <Card className="rounded-3xl border-white/10 bg-slate-900/60 backdrop-blur-md shadow-xl">
           <CardHeader>
             <div className="flex items-center justify-between">
               <CardTitle className="text-lg flex items-center gap-2">
                 <Award className="h-5 w-5 text-amber-400" />
                 {isAr ? "الأوسمة المكتسبة" : "Unlocked Achievements"}
               </CardTitle>
-              <Button asChild variant="ghost" size="sm">
+              <Button asChild variant="ghost" size="sm" className="text-indigo-300 hover:text-indigo-200">
                 <Link href="/achievements">{isAr ? "عرض الكل" : "View All"}</Link>
               </Button>
             </div>
           </CardHeader>
           <CardContent>
             {achievements.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
+              <div className="rounded-2xl border border-white/10 bg-black/25 p-5 text-sm text-muted-foreground">
                 {isAr ? "لم تكتسب أوسمة بعد: أكمل وحداتك الأولى لفتح الإنجازات!" : "No badges earned yet. Complete your first learning unit to earn your first badge!"}
-              </p>
+              </div>
             ) : (
               <div className="space-y-3">
                 {achievements.map((a) => (
-                  <div
+                  <Link
                     key={a.id}
-                    className="flex items-center justify-between rounded-lg border border-amber-500/20 bg-amber-950/10 p-3"
+                    href="/achievements"
+                    className="flex items-center justify-between rounded-2xl border border-amber-500/20 bg-amber-950/15 hover:bg-amber-950/25 hover:border-amber-400/35 p-3.5 transition-all"
                   >
                     <div>
-                      <p className="text-sm font-semibold">{isAr ? a.titleAr : a.name}</p>
+                      <p className="text-sm font-semibold text-white">{isAr ? a.titleAr : a.name}</p>
                       <p className="text-xs text-muted-foreground">{a.category}</p>
                     </div>
-                    <Badge variant="secondary" className="bg-amber-500/15 text-amber-300">
+                    <Badge variant="secondary" className="bg-amber-500/15 text-amber-300 border border-amber-500/30">
                       +{a.xpReward} XP
                     </Badge>
-                  </div>
+                  </Link>
                 ))}
               </div>
             )}

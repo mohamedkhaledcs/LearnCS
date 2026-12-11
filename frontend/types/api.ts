@@ -14,5 +14,6 @@ export interface ApiErrorResponse {
   message: string;
   code?: string;
   status: number;
+  isConnectionError?: boolean;
   problemDetails?: ProblemDetails;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { apiClient } from "@/lib/api/client";
+import { apiClient, getApiErrorMessage } from "@/lib/api/client";
 import { useI18n } from "@/lib/i18n/i18n-context";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -91,7 +91,7 @@ export default function PlansPage() {
     } catch (err: any) {
       setFeedback({
         type: "error",
-        text: err?.response?.data?.message || (isAr ? "تعذر تحميل خطط الاشتراك." : "Could not load subscription plans.")
+        text: getApiErrorMessage(err, isAr ? "تعذر تحميل خطط الاشتراك." : "Could not load subscription plans.")
       });
     } finally {
       setLoading(false);
@@ -145,7 +145,7 @@ export default function PlansPage() {
     } catch (err: any) {
       setFeedback({
         type: "error",
-        text: err?.response?.data?.message || (isAr ? "تعذر تحديث الخطة." : "Failed to select subscription plan.")
+        text: getApiErrorMessage(err, isAr ? "تعذر تحديث الخطة." : "Failed to select subscription plan.")
       });
     } finally {
       setActingPlanId(null);
@@ -166,7 +166,7 @@ export default function PlansPage() {
     } catch (err: any) {
       setFeedback({
         type: "error",
-        text: err?.response?.data?.message || (isAr ? "تعذر إلغاء الطلب المعلق." : "Could not cancel pending request.")
+        text: getApiErrorMessage(err, isAr ? "تعذر إلغاء الطلب المعلق." : "Could not cancel pending request.")
       });
     } finally {
       setActingPlanId(null);
@@ -187,7 +187,7 @@ export default function PlansPage() {
     } catch (err: any) {
       setFeedback({
         type: "error",
-        text: err?.response?.data?.message || (isAr ? "تعذر إلغاء الاشتراك." : "Could not cancel subscription.")
+        text: getApiErrorMessage(err, isAr ? "تعذر إلغاء الاشتراك." : "Could not cancel subscription.")
       });
     } finally {
       setActingPlanId(null);
@@ -205,49 +205,57 @@ export default function PlansPage() {
   const pendingReq = mySub?.pendingRequest;
 
   return (
-    <div className="space-y-8 p-6 md:p-8 max-w-7xl mx-auto" dir={isAr ? "rtl" : "ltr"}>
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div>
-          <Badge variant="secondary" className="mb-2 bg-indigo-500/10 text-indigo-400">
-            <Crown className="h-3.5 w-3.5 me-1.5" />
-            {isAr ? "خطط الاشتراك والتعلم" : "Subscription Plans"}
-          </Badge>
-          <h1 className="text-3xl font-bold tracking-tight">
-            {isAr ? "اختر الخطة المناسبة لرحلتك" : "Choose Your Learning Plan"}
-          </h1>
-          <p className="text-muted-foreground mt-1">
-            {isAr
-              ? "ابدأ مجاناً بالأساسيات، أو اطلب الترقية لفتح جميع المسارات المتقدمة والمحاكاة التفاعلية."
-              : "Start free on foundational units, or submit a plan upgrade request (one active request at a time)."}
-          </p>
-        </div>
+    <div className="space-y-8 max-w-6xl mx-auto pb-16" dir={isAr ? "rtl" : "ltr"}>
+      <section className="relative overflow-hidden rounded-3xl border border-indigo-500/25 bg-gradient-to-br from-slate-900/90 via-slate-950/95 to-indigo-950/25 p-6 sm:p-8 shadow-2xl">
+        <div className="pointer-events-none absolute -top-24 -end-16 h-60 w-60 rounded-full bg-indigo-500/15 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 -start-16 h-52 w-52 rounded-full bg-cyan-500/10 blur-3xl" />
+        <div className="relative flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-full border border-indigo-500/30 bg-indigo-500/15 px-3 py-1 text-xs font-semibold text-indigo-300 mb-3">
+              <Crown className="h-3.5 w-3.5" />
+              {isAr ? "خطط الاشتراك والتعلم" : "Subscription Plans"}
+            </div>
+            <h1 className="text-3xl md:text-4xl font-black tracking-tight text-white">
+              {isAr ? "اختر الخطة المناسبة لرحلتك" : "Choose Your Learning Plan"}
+            </h1>
+            <p className="text-slate-300/80 mt-2 max-w-2xl text-sm md:text-base">
+              {isAr
+                ? "ابدأ مجاناً بالأساسيات، أو اطلب الترقية لفتح جميع المسارات المتقدمة والمحاكاة التفاعلية."
+                : "Start free on foundational units, or submit a plan upgrade request (one active request at a time)."}
+            </p>
+          </div>
 
-        {/* Interval Switcher */}
-        <div className="inline-flex rounded-lg border border-white/10 bg-card p-1">
-          <button
-            type="button"
-            onClick={() => setInterval("Monthly")}
-            className={`rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
-              interval === "Monthly" ? "bg-indigo-600 text-white" : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {isAr ? "شهري" : "Monthly"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setInterval("Annual")}
-            className={`rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
-              interval === "Annual" ? "bg-indigo-600 text-white" : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {isAr ? "سنوي (وفر أكثر)" : "Annual (Save More)"}
-          </button>
+          {/* Interval Switcher */}
+          <div className="inline-flex rounded-xl border border-white/15 bg-black/40 p-1 backdrop-blur-md self-start md:self-auto shrink-0">
+            <button
+              type="button"
+              onClick={() => setInterval("Monthly")}
+              className={`rounded-lg px-4 py-2 text-sm font-semibold transition-all ${
+                interval === "Monthly"
+                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/25"
+                  : "text-neutral-400 hover:text-white"
+              }`}
+            >
+              {isAr ? "شهري" : "Monthly"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setInterval("Annual")}
+              className={`rounded-lg px-4 py-2 text-sm font-semibold transition-all ${
+                interval === "Annual"
+                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/25"
+                  : "text-neutral-400 hover:text-white"
+              }`}
+            >
+              {isAr ? "سنوي (وفر أكثر)" : "Annual (Save More)"}
+            </button>
+          </div>
         </div>
-      </div>
+      </section>
 
       {/* Current Subscription + Pending Request Card */}
       {mySub && (
-        <Card className="border-indigo-500/30 bg-card/70">
+        <Card className="rounded-3xl border-indigo-500/25 bg-slate-900/70 backdrop-blur-md shadow-xl">
           <CardContent className="p-5 space-y-4">
             <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
               <div className="space-y-1">
@@ -345,17 +353,26 @@ export default function PlansPage() {
           return (
             <Card
               key={plan.id}
-              className={`flex flex-col justify-between border transition-all ${
+              className={`group relative overflow-hidden rounded-3xl flex flex-col justify-between border backdrop-blur-md transition-all duration-300 hover:-translate-y-1 ${
                 plan.isPopular
-                  ? "border-indigo-500 bg-indigo-950/15 shadow-lg shadow-indigo-500/10"
+                  ? "border-indigo-500/50 bg-indigo-950/20 shadow-[0_18px_48px_rgba(99,102,241,0.18)]"
                   : isCurrent
-                  ? "border-emerald-500/50 bg-emerald-950/10"
+                  ? "border-emerald-500/45 bg-emerald-950/15 shadow-[0_12px_36px_rgba(16,185,129,0.12)]"
                   : isPendingThis
-                  ? "border-amber-500/50 bg-amber-950/10"
-                  : "border-white/10 bg-card/60"
+                  ? "border-amber-500/45 bg-amber-950/15"
+                  : "border-white/10 bg-slate-900/65 hover:border-indigo-500/30"
               }`}
             >
-              <div>
+              <div
+                className={`pointer-events-none absolute -top-12 -end-12 h-32 w-32 rounded-full blur-2xl opacity-70 group-hover:opacity-100 transition-opacity ${
+                  plan.isPopular
+                    ? "bg-indigo-500/25"
+                    : isCurrent
+                    ? "bg-emerald-500/20"
+                    : "bg-white/5"
+                }`}
+              />
+              <div className="relative">
                 <CardHeader>
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <CardTitle className="text-xl">{plan.name}</CardTitle>

@@ -39,46 +39,52 @@ export function Modal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div 
-        className="fixed inset-0 bg-background/80 backdrop-blur-sm transition-opacity" 
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <div 
-        role="dialog" 
-        aria-modal="true"
-        className={cn(
-          "relative z-50 grid w-full max-w-lg gap-4 border bg-background p-6 shadow-lg sm:rounded-lg animate-in fade-in-90 zoom-in-95",
-          className
-        )}
-      >
-        <div className="flex flex-col space-y-1.5 text-center sm:text-left">
-          {title && <h2 className="text-lg font-semibold leading-none tracking-tight">{title}</h2>}
-          {description && <p className="text-sm text-muted-foreground">{description}</p>}
-        </div>
-        
-        {children}
-        
-        <button
-          onClick={onClose}
-          className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 rtl:left-4 rtl:right-auto"
-          aria-label="Close"
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto p-4 sm:p-6 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150"
+      onClick={onClose}
+    >
+      <div className="min-h-full flex items-center justify-center">
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => e.stopPropagation()}
+          className={cn(
+            "relative z-50 flex flex-col w-full max-w-lg max-h-[88vh] overflow-hidden rounded-2xl border border-white/15 bg-neutral-950 shadow-2xl animate-in fade-in-90 zoom-in-95",
+            className
+          )}
         >
-          <svg
-            className="h-4 w-4"
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+          {(title || description) && (
+            <div className="shrink-0 flex flex-col space-y-1.5 p-6 pb-4 border-b border-white/10 pe-12">
+              {title && <h2 className="text-lg font-semibold leading-none tracking-tight text-white">{title}</h2>}
+              {description && <p className="text-sm text-muted-foreground">{description}</p>}
+            </div>
+          )}
+
+          <div className="flex-1 min-h-0 overflow-y-auto p-6">
+            {children}
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="absolute end-4 top-4 rounded-xl p-1.5 text-neutral-400 hover:text-white hover:bg-white/10 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-400"
+            aria-label="Close"
           >
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
+            <svg
+              className="h-4 w-4"
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
       </div>
     </div>
   );

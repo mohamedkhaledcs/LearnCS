@@ -1,3 +1,4 @@
+using LearnCS.Application.Common;
 using LearnCS.Application.Features.Projects.DTOs;
 using LearnCS.Application.Features.Projects.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -7,7 +8,9 @@ namespace LearnCS.API.Controllers;
 
 [ApiController]
 [Route("api/projects")]
-public class ProjectsController(IProjectService projectService) : ApiControllerBase
+public class ProjectsController(
+    IProjectService projectService,
+    IProjectLinkValidatorService? linkValidator = null) : ApiControllerBase
 {
     /// <summary>
     /// Retrieves all published practical projects for course catalogue discovery.
@@ -66,7 +69,37 @@ public class ProjectsController(IProjectService projectService) : ApiControllerB
     }
 
     /// <summary>
+    /// Validates a learner-provided repository or live URL using live metadata and AI semantic verification
+    /// against the target project blueprint.
+    /// </summary>
+    [HttpPost("{id:guid}/validate-link")]
+    [Authorize]
+    [ProducesResponseType(typeof(ProjectLinkValidationResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> ValidateProjectLink(
+        [FromRoute] Guid id,
+        [FromBody] ValidateProjectLinkRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (GetUserId() == Guid.Empty)
+        {
+            return HandleResult(Result<ProjectLinkValidationResultDto>.Failure("Invalid user identifier context.", "UNAUTHORIZED"));
+        }
+
+        if (linkValidator == null)
+        {
+            return BadRequest(new ProblemDetails { Title = "Project link validator service is unavailable.", Status = 400 });
+        }
+
+        var result = await linkValidator.ValidateProjectLinkAsync(id, request, cancellationToken);
+        return HandleResult(result);
+    }
+
+    /// <summary>
     /// Submits or updates a practical project repository/demo submission for the current authenticated learner.
+    /// Blocks confirmed 404 or mismatched project links when AI/repository verification runs.
     /// </summary>
     [HttpPost("{id:guid}/submit")]
     [Authorize]
@@ -79,7 +112,34 @@ public class ProjectsController(IProjectService projectService) : ApiControllerB
         [FromBody] SubmitProjectRequest request,
         CancellationToken cancellationToken)
     {
-        var result = await projectService.SubmitProjectAsync(GetUserId(), id, request, cancellationToken);
+        var userId = GetUserId();
+        if (userId != Guid.Empty && linkValidator != null && (!string.IsNullOrWhiteSpace(request.RepositoryUrl) || !string.IsNullOrWhiteSpace(request.LiveUrl)))
+        {
+            var check = await linkValidator.ValidateProjectLinkAsync(
+                id,
+                new ValidateProjectLinkRequest(request.RepositoryUrl, request.LiveUrl, request.Notes),
+                cancellationToken);
+
+            if (check.IsSuccess && check.Value != null)
+            {
+                var v = check.Value;
+                if (!v.IsValidUrl)
+                {
+                    return HandleResult(Result<ProjectSubmissionDto>.Failure(v.ExplanationEn, "INVALID_INPUT"));
+                }
+
+                if (string.Equals(v.Verdict, "mismatch", StringComparison.OrdinalIgnoreCase) ||
+                    (string.Equals(v.Verdict, "unreachable", StringComparison.OrdinalIgnoreCase) &&
+                     v.ExplanationEn.Contains("404", StringComparison.OrdinalIgnoreCase)))
+                {
+                    return HandleResult(Result<ProjectSubmissionDto>.Failure(
+                        $"{v.ExplanationEn} | {v.ExplanationAr}",
+                        "PROJECT_LINK_MISMATCH"));
+                }
+            }
+        }
+
+        var result = await projectService.SubmitProjectAsync(userId, id, request, cancellationToken);
         return HandleResult(result);
     }
 }

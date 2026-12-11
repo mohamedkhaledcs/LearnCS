@@ -129,7 +129,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             : null;
           const targetPath = matchingPath || (paths && paths.length > 0 ? paths[0] : null);
           if (targetPath?.id) {
-            await LearningPathsService.enroll(targetPath.id);
+            await LearningPathsService.enroll(targetPath.id).catch((enrollErr: any) => {
+              if (enrollErr?.code !== "ALREADY_ENROLLED") {
+                throw enrollErr;
+              }
+            });
           }
         } catch (err) {
           console.error("Failed to sync diagnostic assessment post auth", err);

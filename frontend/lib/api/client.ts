@@ -140,22 +140,68 @@ apiClient.interceptors.response.use(
   }
 );
 
+export function isApiConnectionError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const e = error as Record<string, any>;
+  if (e.isConnectionError === true) return true;
+  if (e.code === 'ERR_NETWORK' || e.code === 'ECONNABORTED') return true;
+  if (!e.response && e.status === undefined) return false;
+  return e.status === 502 || e.status === 503 || e.status === 504;
+}
+
+export function getApiErrorMessage(error: unknown, fallback: string): string {
+  if (!error) return fallback;
+  if (typeof error === 'string' && error.trim()) return error;
+  if (typeof error !== 'object') return fallback;
+
+  const e = error as Record<string, any>;
+  if (typeof e.message === 'string' && e.message.trim() && e.message !== 'Request failed with status code 500') {
+    return e.message;
+  }
+
+  const data = e.problemDetails || e.response?.data;
+  if (data && typeof data === 'object') {
+    if (typeof data.detail === 'string' && data.detail.trim()) return data.detail;
+    if (typeof data.message === 'string' && data.message.trim()) return data.message;
+    if (data.errors && typeof data.errors === 'object') {
+      const firstKey = Object.keys(data.errors)[0];
+      const firstErr = firstKey ? data.errors[firstKey] : null;
+      if (Array.isArray(firstErr) && firstErr[0]) return String(firstErr[0]);
+      if (typeof firstErr === 'string' && firstErr) return firstErr;
+    }
+    if (
+      typeof data.title === 'string' &&
+      data.title.trim() &&
+      data.title !== 'One or more validation errors occurred.'
+    ) {
+      return data.title;
+    }
+  }
+
+  return fallback;
+}
+
 export function normalizeApiError(error: AxiosError<ProblemDetails>): ApiErrorResponse {
   const status = error.response?.status;
+  const hasJsonBody = Boolean(error.response?.data && typeof error.response.data === 'object');
   const isNetworkError = !error.response || error.code === 'ERR_NETWORK' || error.code === 'ECONNABORTED';
-  const isServerError = status ? status >= 500 : false;
+  const isGatewayOrProxyDown =
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
+    (Boolean(status && status >= 500) && !hasJsonBody);
 
-  if (isNetworkError || isServerError) {
+  if (isNetworkError || isGatewayOrProxyDown) {
     return {
       message: 'Unable to connect to the server. Please make sure the API is running.',
-      status: status || 500,
+      status: status || 503,
+      isConnectionError: true,
     };
   }
 
-  if (error.response?.data && typeof error.response.data === 'object') {
-    const pd = error.response.data as any;
+  if (hasJsonBody) {
+    const pd = error.response!.data as any;
 
-    // Check if ASP.NET validation errors dictionary is present
     let validationMsg = '';
     if (pd.errors && typeof pd.errors === 'object') {
       const fieldKeys = Object.keys(pd.errors);
@@ -169,16 +215,18 @@ export function normalizeApiError(error: AxiosError<ProblemDetails>): ApiErrorRe
       }
     }
 
-    const message = pd.detail || 
+    const message =
+      pd.detail ||
       pd.message ||
-      validationMsg || 
-      (pd.title && pd.title !== 'One or more validation errors occurred.' ? pd.title : null) || 
+      validationMsg ||
+      (pd.title && pd.title !== 'One or more validation errors occurred.' ? pd.title : null) ||
       'Invalid request. Please check your inputs.';
 
     return {
       message,
       code: pd.code || pd.extensions?.code,
-      status: error.response.status,
+      status: status || 400,
+      isConnectionError: false,
       problemDetails: pd,
     };
   }
@@ -186,5 +234,6 @@ export function normalizeApiError(error: AxiosError<ProblemDetails>): ApiErrorRe
   return {
     message: 'An unexpected error occurred. Please try again.',
     status: status || 500,
+    isConnectionError: false,
   };
 }

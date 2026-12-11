@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import ReactMarkdown from "react-markdown";
-import { apiClient } from "@/lib/api/client";
+import { apiClient, getApiErrorMessage } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/auth-context";
 import { useI18n } from "@/lib/i18n/i18n-context";
 import {
@@ -256,10 +256,7 @@ export default function UnitLearningPage() {
       }
     } catch (err: any) {
       setError(
-        err?.message ||
-          err?.problemDetails?.message ||
-          err?.response?.data?.message ||
-          (isAr ? "تعذر تحميل محتوى الوحدة التعليمية." : "Could not load learning unit details.")
+        getApiErrorMessage(err, isAr ? "تعذر تحميل محتوى الوحدة التعليمية." : "Could not load learning unit details.")
       );
     } finally {
       setLoading(false);
@@ -378,8 +375,9 @@ export default function UnitLearningPage() {
   return (
     <div className="space-y-8 max-w-7xl mx-auto" dir={isAr ? "rtl" : "ltr"}>
       {/* Hero Unit Workspace Header */}
-      <div className="relative overflow-hidden rounded-3xl border border-indigo-500/25 bg-gradient-to-br from-indigo-950/55 via-slate-950/90 to-cyan-950/30 p-6 md:p-8 shadow-2xl space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="relative overflow-hidden rounded-3xl border border-indigo-500/20 bg-gradient-to-br from-indigo-950/55 via-slate-950/90 to-cyan-950/30 p-6 md:p-8 shadow-2xl space-y-6">
+        <div className="pointer-events-none absolute -top-24 -end-20 h-64 w-64 rounded-full bg-indigo-500/15 blur-3xl" />
+        <div className="relative flex flex-wrap items-center justify-between gap-3">
           <Button asChild variant="ghost" size="sm" className="px-2 text-slate-300 hover:text-white hover:bg-white/10">
             <Link href={pathId ? `/roadmap?path=${pathId}` : "/roadmap"}>
               <ArrowLeft className="h-4 w-4 me-1.5 rtl:rotate-180" />
@@ -876,14 +874,22 @@ function SessionBasedView({
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                       {/* Left Playlist & Objectives Sidebar */}
                       <div className="lg:col-span-4 space-y-4 lg:sticky lg:top-6">
-                        <div className="rounded-2xl border border-white/10 bg-black/40 p-3.5 space-y-2">
-                          <div className="flex items-center justify-between px-1 pb-1 border-b border-white/10">
-                            <span className="text-xs font-semibold uppercase tracking-wider text-indigo-300">
-                              {isAr ? "قائمة فصول الجلسة" : "Session Playlist"}
-                            </span>
-                            <span className="text-[11px] text-slate-400 tabular-nums">
-                              {sessCompleted}/{sessTotal}
-                            </span>
+                        <div className="rounded-2xl border border-white/10 bg-black/45 p-4 space-y-3 shadow-lg backdrop-blur-md">
+                          <div className="space-y-2 pb-2 border-b border-white/10">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-semibold uppercase tracking-wider text-indigo-300">
+                                {isAr ? "قائمة فصول الجلسة" : "Session Playlist"}
+                              </span>
+                              <span className="text-[11px] font-mono text-cyan-300 tabular-nums">
+                                {sessCompleted}/{sessTotal} ({sessTotal > 0 ? Math.round((sessCompleted / sessTotal) * 100) : 0}%)
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
+                              <div
+                                className="h-full bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400 rounded-full transition-all duration-500"
+                                style={{ width: `${sessTotal > 0 ? Math.round((sessCompleted / sessTotal) * 100) : 0}%` }}
+                              />
+                            </div>
                           </div>
 
                           <div className="space-y-1.5">
@@ -892,7 +898,7 @@ function SessionBasedView({
                               const typeMeta = SECTION_TYPE_LABELS[sec.type] || { en: sec.type, ar: sec.type };
                               return (
                                 <button
-                                  key={sec.id}
+                                  key={`${sessIdx}-${sec.id}-${secIdx}`}
                                   type="button"
                                   onClick={() => selectSection(sessIdx, secIdx)}
                                   className={`w-full flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-start text-xs transition-all ${
@@ -1073,7 +1079,7 @@ function FlatSectionView({
           const typeMeta = SECTION_TYPE_LABELS[sec.type] || { en: sec.type, ar: sec.type };
           return (
             <button
-              key={sec.id}
+              key={`${sec.id}-${idx}`}
               type="button"
               onClick={() => selectSection(idx)}
               className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-medium transition-colors ${
@@ -1158,6 +1164,32 @@ function SectionContentCard({
   const isPitfall = section.type === "pitfalls";
   const isSummary = section.type === "summary";
   const isExample = section.type === "example";
+  const isInteractive = section.type === "interactive";
+
+  const localizedMarkdown = pickLocalized(section.content, lang);
+  const wordCount = localizedMarkdown ? localizedMarkdown.trim().split(/\s+/).filter(Boolean).length : 0;
+  const estMinutes = Math.max(1, Math.round(wordCount / 160));
+  const stepPct = totalSections > 0 ? Math.round(((sectionIndex + 1) / totalSections) * 100) : 100;
+
+  const orbGlow = isPitfall
+    ? "bg-amber-500/15"
+    : isSummary
+      ? "bg-emerald-500/15"
+      : isExample
+        ? "bg-cyan-500/15"
+        : isInteractive
+          ? "bg-purple-500/15"
+          : "bg-indigo-500/15";
+
+  const hairlineBar = isPitfall
+    ? "from-amber-400 via-orange-400 to-amber-300"
+    : isSummary
+      ? "from-emerald-400 via-teal-400 to-cyan-400"
+      : isExample
+        ? "from-cyan-400 via-sky-400 to-indigo-400"
+        : isInteractive
+          ? "from-purple-400 via-indigo-400 to-cyan-400"
+          : "from-indigo-500 via-cyan-400 to-emerald-400";
 
   const cardSurface = isPitfall
     ? "border-amber-500/35 bg-gradient-to-b from-amber-950/20 to-slate-950/90"
@@ -1175,23 +1207,33 @@ function SectionContentCard({
   };
 
   return (
-    <Card className={`${cardSurface} shadow-xl rounded-2xl overflow-hidden`}>
-      <CardHeader className="border-b border-white/10 pb-4 bg-white/[0.02]">
+    <Card className={`relative ${cardSurface} shadow-2xl rounded-2xl overflow-hidden backdrop-blur-xl`}>
+      <div className={`pointer-events-none absolute -top-20 -end-16 h-48 w-48 rounded-full blur-3xl ${orbGlow}`} />
+      <CardHeader className="relative border-b border-white/10 pb-4 bg-white/[0.02]">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Badge variant="outline" className="text-xs gap-1.5 border-white/15 bg-black/30">
-            {section.type === "code" ? (
-              <Code2 className="h-3.5 w-3.5 text-cyan-400" />
-            ) : section.type === "interactive" ? (
-              <FlaskConical className="h-3.5 w-3.5 text-indigo-400" />
-            ) : isPitfall ? (
-              <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
-            ) : isExample ? (
-              <Lightbulb className="h-3.5 w-3.5 text-cyan-300" />
-            ) : (
-              <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="outline" className="text-xs gap-1.5 border-white/15 bg-black/30">
+              {section.type === "code" ? (
+                <Code2 className="h-3.5 w-3.5 text-cyan-400" />
+              ) : section.type === "interactive" ? (
+                <FlaskConical className="h-3.5 w-3.5 text-indigo-400" />
+              ) : isPitfall ? (
+                <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
+              ) : isExample ? (
+                <Lightbulb className="h-3.5 w-3.5 text-cyan-300" />
+              ) : (
+                <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
+              )}
+              {pickLocalized(SECTION_TYPE_LABELS[section.type] || section.type, lang)}
+            </Badge>
+
+            {wordCount > 25 && (
+              <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 bg-white/[0.04] border border-white/10 rounded-full px-2.5 py-0.5 tabular-nums">
+                <Clock className="h-3 w-3 text-cyan-300" />
+                {isAr ? `~${estMinutes} د قراءة` : `~${estMinutes} min read`}
+              </span>
             )}
-            {pickLocalized(SECTION_TYPE_LABELS[section.type] || section.type, lang)}
-          </Badge>
+          </div>
 
           <div className="flex items-center gap-2">
             <span className="text-xs text-slate-400 tabular-nums">
@@ -1205,34 +1247,59 @@ function SectionContentCard({
             )}
           </div>
         </div>
-        <CardTitle className="text-xl sm:text-2xl font-bold text-white mt-2">
+        <CardTitle className="text-xl sm:text-2xl font-bold text-white mt-2.5 leading-snug">
           {pickLocalized(section.title, lang)}
         </CardTitle>
+        <div className="mt-3 h-1 w-full bg-white/5 rounded-full overflow-hidden">
+          <div
+            className={`h-full bg-gradient-to-r ${hairlineBar} transition-all duration-300 rounded-full`}
+            style={{ width: `${stepPct}%` }}
+          />
+        </div>
       </CardHeader>
 
       <CardContent className="p-5 sm:p-7 space-y-6">
         {/* Rich Editorial Markdown Prose */}
-        {pickLocalized(section.content, lang) && (
-          <div className="space-y-3.5 text-sm sm:text-[15.5px] leading-relaxed text-slate-200 max-w-[76ch]">
+        {localizedMarkdown && (
+          <div className="space-y-3.5 text-sm sm:text-[15.5px] leading-relaxed text-slate-200 max-w-[78ch]">
             <ReactMarkdown
               components={{
                 h2: ({ children }) => (
-                  <h2 className="text-lg sm:text-xl font-bold text-white mt-5 mb-2 border-b border-white/10 pb-1.5">
+                  <h2 className="text-lg sm:text-xl font-bold text-white mt-6 mb-2 border-b border-white/10 pb-2">
                     {children}
                   </h2>
                 ),
                 h3: ({ children }) => (
-                  <h3 className="text-base sm:text-lg font-semibold text-indigo-300 mt-4 mb-1.5 flex items-center gap-2">
+                  <h3 className="text-base sm:text-lg font-semibold text-indigo-300 mt-5 mb-2 flex items-center gap-2">
                     <Sparkles className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
                     <span>{children}</span>
                   </h3>
                 ),
+                h4: ({ children }) => (
+                  <h4 className="text-sm sm:text-base font-semibold text-cyan-200 mt-3.5 mb-1">
+                    {children}
+                  </h4>
+                ),
                 p: ({ children }) => <p className="leading-7 text-slate-200">{children}</p>,
                 ul: ({ children }) => (
-                  <ul className="list-disc list-inside space-y-2 text-slate-200 ps-2">{children}</ul>
+                  <ul className="list-disc space-y-2 text-slate-200 ps-5 marker:text-indigo-400">{children}</ul>
                 ),
                 ol: ({ children }) => (
-                  <ol className="list-decimal list-inside space-y-2 text-slate-200 ps-2">{children}</ol>
+                  <ol className="list-decimal space-y-2 text-slate-200 ps-5 marker:text-cyan-400 marker:font-semibold">{children}</ol>
+                ),
+                li: ({ children }) => <li className="leading-7 ps-1">{children}</li>,
+                hr: () => <hr className="my-5 border-white/10" />,
+                table: ({ children }) => (
+                  <div className="my-4 overflow-x-auto rounded-xl border border-white/10 bg-black/35">
+                    <table className="w-full text-start text-xs sm:text-sm border-collapse">{children}</table>
+                  </div>
+                ),
+                thead: ({ children }) => <thead className="bg-white/[0.06] text-white">{children}</thead>,
+                th: ({ children }) => (
+                  <th className="border-b border-white/10 px-3.5 py-2.5 text-start font-semibold">{children}</th>
+                ),
+                td: ({ children }) => (
+                  <td className="border-b border-white/5 px-3.5 py-2 text-slate-200">{children}</td>
                 ),
                 strong: ({ children }) => <strong className="font-semibold text-white">{children}</strong>,
                 blockquote: ({ children }) => (
@@ -1243,7 +1310,7 @@ function SectionContentCard({
                 pre: ({ children }) => (
                   <pre
                     dir="ltr"
-                    className="rounded-xl bg-black/70 border border-white/10 p-4 text-xs sm:text-sm text-cyan-200 overflow-x-auto font-mono text-left leading-relaxed whitespace-pre"
+                    className="rounded-xl bg-black/75 border border-white/15 p-4 text-xs sm:text-sm text-cyan-200 overflow-x-auto font-mono text-left leading-relaxed whitespace-pre shadow-inner"
                   >
                     {children}
                   </pre>
@@ -1264,7 +1331,7 @@ function SectionContentCard({
                 }
               }}
             >
-              {pickLocalized(section.content, lang)}
+              {localizedMarkdown}
             </ReactMarkdown>
           </div>
         )}

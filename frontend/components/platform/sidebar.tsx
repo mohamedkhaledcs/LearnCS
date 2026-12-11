@@ -118,21 +118,18 @@ export function Sidebar() {
   const currentTitle = allItems.find((i) => isRouteActive(i.href))?.name || "LearnCS";
 
   const renderNavBody = (collapsed: boolean) => (
-    <div className="flex flex-col justify-between h-full">
-      <div className="p-4 md:p-5 overflow-y-auto space-y-6">
+    <div className="flex flex-col h-full min-h-0 overflow-hidden">
+      {/* Top Brand Header */}
+      <div className="shrink-0 p-4 md:px-5 md:pt-5 md:pb-3.5 border-b border-white/[0.06]">
         <div className={cn("flex items-center", collapsed ? "justify-center" : "justify-between")}>
           <Link
             href="/dashboard"
-            className="flex items-center gap-2.5 text-lg font-black text-white hover:text-indigo-300 transition-colors tracking-tight"
+            className="flex items-center gap-2.5 text-base font-bold text-white hover:text-zinc-200 transition-colors tracking-tight"
           >
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500/25 to-cyan-500/20 border border-indigo-400/30 font-mono text-sm text-indigo-300 shadow-[0_0_20px_rgba(99,102,241,0.2)]">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 border border-white/10 font-mono text-xs text-indigo-400">
               &lt;/&gt;
             </span>
-            {!collapsed && (
-              <span className="bg-gradient-to-r from-white via-indigo-100 to-cyan-200 bg-clip-text text-transparent">
-                LearnCS
-              </span>
-            )}
+            {!collapsed && <span className="text-white">LearnCS</span>}
           </Link>
 
           <button
@@ -157,7 +154,10 @@ export function Sidebar() {
             <X className="w-4 h-4" />
           </button>
         </div>
+      </div>
 
+      {/* Scrollable Middle Navigation */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 md:p-4 space-y-5 [scrollbar-width:thin] [scrollbar-color:rgba(99,102,241,0.35)_transparent]">
         <nav className="space-y-5">
           {navGroups.map((group) => (
             <div key={group.label} className="space-y-1.5">
@@ -175,23 +175,23 @@ export function Sidebar() {
                       href={item.href}
                       title={collapsed ? item.name : undefined}
                       className={cn(
-                        "flex items-center gap-3 rounded-xl text-sm font-medium transition-all group relative overflow-hidden",
-                        collapsed ? "justify-center p-2.5" : "px-3.5 py-2.5",
+                        "flex items-center gap-3 rounded-lg text-sm font-medium transition-colors group",
+                        collapsed ? "justify-center p-2.5" : "px-3 py-2",
                         active
-                          ? "bg-gradient-to-r from-indigo-600/20 via-indigo-500/10 to-transparent text-white border border-indigo-400/30 shadow-[0_4px_20px_rgba(99,102,241,0.12)]"
-                          : "text-neutral-400 hover:bg-white/[0.05] hover:text-white border border-transparent"
+                          ? "bg-white/[0.08] text-white border border-white/[0.1]"
+                          : "text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100 border border-transparent"
                       )}
                     >
-                      {active && !collapsed && (
-                        <span className="absolute start-0 top-1.5 bottom-1.5 w-1 rounded-full bg-indigo-400" />
-                      )}
                       <item.icon
                         className={cn(
                           "w-4 h-4 shrink-0 transition-colors",
-                          active ? "text-indigo-300" : "text-neutral-500 group-hover:text-indigo-300"
+                          active ? "text-indigo-400" : "text-zinc-500 group-hover:text-zinc-300"
                         )}
                       />
                       {!collapsed && <span className="whitespace-nowrap truncate">{item.name}</span>}
+                      {active && !collapsed && (
+                        <span className="ms-auto h-1.5 w-1.5 rounded-full bg-indigo-400 shrink-0" />
+                      )}
                     </Link>
                   );
                 })}
@@ -202,7 +202,7 @@ export function Sidebar() {
       </div>
 
       {/* Footer Actions */}
-      <div className="p-4 border-t border-white/10 space-y-1.5 bg-neutral-950/60">
+      <div className="shrink-0 p-3.5 border-t border-white/10 space-y-1 bg-neutral-950/75 backdrop-blur-md">
         {!collapsed && user && (
           <div className="mb-2 px-3 py-2 rounded-xl bg-white/[0.03] border border-white/5 flex items-center gap-2.5">
             <div className="h-7 w-7 rounded-full bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-xs font-bold text-indigo-300 shrink-0">

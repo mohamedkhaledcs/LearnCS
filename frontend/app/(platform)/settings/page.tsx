@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { apiClient } from "@/lib/api/client";
+import { apiClient, getApiErrorMessage } from "@/lib/api/client";
 import { useI18n } from "@/lib/i18n/i18n-context";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,8 @@ import {
   Loader2,
   User,
   Globe,
-  Shield
+  Shield,
+  Settings2
 } from "lucide-react";
 
 interface UserProfileDto {
@@ -40,18 +41,7 @@ interface UserSettingsDto {
 }
 
 function extractApiError(err: any, fallback: string): string {
-  const data = err?.problemDetails || err?.response?.data;
-  if (typeof data?.message === "string" && data.message.trim()) return data.message;
-  if (typeof data?.detail === "string" && data.detail.trim()) return data.detail;
-  if (data?.errors && typeof data.errors === "object") {
-    const firstKey = Object.keys(data.errors)[0];
-    const firstErr = firstKey ? data.errors[firstKey] : null;
-    if (Array.isArray(firstErr) && firstErr[0]) return String(firstErr[0]);
-    if (typeof firstErr === "string" && firstErr) return firstErr;
-  }
-  if (typeof data?.title === "string" && data.title.trim() && data.title !== "One or more validation errors occurred.") return data.title;
-  if (typeof err?.message === "string" && err.message.trim()) return err.message;
-  return fallback;
+  return getApiErrorMessage(err, fallback);
 }
 
 export default function SettingsPage() {
@@ -253,23 +243,43 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="space-y-8 p-6 md:p-8 max-w-4xl mx-auto" dir={isAr ? "rtl" : "ltr"}>
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">
-          {isAr ? "إعدادات الحساب واللغة" : "Account & Platform Settings"}
-        </h1>
-        <p className="text-muted-foreground mt-1">
-          {isAr ? "حدّث بياناتك الشخصية ولغة المنصة والأمان." : "Manage your personal details, language preference, notifications, and password."}
-        </p>
+    <div className="space-y-8 max-w-5xl mx-auto pb-16" dir={isAr ? "rtl" : "ltr"}>
+      {/* Dark-Glass Settings Hero */}
+      <div className="relative overflow-hidden rounded-3xl border border-indigo-500/20 bg-gradient-to-br from-indigo-950/60 via-neutral-950/90 to-emerald-950/25 p-6 sm:p-8 shadow-2xl">
+        <div className="pointer-events-none absolute -top-20 -end-16 h-56 w-56 rounded-full bg-indigo-500/15 blur-3xl" />
+        <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-indigo-300 text-xs font-semibold">
+              <Settings2 className="w-3.5 h-3.5" />
+              <span>{isAr ? "تخصيص الحساب والبيئة" : "Account & Environment Studio"}</span>
+            </div>
+            <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-white">
+              {isAr ? "إعدادات الحساب واللغة" : "Account & Platform Settings"}
+            </h1>
+            <p className="text-sm sm:text-base text-neutral-300 max-w-2xl">
+              {isAr
+                ? "حدّث بياناتك الشخصية ولغة المنصة وتنبيهات الدراسة والأمان بسلاسة."
+                : "Personalize your learner profile, interface language, study reminders, and password protection."}
+            </p>
+          </div>
+          {displayName && (
+            <div className="rounded-2xl border border-white/10 bg-black/45 px-4 py-3 shrink-0 backdrop-blur-md">
+              <p className="text-[11px] uppercase tracking-wider text-neutral-400">
+                {isAr ? "الحساب النشط" : "Active Identity"}
+              </p>
+              <p className="text-sm font-bold text-white truncate max-w-[180px]">{displayName}</p>
+            </div>
+          )}
+        </div>
       </div>
 
       {statusMsg && (
         <div
           role="status"
           data-testid="settings-status-banner"
-          className={`flex items-center gap-2.5 rounded-xl border p-4 text-sm ${
+          className={`flex items-center gap-2.5 rounded-2xl border p-4 text-sm shadow-lg ${
             statusMsg.type === "success"
-              ? "border-emerald-500/40 bg-emerald-950/20 text-emerald-200"
+              ? "border-emerald-500/40 bg-emerald-950/25 text-emerald-200"
               : "border-destructive/40 bg-destructive/10 text-destructive"
           }`}
         >
@@ -279,13 +289,16 @@ export default function SettingsPage() {
       )}
 
       {/* Profile Form */}
-      <Card className="border-white/10 bg-card/60">
-        <CardHeader>
-          <CardTitle className="text-lg flex items-center gap-2">
-            <User className="h-5 w-5 text-indigo-400" />
+      <Card className="relative overflow-hidden rounded-3xl border-white/10 bg-neutral-950/75 backdrop-blur-xl shadow-2xl hover:border-indigo-400/25 transition-colors">
+        <div className="pointer-events-none absolute -top-16 -end-16 h-40 w-40 rounded-full bg-indigo-500/10 blur-3xl" />
+        <CardHeader className="border-b border-white/5 pb-4">
+          <CardTitle className="text-lg flex items-center gap-2.5 text-white">
+            <span className="h-8 w-8 rounded-xl bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center">
+              <User className="h-4 w-4 text-indigo-300" />
+            </span>
             {isAr ? "المعلومات الشخصية" : "Profile Information"}
           </CardTitle>
-          <CardDescription>
+          <CardDescription className="text-neutral-400">
             {isAr ? "الاسم الأول والأخير واسم العرض والنبذة التعريفية." : "Your name, display handle, location, and developer bio."}
           </CardDescription>
         </CardHeader>
@@ -386,14 +399,17 @@ export default function SettingsPage() {
       </Card>
 
       {/* Language & Preferences */}
-      <Card className="border-white/10 bg-card/60">
-        <CardHeader>
-          <CardTitle className="text-lg flex items-center gap-2">
-            <Globe className="h-5 w-5 text-emerald-400" />
+      <Card className="relative overflow-hidden rounded-3xl border-white/10 bg-neutral-950/75 backdrop-blur-xl shadow-2xl hover:border-emerald-400/25 transition-colors">
+        <div className="pointer-events-none absolute -top-16 -end-16 h-40 w-40 rounded-full bg-emerald-500/10 blur-3xl" />
+        <CardHeader className="border-b border-white/5 pb-4">
+          <CardTitle className="text-lg flex items-center gap-2.5 text-white">
+            <span className="h-8 w-8 rounded-xl bg-emerald-500/15 border border-emerald-400/25 flex items-center justify-center">
+              <Globe className="h-4 w-4 text-emerald-300" />
+            </span>
             {isAr ? "اللغة وتفضيلات العرض والإشعارات" : "Language, Theme & Notifications"}
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-5">
+        <CardContent className="space-y-5 pt-6">
           <div className="space-y-2">
             <label className="text-sm font-medium block">{isAr ? "لغة المنصة" : "Platform Language"}</label>
             <div className="flex flex-wrap gap-3">
@@ -480,14 +496,17 @@ export default function SettingsPage() {
       </Card>
 
       {/* Password Update */}
-      <Card className="border-white/10 bg-card/60">
-        <CardHeader>
-          <CardTitle className="text-lg flex items-center gap-2">
-            <Shield className="h-5 w-5 text-amber-400" />
+      <Card className="relative overflow-hidden rounded-3xl border-white/10 bg-neutral-950/75 backdrop-blur-xl shadow-2xl hover:border-amber-400/25 transition-colors">
+        <div className="pointer-events-none absolute -top-16 -end-16 h-40 w-40 rounded-full bg-amber-500/10 blur-3xl" />
+        <CardHeader className="border-b border-white/5 pb-4">
+          <CardTitle className="text-lg flex items-center gap-2.5 text-white">
+            <span className="h-8 w-8 rounded-xl bg-amber-500/15 border border-amber-400/25 flex items-center justify-center">
+              <Shield className="h-4 w-4 text-amber-300" />
+            </span>
             {isAr ? "تغيير كلمة المرور" : "Security & Password"}
           </CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="pt-6">
           <form onSubmit={handleChangePassword} className="space-y-4">
             <div className="space-y-1.5">
               <label className="text-sm font-medium">{isAr ? "كلمة المرور الحالية" : "Current Password"}</label>

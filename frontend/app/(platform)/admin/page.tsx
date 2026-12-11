@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { apiClient } from "@/lib/api/client";
+import { apiClient, getApiErrorMessage } from "@/lib/api/client";
 import { useI18n } from "@/lib/i18n/i18n-context";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -83,7 +83,7 @@ export default function AdminOverviewPage() {
         if (Array.isArray(rawLogs)) setLogs(rawLogs);
         else if (rawLogs && Array.isArray(rawLogs.items)) setLogs(rawLogs.items);
       } catch (err: any) {
-        if (active) setError(err?.response?.data?.message || (isAr ? "تعذر تحميل إحصائيات الإدارة." : "Could not load admin telemetry."));
+        if (active) setError(getApiErrorMessage(err, isAr ? "تعذر تحميل إحصائيات الإدارة." : "Could not load admin telemetry."));
       } finally {
         if (active) setLoading(false);
       }

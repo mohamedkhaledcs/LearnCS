@@ -235,4 +235,62 @@ public class ProjectsControllerTests
         Assert.Equal(401, problem.Status);
         Assert.Equal("UNAUTHORIZED", problem.Extensions["code"]);
     }
+
+    [Fact]
+    public async Task ValidateProjectLink_Authenticated_ReturnsOkVerdict()
+    {
+        var userId = Guid.NewGuid();
+        var projectId = Guid.NewGuid();
+        var validatorMock = new Mock<IProjectLinkValidatorService>();
+        var sut = new ProjectsController(_projectServiceMock.Object, validatorMock.Object);
+        var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, userId.ToString()) };
+        sut.ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(claims, "TestAuth")) }
+        };
+
+        var verdict = new ProjectLinkValidationResultDto(
+            true, true, true, 88, "verified", "student/mini-db", "C#", "Mini DB",
+            "Matches blueprint.", "يطابق المشروع.", false, ["database", "wal"], []);
+
+        validatorMock.Setup(v => v.ValidateProjectLinkAsync(projectId, It.IsAny<ValidateProjectLinkRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<ProjectLinkValidationResultDto>.Success(verdict));
+
+        var actionResult = await sut.ValidateProjectLink(projectId, new ValidateProjectLinkRequest("https://github.com/student/mini-db"), CancellationToken.None);
+
+        var okResult = Assert.IsType<OkObjectResult>(actionResult);
+        var dto = Assert.IsType<ProjectLinkValidationResultDto>(okResult.Value);
+        Assert.True(dto.MatchesTargetProject);
+        Assert.Equal("verified", dto.Verdict);
+    }
+
+    [Fact]
+    public async Task SubmitProject_WhenValidatorDetectsMismatch_ReturnsBadRequest()
+    {
+        var userId = Guid.NewGuid();
+        var projectId = Guid.NewGuid();
+        var validatorMock = new Mock<IProjectLinkValidatorService>();
+        var sut = new ProjectsController(_projectServiceMock.Object, validatorMock.Object);
+        var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, userId.ToString()) };
+        sut.ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(claims, "TestAuth")) }
+        };
+
+        var mismatch = new ProjectLinkValidationResultDto(
+            true, true, false, 12, "mismatch", "student/weather-app", "JavaScript", "Weather App",
+            "Weather app does not match Mini Relational Database Engine.",
+            "مستودع الطقس لا يطابق مشروع قاعدة البيانات.",
+            true, [], ["database", "btree"]);
+
+        validatorMock.Setup(v => v.ValidateProjectLinkAsync(projectId, It.IsAny<ValidateProjectLinkRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<ProjectLinkValidationResultDto>.Success(mismatch));
+
+        var actionResult = await sut.SubmitProject(projectId, new SubmitProjectRequest("https://github.com/student/weather-app"), CancellationToken.None);
+
+        var badResult = Assert.IsType<BadRequestObjectResult>(actionResult);
+        var problem = Assert.IsType<ProblemDetails>(badResult.Value);
+        Assert.Equal("PROJECT_LINK_MISMATCH", problem.Extensions["code"]);
+        _projectServiceMock.Verify(s => s.SubmitProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<SubmitProjectRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
 }

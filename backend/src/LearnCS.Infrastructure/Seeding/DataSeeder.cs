@@ -546,6 +546,114 @@ public static class DataSeeder
                 4. Include capacity math (100M writes/month, read/write ratio, storage estimate, sharding key) in `ARCHITECTURE.md`.
                 """,
                 "[\"system-design\",\"distributed-systems\",\"caching\",\"rate-limiting\"]"
+            ),
+            (
+                "Dijkstra & BFS Interactive Pathfinding Studio",
+                "graph-pathfinder-studio",
+                ProjectDifficulty.Intermediate,
+                10,
+                "Build a grid and weighted graph explorer comparing BFS unweighted traversal against Dijkstra shortest-path relaxation with obstacles and trace costs.",
+                """
+                ### Objective
+                Visualize how Graph Traversal and Priority Queues compute optimal paths on real 2D grids and weighted networks.
+
+                ### Core Requirements
+                1. Implement **Breadth-First Search (BFS)** cleanly using a mark-on-push queue for unweighted shortest hop discovery.
+                2. Implement **Dijkstra's Algorithm** using a Min-Heap priority queue with lazy stale-entry skipping (`dist > d`).
+                3. Support interactive wall placement, weighted terrain weights, and step-by-step visited frontier replay.
+                4. Compare visited cell count and runtime between BFS, Dijkstra, and greedy heuristic ordering in your README.
+                """,
+                "[\"graphs\",\"bfs\",\"dijkstra\",\"heaps\",\"shortest-path\"]"
+            ),
+            (
+                "Recursive-Descent Expression & AST Evaluator",
+                "regex-expression-ast-evaluator",
+                ProjectDifficulty.Intermediate,
+                9,
+                "Implement a zero-eval lexer, parser, Abstract Syntax Tree (AST), and evaluator handling variables, functions, and operator precedence.",
+                """
+                ### Objective
+                Understand how compilers tokenize source text, parse recursive grammar cleanly, and evaluate AST nodes safely.
+
+                ### Core Requirements
+                1. Write a Tokenizer/Lexer converting raw formulas (`let x = 2 * (3 + 4)^2`) into typed tokens (`NUM`, `IDENT`, `OP`, `LPAREN`).
+                2. Build an explicit **Recursive-Descent Parser** producing an Abstract Syntax Tree enforcing unary, power, multiplicative, and additive precedence.
+                3. Evaluate AST nodes using a scoped symbol table environment (`Map<string, number>`) with crisp syntax error messages and line columns.
+                4. Write 12+ automated tests covering nested parentheses, undefined variables, and malformed expressions.
+                """,
+                "[\"recursion\",\"trees\",\"stacks\",\"parsing\",\"compilers\"]"
+            ),
+            (
+                "HTTP L7 Reverse Proxy & Token-Bucket Gateway",
+                "http-reverse-proxy-rate-limiter",
+                ProjectDifficulty.Advanced,
+                14,
+                "Build an HTTP reverse proxy featuring round-robin/least-connections load balancing, active health checks, response caching, and per-IP rate limits.",
+                """
+                ### Objective
+                Bridge Computer Networking and Backend Systems by routing real HTTP traffic across resilient backend pools.
+
+                ### Core Requirements
+                1. Forward inbound HTTP requests across multiple configurable upstream worker nodes with **Round-Robin** and **Least-Connections** strategies.
+                2. Implement background `/health` checks ejecting dead backends and cleanly draining connections on shutdown.
+                3. Enforce **Token Bucket** or **Sliding Window** per-client rate limiting returning standard `429 Too Many Requests` + `Retry-After`.
+                4. Add a lightweight TTL response cache for safe `GET` routes and report `X-Cache: HIT / MISS`.
+                """,
+                "[\"networking\",\"http\",\"load-balancing\",\"rate-limiting\",\"caching\"]"
+            ),
+            (
+                "E-Commerce 3NF Relational Schema & Analytics SQL",
+                "sql-ecommerce-analytics-schema",
+                ProjectDifficulty.Intermediate,
+                8,
+                "Design a strict 3NF PostgreSQL database schema for an online marketplace with composite indexes, ACID checkout transactions, and Window KPI queries.",
+                """
+                ### Objective
+                Apply Relational Algebra, 3NF normalization, MVCC transaction isolation, and B+Tree indexing to realistic analytical and OLTP workloads.
+
+                ### Core Requirements
+                1. Author SQL migrations modeling `Customers`, `Products`, `Orders`, and `OrderItems` in **3NF** with price snapshots at purchase time.
+                2. Protect concurrent checkout stock deductions against Lost Updates using atomic conditional updates or `SELECT ... FOR UPDATE`.
+                3. Write 6 complex queries using `LEFT JOIN`, `GROUP BY/HAVING`, CTEs, and Window Functions (`RANK()`, `SUM() OVER`).
+                4. Run `EXPLAIN ANALYZE` before and after creating SARGable composite B+Tree indexes on `(customer_id, created_at)`.
+                """,
+                "[\"databases\",\"postgresql\",\"sql\",\"normalization\",\"indexing\",\"acid\"]"
+            ),
+            (
+                "Clean Architecture Modular Task API & Test Pyramid",
+                "clean-arch-task-api",
+                ProjectDifficulty.Intermediate,
+                12,
+                "Build a Hexagonal / Clean Architecture REST service keeping Domain logic pure behind repository ports, complete with Unit, Integration, and CI checks.",
+                """
+                ### Objective
+                Master SOLID principles, Dependency Inversion, State Machine invariants, and the Testing Pyramid in a realistic service.
+
+                ### Core Requirements
+                1. Isolate Core Domain entities and business state transitions (`Draft -> Active -> Archived`) completely from HTTP/ORM imports.
+                2. Define clear Repository & Notification **Ports**, backed by concrete Infrastructure Adapters and Dependency Injection.
+                3. Achieve high coverage with isolated **Unit Tests** (Arrange-Act-Assert) plus real DB/in-memory **Integration Tests**.
+                4. Document two key architectural choices using lightweight **ADR (Architecture Decision Record)** markdown files.
+                """,
+                "[\"software-engineering\",\"clean-architecture\",\"solid\",\"testing\",\"adr\"]"
+            ),
+            (
+                "CPM Critical Path & Agile Sprint Planner",
+                "agile-sprint-cpm-planner",
+                ProjectDifficulty.Beginner,
+                7,
+                "Create a project management planning tool computing Forward/Backward CPM passes, Task Float, 3-Point PERT estimates, and Burnup/WIP health charts.",
+                """
+                ### Objective
+                Turn quantitative Software Project Management theory into an actionable scheduling and forecasting utility.
+
+                ### Core Requirements
+                1. Accept a task dependency DAG with durations and run Forward (`ES, EF`) and Backward (`LS, LF`) passes to highlight the **Critical Path (`Float = 0`)**.
+                2. Compute **3-Point PERT** expected duration `E = (O + 4M + P) / 6` and 95% confidence ranges per milestone.
+                3. Visualize Sprint WIP limits, Throughput, and Average Cycle Time using **Little's Law**.
+                4. Include a worked realistic software launch scenario exporting a RACI stakeholder matrix cleanly.
+                """,
+                "[\"project-management\",\"cpm\",\"pert\",\"agile\",\"graphs\"]"
             )
         };
 

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { apiClient } from "@/lib/api/client";
+import { apiClient, getApiErrorMessage } from "@/lib/api/client";
 import { pickLocalized } from "@/lib/i18n/platform-labels";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -166,8 +166,10 @@ export function UnitQuiz({
       onQuizCompleted?.(res.data);
     } catch (err: any) {
       setError(
-        err?.response?.data?.message ||
-          (isAr ? "حدث خطأ أثناء تصحيح الاختبار." : "Could not grade quiz submission.")
+        getApiErrorMessage(
+          err,
+          isAr ? "حدث خطأ أثناء تصحيح الاختبار." : "Could not grade quiz submission."
+        )
       );
     } finally {
       setSubmitting(false);

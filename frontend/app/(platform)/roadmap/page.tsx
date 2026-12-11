@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { apiClient } from "@/lib/api/client";
+import { apiClient, getApiErrorMessage } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/auth-context";
 import { useI18n } from "@/lib/i18n/i18n-context";
 import { CATEGORY_LABELS, DIFFICULTY_LABELS, pickLocalized } from "@/lib/i18n/platform-labels";
@@ -173,6 +173,15 @@ export default function RoadmapPage() {
   );
 
   useEffect(() => {
+    if (!showTreeModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowTreeModal(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showTreeModal]);
+
+  useEffect(() => {
     let active = true;
     async function load() {
       try {
@@ -197,9 +206,7 @@ export default function RoadmapPage() {
       } catch (err: any) {
         if (active) {
           setError(
-            err?.message ||
-              err?.response?.data?.message ||
-              (isAr ? "تعذر تحميل خريطة التعلم." : "Could not load curriculum roadmap.")
+            getApiErrorMessage(err, isAr ? "تعذر تحميل خريطة التعلم." : "Could not load curriculum roadmap.")
           );
         }
       } finally {
@@ -341,8 +348,10 @@ export default function RoadmapPage() {
   return (
     <div className="space-y-8 max-w-7xl mx-auto" dir={isAr ? "rtl" : "ltr"}>
       {/* Hero Banner */}
-      <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-slate-900/90 via-indigo-950/35 to-neutral-950 p-6 md:p-8 shadow-xl">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+      <div className="relative overflow-hidden rounded-3xl border border-indigo-500/25 bg-gradient-to-br from-slate-900/90 via-indigo-950/35 to-neutral-950 p-6 md:p-8 shadow-2xl">
+        <div className="pointer-events-none absolute -top-24 -end-16 h-64 w-64 rounded-full bg-indigo-500/15 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 -start-16 h-56 w-56 rounded-full bg-cyan-500/10 blur-3xl" />
+        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-2 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="secondary" className="bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
@@ -714,32 +723,40 @@ export default function RoadmapPage() {
       {/* Curriculum Architecture Tree Overview Modal */}
       {showTreeModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md overflow-y-auto p-4 sm:p-6 animate-in fade-in duration-150"
           onClick={() => setShowTreeModal(false)}
         >
-          <div
-            className="w-full max-w-4xl max-h-[85vh] flex flex-col rounded-2xl border border-white/15 bg-neutral-950 shadow-2xl overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-            dir={isAr ? "rtl" : "ltr"}
-          >
-            <div className="flex items-center justify-between border-b border-white/10 px-6 py-4 bg-neutral-900/70">
-              <div>
-                <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                  <GitBranch className="w-5 h-5 text-indigo-400" />
-                  {isAr ? "شجرة معمارية المنهج الكاملة" : "Canonical Curriculum Tree Overview"}
-                </h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {isAr
-                    ? `${paths.length} مسارات | ${uniqueStats.totalModules} وحدة تنظيمية | ${uniqueStats.totalConcepts} مفهوماً | ${uniqueStats.totalUnique} وحدة تعليمية | ${uniqueStats.totalSections} قسماً`
-                    : `${paths.length} Paths | ${uniqueStats.totalModules} Modules | ${uniqueStats.totalConcepts} Concepts | ${uniqueStats.totalUnique} Units | ${uniqueStats.totalSections} Sections`}
-                </p>
+          <div className="flex min-h-full items-center justify-center">
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="w-full max-w-4xl max-h-[88vh] flex flex-col rounded-3xl border border-white/15 bg-neutral-950/95 shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+              dir={isAr ? "rtl" : "ltr"}
+            >
+              <div className="flex items-center justify-between border-b border-white/10 px-6 py-4 bg-neutral-900/80 shrink-0">
+                <div>
+                  <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                    <GitBranch className="w-5 h-5 text-indigo-400" />
+                    {isAr ? "شجرة معمارية المنهج الكاملة" : "Canonical Curriculum Tree Overview"}
+                  </h2>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {isAr
+                      ? `${paths.length} مسارات | ${uniqueStats.totalModules} وحدة تنظيمية | ${uniqueStats.totalConcepts} مفهوماً | ${uniqueStats.totalUnique} وحدة تعليمية | ${uniqueStats.totalSections} قسماً`
+                      : `${paths.length} Paths | ${uniqueStats.totalModules} Modules | ${uniqueStats.totalConcepts} Concepts | ${uniqueStats.totalUnique} Units | ${uniqueStats.totalSections} Sections`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowTreeModal(false)}
+                  aria-label="Close modal"
+                  className="rounded-xl border border-white/10 bg-white/5 p-2 text-neutral-400 hover:bg-white/10 hover:text-white transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
-              <Button variant="ghost" size="sm" onClick={() => setShowTreeModal(false)}>
-                <X className="w-5 h-5" />
-              </Button>
-            </div>
 
-            <div className="p-6 overflow-y-auto space-y-5 text-sm">
+              <div className="p-6 overflow-y-auto flex-1 space-y-5 text-sm">
               {TRACK_AREAS.slice(1).map((area) => {
                 const areaPaths = paths.filter((p) => area.pathIds.includes(p.id));
                 if (areaPaths.length === 0) return null;
@@ -791,6 +808,7 @@ export default function RoadmapPage() {
                   </div>
                 );
               })}
+              </div>
             </div>
           </div>
         </div>

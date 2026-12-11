@@ -60,21 +60,42 @@ export default function CareerExplorationPage() {
   const progressPct = Math.round(((currentQuestionIdx + 1) / totalQuestions) * 100);
 
   return (
-    <div className="max-w-4xl mx-auto pb-24 animate-in fade-in duration-500" dir={isAr ? "rtl" : "ltr"}>
-      {/* Header */}
-      <div className="text-center mb-10 pt-4">
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs font-semibold mb-4">
-          <Compass className="w-4 h-4" />
-          <span>{isAr ? "توجيه ذكي للمسار المهني" : "Intelligent Curriculum Guidance"}</span>
+    <div className="max-w-5xl mx-auto space-y-8 pb-20 animate-in fade-in duration-500" dir={isAr ? "rtl" : "ltr"}>
+      {/* Dark-Glass Career Studio Hero */}
+      <div className="relative overflow-hidden rounded-3xl border border-indigo-500/20 bg-gradient-to-br from-indigo-950/60 via-neutral-950/90 to-cyan-950/35 p-6 sm:p-8 shadow-2xl">
+        <div className="pointer-events-none absolute -top-24 -end-20 h-64 w-64 rounded-full bg-indigo-500/15 blur-3xl" />
+        <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="space-y-2.5 max-w-2xl">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-indigo-300 text-xs font-semibold">
+              <Compass className="w-3.5 h-3.5" />
+              <span>{isAr ? "بوصلة التخصص الهندسي" : "Intelligent Career Guidance"}</span>
+            </div>
+            <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+              {isAr ? "استكشاف المسارات المهنية" : "Career Exploration & Pathways"}
+            </h1>
+            <p className="text-neutral-300 text-sm sm:text-base leading-relaxed">
+              {isAr
+                ? "اكتشف كيف تتطابق ميولك الهندسية مع تخصصات سوق العمل واحصل على خريطة مسارات مصممة لك من المنهج."
+                : "Discover how your technical instincts align with high-impact software roles and launch a tailored LearnCS study path."}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-4 rounded-2xl border border-white/10 bg-black/45 px-5 py-3.5 shrink-0 backdrop-blur-md">
+            <div className="text-center">
+              <p className="text-2xl font-black text-indigo-300 tabular-nums">{totalQuestions}</p>
+              <p className="text-[11px] text-neutral-400">{isAr ? "محاور التقييم" : "Dimensions"}</p>
+            </div>
+            <div className="h-8 w-px bg-white/10" />
+            <div className="text-center">
+              <p className="text-2xl font-black text-cyan-300 tabular-nums">
+                {results ? `${results.recommendedTracks.length}` : `${progressPct}%`}
+              </p>
+              <p className="text-[11px] text-neutral-400">
+                {results ? (isAr ? "مسارات مطابقة" : "Matched Tracks") : isAr ? "التقدم الحالي" : "Progress"}
+              </p>
+            </div>
+          </div>
         </div>
-        <h1 className="text-4xl md:text-5xl font-black text-white mb-4 tracking-tight">
-          {isAr ? "استكشاف المسارات المهنية" : "Career Exploration & Pathways"}
-        </h1>
-        <p className="text-neutral-400 text-base md:text-lg max-w-2xl mx-auto leading-relaxed">
-          {isAr
-            ? "اكتشف كيف تتطابق ميولك التقنية مع مسارات هندسة البرمجيات المؤثرة واحصل على خريطة تعلم مناسبة."
-            : "Discover how your technical instincts map to high-impact software careers and get a tailored curriculum roadmap."}
-        </p>
       </div>
 
       <AnimatePresence mode="wait">
@@ -85,23 +106,24 @@ export default function CareerExplorationPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="bg-neutral-900/60 border border-white/10 rounded-3xl p-6 md:p-10 shadow-2xl backdrop-blur-xl"
+            className="relative overflow-hidden bg-neutral-950/75 border border-white/10 rounded-3xl p-6 md:p-10 shadow-2xl backdrop-blur-xl"
           >
+            <div className="pointer-events-none absolute -top-20 -start-16 h-48 w-48 rounded-full bg-cyan-500/10 blur-3xl" />
             {/* Progress Bar */}
             <div className="mb-8">
               <div className="flex items-center justify-between text-xs text-neutral-400 mb-2">
-                <span>
+                <span className="font-semibold text-neutral-300">
                   {isAr
                     ? `السؤال ${currentQuestionIdx + 1} من ${totalQuestions}`
                     : `Question ${currentQuestionIdx + 1} of ${totalQuestions}`}
                 </span>
-                <span className="font-mono text-indigo-400">
+                <span className="font-mono font-bold text-indigo-300">
                   {isAr ? `${progressPct}% مكتمل` : `${progressPct}% Completed`}
                 </span>
               </div>
-              <div className="h-1.5 w-full bg-black/40 rounded-full overflow-hidden">
+              <div className="h-2 w-full bg-black/50 border border-white/5 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-indigo-500 transition-all duration-300"
+                  className="h-full bg-gradient-to-r from-indigo-500 via-indigo-400 to-cyan-400 transition-all duration-300 rounded-full"
                   style={{ width: `${progressPct}%` }}
                 />
               </div>

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { AiService } from "@/lib/api/ai.service";
+import { getApiErrorMessage } from "@/lib/api/client";
 import type {
   AiConversationDetailsDto,
   AiConversationSummaryDto,
@@ -22,6 +23,25 @@ const MENTOR_MODES: Array<{ value: AiMentorModeName; en: string; ar: string }> =
   { value: "Hint", en: "Socratic Hint", ar: "تلميح تدريجي" },
   { value: "Revision", en: "Revision", ar: "مراجعة" },
   { value: "CareerMentor", en: "Career", ar: "توجيه مهني" }
+];
+
+const QUICK_PROMPTS: Array<{ en: string; ar: string }> = [
+  {
+    en: "Explain Big-O notation with practical O(log n) and O(n log n) examples.",
+    ar: "اشرح مفهوم Big-O مع أمثلة عملية على O(log n) و O(n log n)."
+  },
+  {
+    en: "Compare Stack vs Queue and when to use BFS instead of DFS.",
+    ar: "قارن بين Stack و Queue ومتى أستخدم BFS بدلاً من DFS."
+  },
+  {
+    en: "How do PostgreSQL B-Tree indexes speed up WHERE and JOIN queries?",
+    ar: "كيف تسرّع فهارس B-Tree في قواعد البيانات استعلامات البحث والربط؟"
+  },
+  {
+    en: "Give me a Socratic hint on designing a clean Thread-Safe LRU Cache.",
+    ar: "أعطني تلميحاً تدريجياً لتصميم Thread-Safe LRU Cache بكفاءة O(1)."
+  }
 ];
 
 export default function AiMentorPage() {
@@ -131,7 +151,7 @@ export default function AiMentorPage() {
           id: "error-msg",
           conversationId: conversation.id,
           role: "Assistant",
-          content: t.aiPage.connectionError,
+          content: getApiErrorMessage(err, t.aiPage.connectionError),
           createdAt: new Date().toISOString()
         }
       ]);
@@ -152,25 +172,28 @@ export default function AiMentorPage() {
     return (
       <div
         dir={isRtl ? "rtl" : "ltr"}
-        className="h-[80vh] flex flex-col items-center justify-center max-w-2xl mx-auto text-center px-4"
+        className="relative overflow-hidden rounded-3xl border border-indigo-500/25 bg-gradient-to-br from-slate-900/90 via-slate-950/95 to-indigo-950/25 min-h-[75vh] flex flex-col items-center justify-center max-w-4xl mx-auto text-center px-6 py-12 shadow-2xl"
       >
-        <div className="w-20 h-20 bg-indigo-500/10 border border-indigo-500/30 rounded-full flex items-center justify-center mb-6">
-          <Sparkles className="w-10 h-10 text-indigo-400" />
-        </div>
-        <h1 className="text-3xl font-black text-white mb-4">{t.aiPage.emptyTitle}</h1>
-        <p className="text-neutral-400 mb-6 text-lg">{t.aiPage.emptyDesc}</p>
+        <div className="pointer-events-none absolute -top-24 -end-20 h-64 w-64 rounded-full bg-indigo-500/15 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 -start-20 h-56 w-56 rounded-full bg-cyan-500/10 blur-3xl" />
 
-        <div className="flex flex-wrap justify-center gap-2 mb-6">
+        <div className="relative z-10 w-20 h-20 bg-indigo-500/15 border border-indigo-500/35 rounded-3xl flex items-center justify-center mb-6 shadow-lg shadow-indigo-500/20">
+          <Sparkles className="w-10 h-10 text-indigo-300" />
+        </div>
+        <h1 className="relative z-10 text-3xl sm:text-4xl font-black text-white mb-3">{t.aiPage.emptyTitle}</h1>
+        <p className="relative z-10 text-slate-300/80 mb-7 text-base sm:text-lg max-w-xl">{t.aiPage.emptyDesc}</p>
+
+        <div className="relative z-10 flex flex-wrap justify-center gap-2 mb-7">
           {MENTOR_MODES.map((m) => (
             <button
               key={m.value}
               type="button"
               onClick={() => setSelectedMode(m.value)}
               className={cn(
-                "px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors",
+                "px-4 py-1.5 rounded-full text-xs font-semibold border transition-all",
                 selectedMode === m.value
-                  ? "bg-indigo-600 border-indigo-500 text-white"
-                  : "border-white/15 text-neutral-300 hover:bg-white/5"
+                  ? "bg-indigo-600 border-indigo-400 text-white shadow-md shadow-indigo-600/25"
+                  : "border-white/15 bg-white/5 text-neutral-300 hover:bg-white/10"
               )}
             >
               {isAr ? m.ar : m.en}
@@ -180,10 +203,29 @@ export default function AiMentorPage() {
 
         <Button
           onClick={() => handleStartNew()}
-          className="bg-indigo-600 hover:bg-indigo-500 text-white h-12 px-8 rounded-full text-lg shadow-[0_0_20px_rgba(99,102,241,0.3)]"
+          className="relative z-10 bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-cyan-600 text-white h-12 px-8 rounded-2xl text-base font-semibold shadow-lg shadow-indigo-600/25"
         >
           {t.aiPage.startBtn}
         </Button>
+
+        <div className="relative z-10 mt-8 grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full max-w-2xl text-start">
+          {QUICK_PROMPTS.map((q, idx) => {
+            const text = isAr ? q.ar : q.en;
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={async () => {
+                  setInput(text);
+                  await handleStartNew();
+                }}
+                className="rounded-2xl border border-white/10 bg-black/30 hover:border-indigo-400/40 hover:bg-indigo-950/20 px-4 py-3 text-xs text-slate-300 transition-all leading-relaxed"
+              >
+                {text}
+              </button>
+            );
+          })}
+        </div>
       </div>
     );
   }
@@ -191,8 +233,9 @@ export default function AiMentorPage() {
   return (
     <div
       dir={isRtl ? "rtl" : "ltr"}
-      className="h-[calc(100vh-8rem)] max-w-5xl mx-auto flex flex-col bg-neutral-900/50 border border-white/10 rounded-3xl overflow-hidden shadow-2xl relative"
+      className="h-[calc(100vh-8rem)] max-w-5xl mx-auto flex flex-col bg-slate-950/80 backdrop-blur-md border border-indigo-500/20 rounded-3xl overflow-hidden shadow-2xl relative"
     >
+      <div className="pointer-events-none absolute -top-24 -end-24 h-64 w-64 rounded-full bg-indigo-500/10 blur-3xl" />
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 p-4 md:p-6 border-b border-white/10 bg-neutral-950/50 backdrop-blur-md">
         <div className="flex items-center gap-3">
@@ -296,10 +339,10 @@ export default function AiMentorPage() {
                 </div>
                 <div
                   className={cn(
-                    "p-4 rounded-2xl",
+                    "p-4 rounded-2xl shadow-md",
                     isUser
-                      ? "bg-indigo-600 text-white rounded-tr-sm"
-                      : "bg-neutral-800/80 border border-white/5 text-neutral-200 rounded-tl-sm"
+                      ? "bg-gradient-to-br from-indigo-600 to-violet-600 text-white rounded-be-sm"
+                      : "bg-slate-900/90 border border-white/10 text-neutral-200 rounded-bs-sm"
                   )}
                 >
                   <div className={cn("prose prose-invert max-w-none text-sm md:text-base leading-relaxed", isUser ? "prose-p:text-white" : "")}>
@@ -329,7 +372,24 @@ export default function AiMentorPage() {
       </div>
 
       {/* Input Area */}
-      <div className="p-4 bg-neutral-950/80 backdrop-blur-md border-t border-white/10">
+      <div className="p-4 bg-neutral-950/85 backdrop-blur-md border-t border-white/10 space-y-2.5">
+        {messages.filter((m) => m.role !== "System").length <= 2 && (
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            {QUICK_PROMPTS.map((q, idx) => {
+              const text = isAr ? q.ar : q.en;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setInput(text)}
+                  className="shrink-0 rounded-full border border-white/10 bg-white/[0.03] hover:border-indigo-400/40 hover:bg-indigo-500/10 px-3 py-1 text-[11px] text-slate-300 transition-colors"
+                >
+                  {text}
+                </button>
+              );
+            })}
+          </div>
+        )}
         <form onSubmit={handleSend} className="relative flex items-center">
           <input
             type="text"

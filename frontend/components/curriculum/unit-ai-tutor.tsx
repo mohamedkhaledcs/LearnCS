@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { AiService } from "@/lib/api/ai.service";
+import { getApiErrorMessage } from "@/lib/api/client";
 import type { AiConversationDetailsDto, AiMentorModeName, AiMessageDto, AiProviderStatusDto } from "@/types/ai";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -93,9 +94,10 @@ export function UnitAiTutor({
       setInput("");
     } catch (err: any) {
       setError(
-        err?.response?.data?.detail ||
-          err?.response?.data?.message ||
-          (isAr ? "تعذر الاتصال بالمساعد الذكي حالياً." : "Could not reach the AI Tutor right now.")
+        getApiErrorMessage(
+          err,
+          isAr ? "تعذر الاتصال بالمساعد الذكي حالياً." : "Could not reach the AI Tutor right now."
+        )
       );
     } finally {
       setLoading(false);

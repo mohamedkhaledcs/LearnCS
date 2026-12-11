@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { apiClient } from "@/lib/api/client";
+import { apiClient, getApiErrorMessage } from "@/lib/api/client";
 import { useI18n } from "@/lib/i18n/i18n-context";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -9,12 +9,14 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import {
   Award,
+  Calendar,
   CheckCircle2,
   Flame,
   Lock,
   Sparkles,
   Trophy,
-  Loader2
+  Loader2,
+  X
 } from "lucide-react";
 
 interface AchievementItemDto {
@@ -47,8 +49,23 @@ export default function AchievementsPage() {
 
   const [data, setData] = useState<AchievementsSummaryDto | null>(null);
   const [filter, setFilter] = useState<"all" | "unlocked" | "locked">("all");
+  const [selectedAch, setSelectedAch] = useState<AchievementItemDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selectedAch) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelectedAch(null);
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [selectedAch]);
 
   useEffect(() => {
     let active = true;
@@ -57,7 +74,7 @@ export default function AchievementsPage() {
         const res = await apiClient.get<AchievementsSummaryDto>("/api/achievements/my");
         if (active) setData(res.data);
       } catch (err: any) {
-        if (active) setError(err?.response?.data?.message || (isAr ? "تعذر تحميل الإنجازات." : "Failed to load achievements."));
+        if (active) setError(getApiErrorMessage(err, isAr ? "تعذر تحميل الإنجازات." : "Failed to load achievements."));
       } finally {
         if (active) setLoading(false);
       }
@@ -84,64 +101,71 @@ export default function AchievementsPage() {
   }
 
   return (
-    <div className="space-y-8 p-6 md:p-8 max-w-7xl mx-auto" dir={isAr ? "rtl" : "ltr"}>
-      <div>
-        <Badge variant="secondary" className="mb-2 bg-amber-500/10 text-amber-400">
-          <Trophy className="h-3.5 w-3.5 me-1.5" />
-          {isAr ? "سجل الإنجازات والأوسمة" : "Gamification & Achievements"}
-        </Badge>
-        <h1 className="text-3xl font-bold tracking-tight">
-          {isAr ? "إنجازاتك ونقاط الخبرة" : "Your Achievements & Streaks"}
-        </h1>
-        <p className="text-muted-foreground mt-1">
-          {isAr
-            ? "تُحتسب الأوسمة تلقائياً بناءً على إتقان الوحدات، نتائج الاختبارات، وسلسلة التعلّم اليومية."
-            : "Badges unlock automatically from verified unit completions, mastery quizzes, and active study streaks."}
-        </p>
-      </div>
+    <div className="space-y-7 pb-14" dir={isAr ? "rtl" : "ltr"}>
+      <header className="flex flex-col gap-4 pb-6 border-b border-white/[0.07] md:flex-row md:items-end md:justify-between">
+        <div className="space-y-1.5">
+          <div className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-300">
+            <Trophy className="h-3.5 w-3.5" />
+            {isAr ? "سجل الإنجازات والأوسمة" : "Gamification & Achievements"}
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+            {isAr ? "إنجازاتك ونقاط الخبرة" : "Your Achievements & Streaks"}
+          </h1>
+          <p className="text-sm text-zinc-400 max-w-2xl">
+            {isAr
+              ? "تُحتسب الأوسمة تلقائياً بناءً على إتقان الوحدات، نتائج الاختبارات، وسلسلة التعلّم اليومية."
+              : "Badges unlock automatically from verified unit completions, mastery quizzes, and active study streaks."}
+          </p>
+        </div>
+
+        <div className="flex items-baseline gap-2 rounded-xl border border-white/[0.08] bg-zinc-900/50 px-4 py-2.5 self-start md:self-auto shrink-0">
+          <span className="text-xs text-zinc-400">{isAr ? "نسبة الفتح:" : "Unlocked:"}</span>
+          <span className="text-lg font-bold text-amber-300 tabular-nums">
+            {data?.totalCount ? Math.round(((data.unlockedCount ?? 0) / data.totalCount) * 100) : 0}%
+          </span>
+        </div>
+      </header>
 
       {error && (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+        <div className="rounded-xl border border-rose-500/30 bg-rose-950/20 px-4 py-3 text-sm text-rose-300">
           {error}
         </div>
       )}
 
-      {/* Top Metrics */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Card className="border-white/10 bg-card/60">
-          <CardContent className="p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted-foreground">{isAr ? "الأوسمة المفتوحة" : "Unlocked Badges"}</p>
-              <p className="text-2xl font-bold mt-1">
-                {data?.unlockedCount ?? 0} / {data?.totalCount ?? 0}
-              </p>
-            </div>
-            <Award className="h-8 w-8 text-amber-400" />
-          </CardContent>
-        </Card>
+      {/* Top Metrics Strip */}
+      <section className="grid grid-cols-1 gap-0 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x rtl:sm:divide-x-reverse divide-white/[0.07] rounded-2xl border border-white/[0.08] bg-zinc-900/45">
+        <div className="p-4 sm:p-5 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs text-zinc-400">{isAr ? "الأوسمة المفتوحة" : "Unlocked Badges"}</p>
+            <p className="text-2xl font-bold mt-1 text-white tabular-nums">
+              {data?.unlockedCount ?? 0}{" "}
+              <span className="text-sm font-medium text-zinc-500">/ {data?.totalCount ?? 0}</span>
+            </p>
+          </div>
+          <Award className="h-5 w-5 text-amber-400 shrink-0" />
+        </div>
 
-        <Card className="border-white/10 bg-card/60">
-          <CardContent className="p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted-foreground">{isAr ? "مجموع XP" : "Total XP"}</p>
-              <p className="text-2xl font-bold mt-1">{(data?.totalXp ?? 0).toLocaleString()} XP</p>
-            </div>
-            <Sparkles className="h-8 w-8 text-indigo-400" />
-          </CardContent>
-        </Card>
+        <div className="p-4 sm:p-5 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs text-zinc-400">{isAr ? "مجموع XP" : "Total XP"}</p>
+            <p className="text-2xl font-bold mt-1 text-white tabular-nums">
+              {(data?.totalXp ?? 0).toLocaleString()} XP
+            </p>
+          </div>
+          <Sparkles className="h-5 w-5 text-indigo-400 shrink-0" />
+        </div>
 
-        <Card className="border-white/10 bg-card/60">
-          <CardContent className="p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted-foreground">{isAr ? "السلسلة الحالية / الأطول" : "Current / Longest Streak"}</p>
-              <p className="text-2xl font-bold mt-1">
-                {data?.currentStreak ?? 0} / {data?.longestStreak ?? 0} {isAr ? "يوم" : "days"}
-              </p>
-            </div>
-            <Flame className="h-8 w-8 text-orange-400" />
-          </CardContent>
-        </Card>
-      </div>
+        <div className="p-4 sm:p-5 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs text-zinc-400">{isAr ? "السلسلة الحالية / الأطول" : "Current / Longest Streak"}</p>
+            <p className="text-2xl font-bold mt-1 text-white tabular-nums">
+              {data?.currentStreak ?? 0} / {data?.longestStreak ?? 0}{" "}
+              <span className="text-sm font-medium text-zinc-400">{isAr ? "يوم" : "days"}</span>
+            </p>
+          </div>
+          <Flame className="h-5 w-5 text-orange-400 shrink-0" />
+        </div>
+      </section>
 
       {/* Filters */}
       <div className="flex flex-wrap gap-2">
@@ -171,13 +195,27 @@ export default function AchievementsPage() {
           return (
             <Card
               key={ach.id}
-              className={`border transition-colors ${
+              role="button"
+              tabIndex={0}
+              onClick={() => setSelectedAch(ach)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setSelectedAch(ach);
+                }
+              }}
+              className={`group relative overflow-hidden rounded-2xl border cursor-pointer transition-all duration-300 hover:-translate-y-1 ${
                 ach.unlocked
-                  ? "border-amber-500/40 bg-amber-950/10"
-                  : "border-white/10 bg-card/50"
+                  ? "border-amber-500/35 bg-gradient-to-br from-amber-950/20 via-neutral-900/70 to-neutral-950/90 hover:border-amber-400/60 hover:shadow-[0_16px_40px_-14px_rgba(245,158,11,0.32)]"
+                  : "border-white/10 bg-neutral-900/55 hover:border-indigo-400/40 hover:shadow-[0_16px_40px_-14px_rgba(99,102,241,0.28)]"
               }`}
             >
-              <CardHeader className="pb-3">
+              <div
+                className={`pointer-events-none absolute -top-12 -end-12 h-28 w-28 rounded-full blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300 ${
+                  ach.unlocked ? "bg-amber-500/20" : "bg-indigo-500/15"
+                }`}
+              />
+              <CardHeader className="relative pb-3">
                 <div className="flex items-center justify-between gap-2">
                   <Badge variant={ach.unlocked ? "success" : "outline"} className="gap-1">
                     {ach.unlocked ? <CheckCircle2 className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
@@ -187,32 +225,155 @@ export default function AchievementsPage() {
                     +{ach.xpReward} XP
                   </Badge>
                 </div>
-                <CardTitle className="text-lg mt-2">
+                <CardTitle className="text-lg mt-2 text-white group-hover:text-amber-200 transition-colors">
                   {isAr ? ach.titleAr : ach.name}
                 </CardTitle>
-                <CardDescription>
+                <CardDescription className="line-clamp-2">
                   {isAr ? ach.descriptionAr : ach.description}
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-2">
+              <CardContent className="relative space-y-2">
                 <div className="flex justify-between text-xs text-muted-foreground">
                   <span>{isAr ? "التقدم" : "Progress"}</span>
-                  <span>
+                  <span className="tabular-nums">
                     {Math.min(ach.currentProgress, ach.threshold)} / {ach.threshold}
                   </span>
                 </div>
                 <Progress value={pct} className="h-2" />
-                {ach.unlocked && ach.earnedAt && (
-                  <p className="text-[11px] text-emerald-400 pt-1">
-                    {isAr ? "اكتُسب في: " : "Earned on "}
-                    {new Date(ach.earnedAt).toLocaleDateString()}
-                  </p>
-                )}
+                <div className="flex items-center justify-between pt-1">
+                  {ach.unlocked && ach.earnedAt ? (
+                    <p className="text-[11px] text-emerald-400">
+                      {isAr ? "اكتُسب في: " : "Earned on "}
+                      {new Date(ach.earnedAt).toLocaleDateString()}
+                    </p>
+                  ) : (
+                    <span className="text-[11px] text-neutral-500">
+                      {isAr ? `${pct}% مكتمل` : `${pct}% completed`}
+                    </span>
+                  )}
+                  <span className="text-[11px] text-indigo-300/80 group-hover:text-indigo-300 transition-colors">
+                    {isAr ? "عرض التفاصيل" : "Details"}
+                  </span>
+                </div>
               </CardContent>
             </Card>
           );
         })}
       </div>
+
+      {/* Achievement Detail Modal (Scrollable + Click-Outside Dismiss) */}
+      {selectedAch && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md overflow-y-auto p-4 sm:p-6 animate-in fade-in duration-150"
+          onClick={() => setSelectedAch(null)}
+        >
+          <div className="min-h-full flex items-center justify-center">
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              className={`relative w-full max-w-md max-h-[88vh] flex flex-col overflow-hidden rounded-3xl border shadow-[0_32px_90px_rgba(0,0,0,0.85)] bg-neutral-950/95 ${
+                selectedAch.unlocked ? "border-amber-400/40" : "border-white/15"
+              }`}
+            >
+              <div className="pointer-events-none absolute -top-20 start-1/2 -translate-x-1/2 h-44 w-44 rounded-full blur-3xl bg-amber-500/15" />
+
+              <div className="shrink-0 flex items-center justify-between px-6 pt-5 pb-3 border-b border-white/10">
+                <Badge variant={selectedAch.unlocked ? "success" : "outline"} className="gap-1.5 text-xs">
+                  {selectedAch.unlocked ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                  {selectedAch.category}
+                </Badge>
+                <button
+                  type="button"
+                  onClick={() => setSelectedAch(null)}
+                  className="p-1.5 rounded-xl text-neutral-400 hover:text-white hover:bg-white/10 transition-colors"
+                  aria-label="Close modal"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-5 text-center [scrollbar-width:thin]">
+                <div
+                  className={`mx-auto h-20 w-20 rounded-3xl flex items-center justify-center border shadow-xl ${
+                    selectedAch.unlocked
+                      ? "bg-gradient-to-br from-amber-500/25 to-orange-500/15 border-amber-400/40 text-amber-300 shadow-amber-950/50"
+                      : "bg-white/[0.04] border-white/10 text-neutral-400"
+                  }`}
+                >
+                  {selectedAch.unlocked ? <Trophy className="h-10 w-10" /> : <Award className="h-10 w-10 opacity-60" />}
+                </div>
+
+                <div className="space-y-2">
+                  <h2 className="text-2xl font-black text-white leading-snug">
+                    {isAr ? selectedAch.titleAr : selectedAch.name}
+                  </h2>
+                  <p className="text-sm text-neutral-300 leading-relaxed">
+                    {isAr ? selectedAch.descriptionAr : selectedAch.description}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 text-start">
+                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3.5">
+                    <p className="text-[11px] text-neutral-400">{isAr ? "المكافأة" : "XP Reward"}</p>
+                    <p className="text-lg font-black text-indigo-300 mt-0.5">+{selectedAch.xpReward} XP</p>
+                  </div>
+                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3.5">
+                    <p className="text-[11px] text-neutral-400">{isAr ? "الحالة" : "Status"}</p>
+                    <p className={`text-sm font-bold mt-1 ${selectedAch.unlocked ? "text-emerald-400" : "text-amber-300"}`}>
+                      {selectedAch.unlocked ? (isAr ? "مكتمل ومفتوح" : "Unlocked") : isAr ? "قيد الإنجاز" : "In Progress"}
+                    </p>
+                  </div>
+                </div>
+
+                {(() => {
+                  const pct =
+                    selectedAch.threshold > 0
+                      ? Math.min(100, Math.round((selectedAch.currentProgress / selectedAch.threshold) * 100))
+                      : 0;
+                  const remaining = Math.max(0, selectedAch.threshold - selectedAch.currentProgress);
+                  return (
+                    <div className="rounded-2xl border border-white/10 bg-black/40 p-4 space-y-2.5 text-start">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-neutral-300 font-medium">
+                          {isAr ? "تقدم المتطلب" : "Requirement Progress"}
+                        </span>
+                        <span className="font-mono font-bold text-white tabular-nums">
+                          {Math.min(selectedAch.currentProgress, selectedAch.threshold)} / {selectedAch.threshold} ({pct}%)
+                        </span>
+                      </div>
+                      <Progress value={pct} className="h-2.5" />
+                      {selectedAch.unlocked && selectedAch.earnedAt ? (
+                        <div className="flex items-center gap-1.5 text-xs text-emerald-400 pt-1">
+                          <Calendar className="h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            {isAr ? "تاريخ الحصول: " : "Unlocked on "}
+                            {new Date(selectedAch.earnedAt).toLocaleDateString()}
+                          </span>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-neutral-400 pt-1">
+                          {isAr
+                            ? `متبقي لك ${remaining} لإتمام هذا الوسام وربح +${selectedAch.xpReward} XP.`
+                            : `${remaining} remaining to unlock this badge and earn +${selectedAch.xpReward} XP.`}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                <Button
+                  type="button"
+                  onClick={() => setSelectedAch(null)}
+                  className="w-full rounded-xl bg-white/10 hover:bg-white/15 text-white border border-white/10"
+                >
+                  {isAr ? "إغلاق" : "Close"}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

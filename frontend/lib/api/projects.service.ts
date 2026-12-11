@@ -35,6 +35,22 @@ export interface SubmitProjectPayload {
   notes?: string;
 }
 
+export interface ProjectLinkValidationResultDto {
+  isValidUrl: boolean;
+  isReachable: boolean;
+  matchesTargetProject: boolean;
+  matchScore: number;
+  verdict: "verified" | "partial" | "mismatch" | "unreachable" | "invalid_url" | string;
+  repoFullName?: string | null;
+  detectedLanguage?: string | null;
+  detectedDescription?: string | null;
+  explanationEn: string;
+  explanationAr: string;
+  usedLiveAi: boolean;
+  matchedSignals: string[];
+  missingSignals: string[];
+}
+
 export const ProjectsService = {
   getPublished: async (): Promise<ProjectSummaryDto[]> => {
     const res = await apiClient.get<ProjectSummaryDto[]>("/api/projects");
@@ -48,6 +64,11 @@ export const ProjectsService = {
 
   getMySubmissions: async (): Promise<ProjectSubmissionDto[]> => {
     const res = await apiClient.get<ProjectSubmissionDto[]>("/api/projects/my-submissions");
+    return res.data;
+  },
+
+  validateLink: async (projectId: string, payload: SubmitProjectPayload): Promise<ProjectLinkValidationResultDto> => {
+    const res = await apiClient.post<ProjectLinkValidationResultDto>(`/api/projects/${projectId}/validate-link`, payload);
     return res.data;
   },
 

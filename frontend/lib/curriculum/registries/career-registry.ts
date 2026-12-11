@@ -212,6 +212,180 @@ export const CAREER_QUESTIONS: CareerPreferenceQuestion[] = [
         signals: { cybersecurity: 3, systems_programming: 2 }
       }
     ]
+  },
+  {
+    id: "q-debugging-style",
+    questionText: {
+      en: "A sudden production bug hits at peak load. What investigation instinct kicks in first for you?",
+      ar: "عند وقوع عطل مفاجئ في بيئة الإنتاج تحت ضغط عالٍ، أي أسلوب تتبع تستمتع به أولاً؟"
+    },
+    options: [
+      {
+        id: "opt-dbg-dom",
+        text: { en: "Inspecting browser DevTools, state rerenders, layout shifts, and UI traces.", ar: "فحص أدوات المتصفح وتتبع إعادة تصيير الحالة وسلاسة التفاعل." },
+        signals: { frontend: 3, mobile: 2 }
+      },
+      {
+        id: "opt-dbg-logs",
+        text: { en: "Tracing slow SQL explain plans, deadlocks, cache misses, and API spans.", ar: "تتبع بطء استعلامات SQL وحالات التنافس وأعطال الكاش وتتبع الطلبات." },
+        signals: { backend: 3, data_engineering: 2, devops: 1 }
+      },
+      {
+        id: "opt-dbg-packets",
+        text: { en: "Capturing raw TCP packets, checking TLS handshakes, or auditing kernel syscalls.", ar: "تحليل حزم TCP والتقاط اتصالات الشبكة ومراجعة استدعاءات النواة." },
+        signals: { cybersecurity: 3, devops: 2, systems_programming: 2 }
+      },
+      {
+        id: "opt-dbg-frame",
+        text: { en: "Profiling CPU frame budgets, memory leaks, and thread allocations.", ar: "قياس زمن الإطار في المعالج واكتشاف تسربات الذاكرة وتوزيع الخيوط." },
+        signals: { systems_programming: 3, game_development: 3 }
+      }
+    ]
+  },
+  {
+    id: "q-favorite-cs-pillar",
+    questionText: {
+      en: "Which foundational Computer Science subject felt naturally clearest and most rewarding to you?",
+      ar: "أي ركيزة من ركائز علوم الحاسوب التأسيسية تشعر أنها الأقرب لطريقة تفكيرك؟"
+    },
+    options: [
+      {
+        id: "opt-cs-algos",
+        text: { en: "Graph algorithms, dynamic programming, probability, and mathematical proofs.", ar: "خوارزميات الرسوم البيانية، البرمجة الديناميكية، والاحتمالات والبراهين." },
+        signals: { ai_ml: 3, game_development: 2, backend: 1 }
+      },
+      {
+        id: "opt-cs-db-arch",
+        text: { en: "Relational schema modeling, B+Tree indexes, ACID guarantees, and system design.", ar: "نمذجة الجداول العلائقية، فهارس B+Tree، وضمانات المعاملات وتصميم الأنظمة." },
+        signals: { backend: 3, data_engineering: 3 }
+      },
+      {
+        id: "opt-cs-os-net",
+        text: { en: "Virtual memory paging, CPU scheduling, multi-threading, and socket networking.", ar: "الذاكرة الافتراضية، جدولة المعالج، تعدد الخيوط، وبرمجة الشبكات." },
+        signals: { systems_programming: 3, devops: 2, cybersecurity: 2 }
+      },
+      {
+        id: "opt-cs-oop-ux",
+        text: { en: "Clean component design, interactive graphics, and intuitive human workflows.", ar: "تصميم المكونات النظيف، المحاكيات التفاعلية، وتدفقات المستخدم الذكية." },
+        signals: { frontend: 3, mobile: 2, game_development: 2 }
+      }
+    ]
+  },
+  {
+    id: "q-team-contribution",
+    questionText: {
+      en: "In a 5-person product launch team, which responsibility would you happily volunteer to own?",
+      ar: "في فريق من 5 مهندسين لإطلاق منتج جديد، أي مسؤولية تتطوع لتوليها بحماس؟"
+    },
+    options: [
+      {
+        id: "opt-own-polish",
+        text: { en: "Owning the design system, accessibility, responsiveness, and mobile polish.", ar: "تولي نظام التصميم، التجاوب على الشاشات، وتجربة الاستخدام الكاملة." },
+        signals: { frontend: 3, mobile: 3 }
+      },
+      {
+        id: "opt-own-core-api",
+        text: { en: "Architecting authentication, payment integrity, queues, and core REST endpoints.", ar: "بناء المصادقة وسلامة المدفوعات والطوابير ونقاط النهاية الأساسية." },
+        signals: { backend: 3, cybersecurity: 1 }
+      },
+      {
+        id: "opt-own-pipeline",
+        text: { en: "Setting up Docker, CI/CD automated gates, zero-downtime deploys, and alerts.", ar: "إعداد الحاويات، اختبارات CI الآلية، النشر الصفري للتوقف، وأنظمة المراقبة." },
+        signals: { devops: 3, backend: 1 }
+      },
+      {
+        id: "opt-own-data-ml",
+        text: { en: "Designing ETL data pipelines, dashboards, and recommendation/ranking intelligence.", ar: "تصميم خطوط تغذية البيانات ولوحات التحليل ومحركات التوصية الذكية." },
+        signals: { data_engineering: 3, ai_ml: 3 }
+      }
+    ]
+  },
+  {
+    id: "q-tradeoff-instinct",
+    questionText: {
+      en: "Every engineering trade-off forces a priority. Which quality do you obsess over protecting first?",
+      ar: "كل قرار هندسي يفرض أولوية واضحة. أي جودة تدافع عنها بأقصى اهتمام؟"
+    },
+    options: [
+      {
+        id: "opt-tr-speed-ui",
+        text: { en: "Sub-100ms perceived speed, smooth 60fps transitions, and clear user ergonomics.", ar: "استجابة لحظية للواجهة وسلاسة حركة 60 إطارا ووضوح للمستخدم." },
+        signals: { frontend: 2, mobile: 2, game_development: 3 }
+      },
+      {
+        id: "opt-tr-consistency",
+        text: { en: "Zero data corruption, strict ACID invariants, and resilient scale under load.", ar: "منع فقدان البيانات، التزامات ACID الصارمة، والصمود تحت ذروات الضغط." },
+        signals: { backend: 3, data_engineering: 2 }
+      },
+      {
+        id: "opt-tr-security",
+        text: { en: "Zero-trust boundaries, encrypted keys, least privilege, and attack resilience.", ar: "عزل الصلاحيات، مبدأ الثقة الصفرية، حماية الأسرار، ومنع الاختراقات." },
+        signals: { cybersecurity: 3, devops: 2 }
+      },
+      {
+        id: "opt-tr-efficiency",
+        text: { en: "Minimal RAM bytes, zero GC pauses, and deterministic hardware utilization.", ar: "أقل استهلاك للذاكرة، تفادي توقفات جامع القمامة، وأقصى استغلال للعتاد." },
+        signals: { systems_programming: 3, game_development: 2 }
+      }
+    ]
+  },
+  {
+    id: "q-data-relationship",
+    questionText: {
+      en: "How do you enjoy working with data inside software projects?",
+      ar: "كيف تفضّل التعامل مع البيانات داخل مشاريعك البرمجية؟"
+    },
+    options: [
+      {
+        id: "opt-data-model",
+        text: { en: "Normalizing entities, indexing massive tables, and running SQL analytics.", ar: "تطبيع الكيانات، فهرسة الجداول الضخمة، وتحليلات SQL المتقدمة." },
+        signals: { data_engineering: 3, backend: 2 }
+      },
+      {
+        id: "opt-data-train",
+        text: { en: "Cleaning messy datasets, engineering features, and training predictive models.", ar: "تنقية البيانات الخام واستخراج السمات وتدريب نماذج التنبؤ." },
+        signals: { ai_ml: 3, data_engineering: 2 }
+      },
+      {
+        id: "opt-data-viz",
+        text: { en: "Transforming API responses into intuitive interactive charts and mobile feeds.", ar: "تحويل البيانات لرسوم بيانية تفاعلية وقوائم سلسة في المتصفح والهاتف." },
+        signals: { frontend: 3, mobile: 2 }
+      },
+      {
+        id: "opt-data-stream",
+        text: { en: "Packing binary structs, ring buffers, and high-speed network telemetry logs.", ar: "تعبئة الهياكل الثنائية والمخازن الدائرية وسجلات الشبكة فائقة السرعة." },
+        signals: { systems_programming: 3, devops: 2, cybersecurity: 1 }
+      }
+    ]
+  },
+  {
+    id: "q-dream-artifact",
+    questionText: {
+      en: "Six months from now, which flagship portfolio project would make you proudest to showcase?",
+      ar: "بعد 6 أشهر، أي مشروع بارز في معرض أعمالك سيجعلك الأكثر فخراً لعرضه؟"
+    },
+    options: [
+      {
+        id: "opt-proj-cloud",
+        text: { en: "A fault-tolerant distributed API & containerized microservice platform.", ar: "منصة واجهات موزعة تتحمل الأعطال وتعمل بحاويات سحابية منظمة." },
+        signals: { backend: 3, devops: 3 }
+      },
+      {
+        id: "opt-proj-ai",
+        text: { en: "An intelligent recommendation or vision/NLP system backed by real metrics.", ar: "نظام ذكاء اصطناعي للتوصية أو فهم النصوص مدعوم بمقاييس تقييم دقيقة." },
+        signals: { ai_ml: 3, data_engineering: 1 }
+      },
+      {
+        id: "opt-proj-security-os",
+        text: { en: "A custom OS scheduler/mini-kernel, network scanner, or security audit toolkit.", ar: "نواة مصغرة، مجدول عمليات، أو أداة تدقيق أمني وفحص للشبكات." },
+        signals: { systems_programming: 2, cybersecurity: 3 }
+      },
+      {
+        id: "opt-proj-app-game",
+        text: { en: "A sleek cross-platform app, design workbench, or interactive 2D/3D engine.", ar: "تطبيق هاتف أنيق، أو منصة ويب تفاعلية، أو محرك ألعاب ثنائي/ثلاثي الأبعاد." },
+        signals: { mobile: 2, frontend: 2, game_development: 3 }
+      }
+    ]
   }
 ];
 

@@ -11,11 +11,13 @@ import { QUESTION_SESSION_MAP_V2 } from "../../../assessment/data/expanded-v2";
 import { SESSION_DEPTH_PART1 } from "./session-depth-part1";
 import { SESSION_DEPTH_PART2 } from "./session-depth-part2";
 import { SESSION_DEPTH_PART3 } from "./session-depth-part3";
+import { SESSION_DEPTH_PART4 } from "./session-depth-part4";
 
 const SESSION_DEPTH_BY_ID = {
   ...SESSION_DEPTH_PART1,
   ...SESSION_DEPTH_PART2,
-  ...SESSION_DEPTH_PART3
+  ...SESSION_DEPTH_PART3,
+  ...SESSION_DEPTH_PART4
 };
 
 export const requireUnit = (unitId: string): PrerequisiteRule => ({
