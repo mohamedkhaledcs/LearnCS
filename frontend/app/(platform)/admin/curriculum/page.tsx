@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { apiClient } from "@/lib/api/client";
+import { cn } from "@/lib/utils/utils";
 import { useAuth } from "@/lib/auth/auth-context";
 import { useI18n } from "@/lib/i18n/i18n-context";
 import { pickLocalized } from "@/lib/i18n/platform-labels";
@@ -22,9 +23,7 @@ import {
   AlertTriangle,
   Layers,
   GitBranch,
-  ChevronDown,
-  ArrowUp,
-  ArrowDown
+  ChevronDown
 } from "lucide-react";
 
 interface AdminSectionDto {
@@ -167,9 +166,8 @@ export default function AdminCurriculumPage() {
   const [selectedCreateUnitIds, setSelectedCreateUnitIds] = useState<string[]>([]);
   const [confirmDeletePath, setConfirmDeletePath] = useState<AdminPathDto | null>(null);
 
-  // Floating Right Quick-Jump navigation active tracking & scrub value
+  // Floating Right Wayfinding active tracking (homepage ScrollWayfinding style)
   const [activeAnchorId, setActiveAnchorId] = useState<string>("");
-  const [scrollPct, setScrollPct] = useState(0);
 
   // Path editor modal
   const [editPath, setEditPath] = useState<AdminPathDto | null>(null);
@@ -640,11 +638,6 @@ export default function AdminCurriculumPage() {
 
   useEffect(() => {
     const onScroll = () => {
-      const doc = document.documentElement;
-      const scrollTop = window.scrollY || doc.scrollTop;
-      const maxScroll = Math.max(1, doc.scrollHeight - window.innerHeight);
-      setScrollPct(Math.min(100, Math.max(0, Math.round((scrollTop / maxScroll) * 100))));
-
       let current = jumpAnchors[0]?.anchorId || "";
       for (const a of jumpAnchors) {
         const el = document.getElementById(a.anchorId);
@@ -666,13 +659,6 @@ export default function AdminCurriculumPage() {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const handleScrubChange = (pct: number) => {
-    setScrollPct(pct);
-    const doc = document.documentElement;
-    const maxScroll = Math.max(1, doc.scrollHeight - window.innerHeight);
-    window.scrollTo({ top: (pct / 100) * maxScroll, behavior: "auto" });
-  };
-
   if (loading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
@@ -682,76 +668,50 @@ export default function AdminCurriculumPage() {
   }
 
   return (
-    <div id="cms-top" className="relative space-y-6 pb-16" dir={isAr ? "rtl" : "ltr"}>
-      {/* Floating Right-Hand Quick-Jump Dot Rail + Scrubber Slider */}
+    <div id="cms-top" className="relative space-y-6 pb-16 xl:pe-14" dir={isAr ? "rtl" : "ltr"}>
+      {/* Minimalist Right-Edge Wayfinding Bars (matches homepage ScrollWayfinding) */}
       {jumpAnchors.length > 0 && (
         <aside
           aria-label="Quick topic navigation"
-          className="fixed right-3 top-1/2 -translate-y-1/2 z-40 hidden xl:flex items-center gap-2 rounded-2xl border border-white/15 bg-zinc-950/90 backdrop-blur-md p-2.5 shadow-2xl"
+          className="fixed right-4 top-1/2 -translate-y-1/2 z-30 hidden xl:flex flex-col items-end gap-3 pointer-events-none max-h-[78vh] overflow-y-auto [scrollbar-width:none]"
         >
-          <div className="flex flex-col items-end gap-1.5 max-h-[60vh] overflow-y-auto px-1 [scrollbar-width:thin]">
-            <button
-              type="button"
-              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-              title="Top"
-              className="p-1 text-zinc-400 hover:text-white transition-colors"
-            >
-              <ArrowUp className="h-3.5 w-3.5" />
-            </button>
-
-            {jumpAnchors.map((item) => {
-              const isAct = activeAnchorId === item.anchorId;
-              return (
+          {jumpAnchors.map((item, idx) => {
+            const isAct = activeAnchorId === item.anchorId;
+            const num = String(idx + 1).padStart(2, "0");
+            return (
+              <div
+                key={item.anchorId}
+                className="group flex items-center justify-end gap-2.5 transition-all duration-300 pointer-events-none"
+              >
+                <span
+                  className={cn(
+                    "pointer-events-none text-[10px] font-mono tracking-widest uppercase whitespace-nowrap transition-all duration-300 px-2 py-0.5 rounded",
+                    isAct
+                      ? "text-indigo-300 bg-neutral-950/75 backdrop-blur-sm opacity-100 translate-x-0"
+                      : "text-neutral-300 bg-neutral-950/90 backdrop-blur-sm border border-white/10 opacity-0 translate-x-3 group-hover:opacity-100 group-hover:translate-x-0"
+                  )}
+                >
+                  {num} {item.label}
+                </span>
                 <button
-                  key={item.anchorId}
                   type="button"
                   onClick={() => scrollToAnchor(item.anchorId)}
+                  aria-label={`Scroll to ${item.label}`}
                   title={item.label}
-                  className="group flex items-center gap-2 py-0.5 text-end"
+                  className="pointer-events-auto px-1.5 py-0.5 flex items-center justify-end cursor-pointer focus:outline-none"
                 >
                   <span
-                    className={`max-w-[130px] truncate text-[10px] transition-all ${
+                    className={cn(
+                      "w-1 transition-all duration-300 rounded-full block",
                       isAct
-                        ? "text-indigo-300 font-semibold opacity-100"
-                        : "text-zinc-500 opacity-0 group-hover:opacity-100"
-                    }`}
-                  >
-                    {item.label}
-                  </span>
-                  <span
-                    className={`h-2.5 w-2.5 rounded-full border transition-all shrink-0 ${
-                      isAct
-                        ? "bg-indigo-400 border-indigo-200 scale-125 shadow-sm shadow-indigo-500/60"
-                        : "bg-zinc-800 border-zinc-500 group-hover:bg-indigo-500/60 group-hover:border-indigo-300"
-                    }`}
+                        ? "h-7 bg-indigo-500 shadow-[0_0_12px_rgba(99,102,241,0.85)]"
+                        : "h-2 bg-neutral-700 group-hover:h-4 group-hover:bg-neutral-500"
+                    )}
                   />
                 </button>
-              );
-            })}
-
-            <button
-              type="button"
-              onClick={() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" })}
-              title="Bottom"
-              className="p-1 text-zinc-400 hover:text-white transition-colors"
-            >
-              <ArrowDown className="h-3.5 w-3.5" />
-            </button>
-          </div>
-
-          <div className="flex flex-col items-center justify-center h-40 w-5 border-s border-white/10 ps-1.5">
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={scrollPct}
-              onChange={(e) => handleScrubChange(Number(e.target.value))}
-              aria-label="Scroll scrubber"
-              style={{ writingMode: "vertical-lr" }}
-              className="h-32 w-2 cursor-pointer accent-indigo-500"
-            />
-            <span className="text-[9px] text-zinc-500 tabular-nums mt-1">{scrollPct}%</span>
-          </div>
+              </div>
+            );
+          })}
         </aside>
       )}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">

@@ -379,11 +379,10 @@ export default function UnitLearningPage() {
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto" dir={isAr ? "rtl" : "ltr"}>
-      {/* Hero Unit Workspace Header */}
-      <div className="relative overflow-hidden rounded-3xl border border-indigo-500/20 bg-gradient-to-br from-indigo-950/55 via-slate-950/90 to-cyan-950/30 p-6 md:p-8 shadow-2xl space-y-6">
-        <div className="pointer-events-none absolute -top-24 -end-20 h-64 w-64 rounded-full bg-indigo-500/15 blur-3xl" />
-        <div className="relative flex flex-wrap items-center justify-between gap-3">
-          <Button asChild variant="ghost" size="sm" className="px-2 text-slate-300 hover:text-white hover:bg-white/10">
+      {/* Clean Architectural Unit Header */}
+      <div className="rounded-2xl border border-white/10 bg-zinc-950/90 p-6 md:p-7 shadow-xl space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Button asChild variant="ghost" size="sm" className="px-2 text-zinc-300 hover:text-white hover:bg-white/[0.06]">
             <Link href={pathId ? `/roadmap?path=${pathId}` : "/roadmap"}>
               <ArrowLeft className="h-4 w-4 me-1.5 rtl:rotate-180" />
               {isAr ? "العودة إلى خريطة التعلم" : "Back to Roadmap"}
@@ -392,19 +391,19 @@ export default function UnitLearningPage() {
 
           <div className="flex flex-wrap items-center gap-2">
             {unit.concept && (
-              <Badge variant="outline" className="text-xs bg-white/5 border-white/15">
+              <Badge variant="outline" className="text-xs bg-white/[0.03] border-white/10 text-zinc-300">
                 {unit.concept.domain}
               </Badge>
             )}
             <Badge variant="secondary" className="text-xs">
               {isAr ? diffLabel.ar : diffLabel.en}
             </Badge>
-            <Badge variant="outline" className="text-xs gap-1 bg-white/5 border-white/15">
+            <Badge variant="outline" className="text-xs gap-1 bg-white/[0.03] border-white/10">
               <Clock className="h-3 w-3 text-cyan-300" />
               {unit.estimatedMinutes} {isAr ? "د" : "min"}
             </Badge>
             {hasSessions && (
-              <Badge variant="outline" className="text-xs bg-indigo-500/10 border-indigo-400/30 text-indigo-200">
+              <Badge variant="outline" className="text-xs bg-indigo-500/10 border-indigo-400/30 text-indigo-300">
                 {unit.sessions.length} {isAr ? "جلسات" : "Sessions"}
               </Badge>
             )}
@@ -424,25 +423,25 @@ export default function UnitLearningPage() {
 
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2 max-w-3xl">
-            <h1 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-white">
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
               {pickLocalized(unit.title, lang)}
             </h1>
-            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+            <p className="text-sm sm:text-base text-zinc-400 leading-relaxed">
               {pickLocalized(unit.description, lang)}
             </p>
           </div>
 
-          <div className="flex items-center gap-4 rounded-2xl border border-white/10 bg-black/40 p-4 shrink-0 self-start lg:self-center">
+          <div className="flex items-center gap-4 rounded-xl border border-white/10 bg-zinc-900/60 p-4 shrink-0 self-start lg:self-center">
             <UnitProgressRing percent={secProgress} />
             <div className="space-y-0.5 text-xs">
-              <p className="uppercase tracking-wider text-slate-400 font-semibold">
+              <p className="uppercase tracking-wider text-zinc-400 font-semibold">
                 {isAr ? "تقدّم الوحدة" : "Unit Progress"}
               </p>
               <p className="text-sm font-bold text-white tabular-nums">
-                {completedSections} / {totalSections} {isAr ? "أقسام" : "sections"}
+                {completedSections} / {totalSections} {isAr ? "فصول" : "chapters"}
               </p>
               {hasSessions && (
-                <p className="text-slate-400 tabular-nums">
+                <p className="text-zinc-400 tabular-nums">
                   {unit.sessions.filter((s) => s.isCompleted).length} / {unit.sessions.length}{" "}
                   {isAr ? "جلسات مكتملة" : "sessions complete"}
                 </p>
@@ -458,14 +457,14 @@ export default function UnitLearningPage() {
 
         {/* Unit Objectives Banner */}
         {objectiveItems.length > 0 && (
-          <div className="rounded-2xl border border-white/10 bg-black/30 p-4">
+          <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
             <p className="text-xs font-semibold uppercase tracking-wider text-indigo-300 mb-2 flex items-center gap-1.5">
               <ListChecks className="h-3.5 w-3.5" />
               {isAr ? "ستخرج من هذه الوحدة متقناً لـ:" : "What You Will Master in This Unit"}
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
               {objectiveItems.map((obj, i) => (
-                <div key={i} className="flex items-start gap-2 text-xs sm:text-sm text-slate-200">
+                <div key={i} className="flex items-start gap-2 text-xs sm:text-sm text-zinc-200">
                   <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
                   <span>{obj}</span>
                 </div>
@@ -701,7 +700,7 @@ export default function UnitLearningPage() {
 }
 
 /* ===================================================================
-   SESSION-BASED VIEW: Interactive Stepper + 2-Col Study Workspace
+   SESSION-BASED VIEW: Clean Focused Studio (Homepage-Inspired Calm)
    =================================================================== */
 
 function SessionBasedView({
@@ -733,322 +732,373 @@ function SessionBasedView({
   allSessionsPassed: boolean;
   allRequiredSectionsComplete: boolean;
 }) {
-  const [expandedSessions, setExpandedSessions] = useState<Set<number>>(() => new Set([activeSessionIdx]));
+  const safeSessIdx = Math.max(0, Math.min(unit.sessions.length - 1, activeSessionIdx));
+  const currentSession = unit.sessions[safeSessIdx];
+  const currentSections = currentSession?.sections || [];
+  const safeSecIdx = Math.max(0, Math.min(currentSections.length - 1, activeSecIdx));
+  const activeSection = currentSections[safeSecIdx] ?? null;
 
-  useEffect(() => {
-    setExpandedSessions((prev) => {
-      if (prev.has(activeSessionIdx)) return prev;
-      return new Set([...prev, activeSessionIdx]);
-    });
-  }, [activeSessionIdx]);
+  if (!currentSession) return null;
 
-  const toggleSession = (idx: number) => {
-    setExpandedSessions((prev) => {
-      const next = new Set(prev);
-      if (next.has(idx)) next.delete(idx);
-      else next.add(idx);
-      return next;
-    });
-  };
+  const sessCompleted = currentSections.filter((s) => s.isCompleted).length;
+  const sessTotal = currentSections.length;
+  const sessPct = sessTotal > 0 ? Math.round((sessCompleted / sessTotal) * 100) : 0;
+  const sessRequiredComplete = currentSections.filter((s) => s.isRequired).every((s) => s.isCompleted);
+  const sessDone = currentSession.isCompleted && (!currentSession.requiresAssessment || currentSession.assessmentPassed);
+  const sessObjectives = (isAr ? currentSession.objectives?.ar : currentSession.objectives?.en) || [];
+  const sessRefs = currentSession.externalReferences || [];
 
-  const activeSession = unit.sessions[activeSessionIdx];
-  const activeSection = activeSession?.sections[activeSecIdx] ?? null;
+  const firstUnlockedIncompleteIdx = unit.sessions.findIndex(
+    (s) => s.isUnlocked && !(s.isCompleted && (!s.requiresAssessment || s.assessmentPassed))
+  );
 
   return (
     <div className="space-y-6">
-      {/* Quick Session Stepper Bar */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      {/* 1. Horizontal Track of Session Stepper Cards (Zero Stacked Clutter) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {unit.sessions.map((ss, idx) => {
-          const isCurr = idx === activeSessionIdx;
+          const isCurr = idx === safeSessIdx;
           const isDone = ss.isCompleted && (!ss.requiresAssessment || ss.assessmentPassed);
+          const sDoneCount = ss.sections.filter((s) => s.isCompleted).length;
+          const sTotalCount = ss.sections.length;
+          const sPct = sTotalCount > 0 ? Math.round((sDoneCount / sTotalCount) * 100) : 0;
+
           return (
             <button
-              key={`stepper-${ss.id}`}
+              key={ss.id}
               type="button"
-              onClick={() => {
-                setExpandedSessions((prev) => new Set([...prev, idx]));
-                if (ss.isUnlocked) selectSection(idx, 0);
-                setTimeout(() => {
-                  document.getElementById(`session-card-${ss.id}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-                }, 60);
-              }}
-              className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-all shrink-0 ${
+              onClick={() => selectSection(idx, 0)}
+              className={`group relative overflow-hidden rounded-2xl border p-4 text-start transition-all duration-200 flex flex-col justify-between gap-3 ${
                 isCurr
-                  ? "border-indigo-400/60 bg-indigo-500/20 text-white shadow-sm shadow-indigo-500/20"
+                  ? "border-indigo-400/60 bg-zinc-900/95 shadow-lg shadow-indigo-950/20"
                   : isDone
-                    ? "border-emerald-500/35 bg-emerald-950/20 text-emerald-300 hover:border-emerald-400/50"
+                    ? "border-emerald-500/30 bg-zinc-950/85 hover:border-emerald-400/50"
                     : ss.isUnlocked
-                      ? "border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25"
-                      : "border-white/5 bg-white/[0.01] text-slate-500"
+                      ? "border-white/10 bg-zinc-950/80 hover:border-white/25 hover:bg-zinc-900/60"
+                      : "border-white/5 bg-zinc-950/50 opacity-75 hover:opacity-95"
               }`}
             >
-              {!ss.isUnlocked ? (
-                <Lock className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-              ) : isDone ? (
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-              ) : (
-                <span className="h-4 w-4 rounded-full bg-indigo-500/25 text-indigo-200 flex items-center justify-center text-[10px] font-bold">
-                  {idx + 1}
-                </span>
-              )}
-              <span className="max-w-[180px] truncate">{pickLocalized(ss.title, lang)}</span>
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {!ss.isUnlocked ? (
+                    <span className="h-7 w-7 rounded-lg bg-zinc-900 border border-amber-500/30 flex items-center justify-center shrink-0">
+                      <Lock className="h-3.5 w-3.5 text-amber-400" />
+                    </span>
+                  ) : isDone ? (
+                    <span className="h-7 w-7 rounded-lg bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center shrink-0">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                    </span>
+                  ) : (
+                    <span
+                      className={`h-7 w-7 rounded-lg border flex items-center justify-center text-xs font-bold shrink-0 ${
+                        isCurr
+                          ? "bg-indigo-600 border-indigo-400 text-white"
+                          : "bg-white/[0.04] border-white/10 text-zinc-300"
+                      }`}
+                    >
+                      {String(idx + 1).padStart(2, "0")}
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+                      {isAr ? `الجلسة ${idx + 1}` : `Session ${String(idx + 1).padStart(2, "0")}`}
+                    </div>
+                    <h3 className={`text-sm font-bold leading-snug line-clamp-2 ${isCurr ? "text-white" : "text-zinc-200"}`}>
+                      {pickLocalized(ss.title, lang)}
+                    </h3>
+                  </div>
+                </div>
+
+                {isCurr && (
+                  <span className="h-2 w-2 rounded-full bg-indigo-400 shrink-0 mt-1.5" />
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] text-zinc-400 tabular-nums">
+                  <span>
+                    {sDoneCount}/{sTotalCount} {isAr ? "فصول" : "chapters"} • {ss.estimatedMinutes}{isAr ? "د" : "m"}
+                  </span>
+                  <span
+                    className={
+                      isDone
+                        ? "text-emerald-400 font-medium"
+                        : !ss.isUnlocked
+                          ? "text-amber-300"
+                          : isCurr
+                            ? "text-indigo-300 font-medium"
+                            : "text-zinc-400"
+                    }
+                  >
+                    {isDone
+                      ? (isAr ? "مكتملة" : "Passed")
+                      : !ss.isUnlocked
+                        ? (isAr ? "مقفلة" : "Locked")
+                        : isCurr
+                          ? (isAr ? "نشطة" : "Studying")
+                          : (isAr ? "متاحة" : "Open")}
+                  </span>
+                </div>
+                <div className="h-1 w-full rounded-full bg-white/[0.06] overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      isDone ? "bg-emerald-400" : "bg-indigo-500"
+                    }`}
+                    style={{ width: `${sPct}%` }}
+                  />
+                </div>
+              </div>
             </button>
           );
         })}
       </div>
 
-      {/* Session Accordions */}
-      {unit.sessions.map((session, sessIdx) => {
-        const isExpanded = expandedSessions.has(sessIdx);
-        const sessCompleted = session.sections.filter((s) => s.isCompleted).length;
-        const sessTotal = session.sections.length;
-        const sessRequiredComplete = session.sections.filter((s) => s.isRequired).every((s) => s.isCompleted);
-        const sessDone = session.isCompleted && (!session.requiresAssessment || session.assessmentPassed);
-
-        return (
-          <div
-            key={session.id}
-            id={`session-card-${session.id}`}
-            className={`rounded-2xl border overflow-hidden transition-all ${
-              sessDone
-                ? "border-emerald-500/30 bg-emerald-950/10"
-                : isExpanded && session.isUnlocked
-                  ? "border-indigo-500/40 bg-neutral-950/80 shadow-xl"
-                  : "border-white/10 bg-neutral-950/50"
-            }`}
-          >
-            {/* Session Header */}
-            <button
-              type="button"
-              onClick={() => {
-                toggleSession(sessIdx);
-                if (!isExpanded && session.isUnlocked) {
-                  selectSection(sessIdx, 0);
-                }
-              }}
-              className={`w-full flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 text-start transition-colors ${
-                session.isUnlocked ? "hover:bg-white/[0.03]" : "opacity-75"
-              }`}
-            >
-              <div className="flex items-center gap-3.5 min-w-0">
-                {!session.isUnlocked ? (
-                  <span className="h-8 w-8 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
-                    <Lock className="h-4 w-4 text-amber-400" />
-                  </span>
-                ) : sessDone ? (
-                  <span className="h-8 w-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                  </span>
-                ) : (
-                  <span className="h-8 w-8 rounded-xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-sm font-bold text-indigo-300 shrink-0">
-                    {sessIdx + 1}
-                  </span>
-                )}
-                <div className="min-w-0">
-                  <h3 className="text-base sm:text-lg font-bold text-white truncate">
-                    {pickLocalized(session.title, lang)}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-400 mt-0.5 line-clamp-1">
-                    {pickLocalized(session.description, lang)}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                {!session.isUnlocked && (
-                  <Badge variant="outline" className="text-[11px] border-amber-500/40 text-amber-300">
-                    {isAr ? "مقفلة" : "Locked"}
-                  </Badge>
-                )}
-                {session.isUnlocked && (
-                  <Badge variant="outline" className="text-[11px] tabular-nums bg-white/5">
-                    {sessCompleted}/{sessTotal} {isAr ? "أقسام" : "sec"}
-                  </Badge>
-                )}
-                {session.assessmentPassed && (
-                  <Badge variant="success" className="text-[11px] gap-1">
-                    <CheckCircle2 className="h-3 w-3" />
-                    {isAr ? "اجتاز الاختبار" : "Quiz Passed"}
-                  </Badge>
-                )}
-                <Badge variant="outline" className="text-[11px] gap-1 bg-white/5">
-                  <Clock className="h-3 w-3 text-cyan-300" />
-                  {session.estimatedMinutes}{isAr ? "د" : "m"}
+      {/* 2. Active Session Studio Container */}
+      <div className="rounded-2xl border border-white/10 bg-zinc-950/90 overflow-hidden shadow-xl">
+        {/* Session Header Overview Bar */}
+        <div className="border-b border-white/[0.08] bg-white/[0.02] px-5 py-4 sm:px-6 sm:py-5">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1.5 max-w-3xl">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="outline" className="text-[11px] font-mono border-indigo-400/35 bg-indigo-500/10 text-indigo-300">
+                  {isAr ? `الجلسة ${safeSessIdx + 1} من ${unit.sessions.length}` : `Session ${safeSessIdx + 1} of ${unit.sessions.length}`}
                 </Badge>
-                {isExpanded ? (
-                  <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                ) : (
-                  <ChevronRight className="h-4 w-4 text-muted-foreground rtl:rotate-180" />
+                <Badge variant="outline" className="text-[11px] gap-1 border-white/10 bg-white/[0.03]">
+                  <Clock className="h-3 w-3 text-cyan-300" />
+                  {currentSession.estimatedMinutes} {isAr ? "د" : "min"}
+                </Badge>
+                {currentSession.requiresAssessment && (
+                  <Badge variant={sessDone ? "success" : "outline"} className="text-[11px] border-white/10">
+                    {sessDone
+                      ? (isAr ? "اجتزت اختبار الجلسة" : "Knowledge Check Passed")
+                      : isAr
+                        ? `اختبار: ${currentSession.assessmentQuestionCount} أسئلة (${currentSession.passPercentage}%)`
+                        : `Check: ${currentSession.assessmentQuestionCount} Qs (${currentSession.passPercentage}% pass)`}
+                  </Badge>
                 )}
               </div>
-            </button>
+              <h2 className="text-xl sm:text-2xl font-bold text-white leading-snug">
+                {pickLocalized(currentSession.title, lang)}
+              </h2>
+              <p className="text-sm text-zinc-400 leading-relaxed">
+                {pickLocalized(currentSession.description, lang)}
+              </p>
+            </div>
 
-            {/* Session Body */}
-            {isExpanded && (
-              <div className="border-t border-white/10">
-                {!session.isUnlocked ? (
-                  <div className="p-8 text-center space-y-2.5">
-                    <Lock className="h-8 w-8 text-amber-400 mx-auto" />
-                    <p className="text-sm text-amber-200 font-medium">
-                      {isAr
-                        ? "أكمل الجلسة السابقة واجتز اختبار المعرفة لفتح هذه الجلسة."
-                        : "Complete the previous session and pass its knowledge check to unlock this one."}
-                    </p>
-                  </div>
-                ) : (
-                  <div className="p-4 sm:p-6 space-y-6">
-                    {/* 2-Column Workspace inside Active Session */}
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                      {/* Left Playlist & Objectives Sidebar */}
-                      <div className="lg:col-span-4 space-y-4 lg:sticky lg:top-6">
-                        <div className="rounded-2xl border border-white/10 bg-black/45 p-4 space-y-3 shadow-lg backdrop-blur-md">
-                          <div className="space-y-2 pb-2 border-b border-white/10">
-                            <div className="flex items-center justify-between">
-                              <span className="text-xs font-semibold uppercase tracking-wider text-indigo-300">
-                                {isAr ? "قائمة فصول الجلسة" : "Session Playlist"}
-                              </span>
-                              <span className="text-[11px] font-mono text-cyan-300 tabular-nums">
-                                {sessCompleted}/{sessTotal} ({sessTotal > 0 ? Math.round((sessCompleted / sessTotal) * 100) : 0}%)
-                              </span>
-                            </div>
-                            <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
-                              <div
-                                className="h-full bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400 rounded-full transition-all duration-500"
-                                style={{ width: `${sessTotal > 0 ? Math.round((sessCompleted / sessTotal) * 100) : 0}%` }}
-                              />
-                            </div>
-                          </div>
-
-                          <div className="space-y-1.5">
-                            {session.sections.map((sec, secIdx) => {
-                              const isActive = sessIdx === activeSessionIdx && secIdx === activeSecIdx;
-                              const typeMeta = SECTION_TYPE_LABELS[sec.type] || { en: sec.type, ar: sec.type };
-                              return (
-                                <button
-                                  key={`${sessIdx}-${sec.id}-${secIdx}`}
-                                  type="button"
-                                  onClick={() => selectSection(sessIdx, secIdx)}
-                                  className={`w-full flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-start text-xs transition-all ${
-                                    isActive
-                                      ? "border-indigo-400/60 bg-indigo-600/20 text-white shadow-sm"
-                                      : sec.isCompleted
-                                        ? "border-emerald-500/25 bg-emerald-950/15 text-emerald-200 hover:border-emerald-500/40"
-                                        : "border-white/5 bg-white/[0.02] text-slate-300 hover:bg-white/[0.06]"
-                                  }`}
-                                >
-                                  {sec.isCompleted ? (
-                                    <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-                                  ) : (
-                                    <span
-                                      className={`h-5 w-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
-                                        isActive ? "bg-indigo-500 text-white" : "bg-white/10 text-slate-300"
-                                      }`}
-                                    >
-                                      {secIdx + 1}
-                                    </span>
-                                  )}
-                                  <div className="min-w-0 flex-1">
-                                    <div className="font-semibold truncate">
-                                      {pickLocalized(sec.title, lang) || (isAr ? typeMeta.ar : typeMeta.en)}
-                                    </div>
-                                    <div className="text-[10px] text-slate-400">
-                                      {isAr ? typeMeta.ar : typeMeta.en}
-                                    </div>
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {((isAr ? session.objectives.ar : session.objectives.en) || []).length > 0 && (
-                          <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 space-y-2">
-                            <p className="text-xs font-semibold uppercase tracking-wider text-cyan-300">
-                              {isAr ? "أهداف هذه الجلسة" : "Session Objectives"}
-                            </p>
-                            <ul className="space-y-1.5 text-xs text-slate-300 leading-relaxed">
-                              {(isAr ? session.objectives.ar : session.objectives.en).map((o, i) => (
-                                <li key={i} className="flex items-start gap-2">
-                                  <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-cyan-400 shrink-0" />
-                                  <span>{o}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Right Active Content Canvas */}
-                      <div className="lg:col-span-8">
-                        {activeSession?.id === session.id && activeSection ? (
-                          <SectionContentCard
-                            section={activeSection}
-                            sectionIndex={activeSecIdx}
-                            totalSections={session.sections.length}
-                            unit={unit}
-                            isAr={isAr}
-                            lang={lang}
-                            markingSection={markingSection}
-                            handleCompleteSection={handleCompleteSection}
-                            onPrev={activeSecIdx > 0 ? () => selectSection(sessIdx, activeSecIdx - 1) : undefined}
-                            onNext={
-                              activeSecIdx < session.sections.length - 1
-                                ? () => selectSection(sessIdx, activeSecIdx + 1)
-                                : undefined
-                            }
-                          />
-                        ) : (
-                          session.sections[0] && (
-                            <SectionContentCard
-                              section={session.sections[0]}
-                              sectionIndex={0}
-                              totalSections={session.sections.length}
-                              unit={unit}
-                              isAr={isAr}
-                              lang={lang}
-                              markingSection={markingSection}
-                              handleCompleteSection={handleCompleteSection}
-                              onNext={
-                                session.sections.length > 1 ? () => selectSection(sessIdx, 1) : undefined
-                              }
-                            />
-                          )
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Session Knowledge Check */}
-                    {session.requiresAssessment && (
-                      <SessionKnowledgeCheck
-                        sessionId={session.id}
-                        pathId={pathId}
-                        lang={lang}
-                        requiresAssessment={session.requiresAssessment}
-                        assessmentQuestionCount={session.assessmentQuestionCount}
-                        passPercentage={session.passPercentage}
-                        mappedQuestionsCount={session.mappedQuestionsCount ?? 0}
-                        isCompleted={session.isCompleted}
-                        assessmentPassed={session.assessmentPassed}
-                        sectionsComplete={sessRequiredComplete}
-                        canPreview={canPreview}
-                        onAssessmentCompleted={async (res) => {
-                          await fetchUnit();
-                          if (res.passed && res.unlockedNextSessionId) {
-                            const nextIdx = sessIdx + 1;
-                            if (nextIdx < unit.sessions.length) {
-                              setExpandedSessions((prev) => new Set([...prev, nextIdx]));
-                            }
-                          }
-                        }}
-                      />
-                    )}
-                  </div>
-                )}
-              </div>
+            {currentSession.isUnlocked && currentSession.requiresAssessment && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => document.getElementById("session-knowledge-check")?.scrollIntoView({ behavior: "smooth" })}
+                className="shrink-0 border-cyan-500/35 bg-cyan-500/10 text-cyan-200 hover:bg-cyan-500/20"
+              >
+                <ListChecks className="h-4 w-4 me-1.5" />
+                {isAr ? "الانتقال لاختبار الجلسة" : "Jump to Session Check"}
+              </Button>
             )}
           </div>
-        );
-      })}
+        </div>
+
+        {/* Locked Session View vs Active Workspace */}
+        {!currentSession.isUnlocked ? (
+          <div className="p-10 text-center space-y-4">
+            <div className="mx-auto h-14 w-14 rounded-2xl border border-amber-500/30 bg-amber-500/10 flex items-center justify-center">
+              <Lock className="h-6 w-6 text-amber-400" />
+            </div>
+            <div className="space-y-1.5 max-w-md mx-auto">
+              <h3 className="text-lg font-bold text-white">
+                {isAr ? "هذه الجلسة مقفلة حالياً" : "Session Locked Until Previous Mastery"}
+              </h3>
+              <p className="text-sm text-zinc-400 leading-relaxed">
+                {isAr
+                  ? "أنهِ فصول الجلسة السابقة واجتز اختبار المعرفة الخاص بها لفتح هذا الجزء تلقائياً."
+                  : "Finish all required chapters in the previous session and pass its knowledge check to unlock this session."}
+              </p>
+            </div>
+            {firstUnlockedIncompleteIdx >= 0 && firstUnlockedIncompleteIdx !== safeSessIdx && (
+              <Button
+                type="button"
+                onClick={() => selectSection(firstUnlockedIncompleteIdx, 0)}
+                className="bg-indigo-600 hover:bg-indigo-500 text-white"
+              >
+                {isAr
+                  ? `الانتقال إلى الجلسة المتاحة (${firstUnlockedIncompleteIdx + 1})`
+                  : `Go to Active Session ${firstUnlockedIncompleteIdx + 1}`}
+                <ArrowRight className="h-4 w-4 ms-1.5 rtl:rotate-180" />
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div className="p-4 sm:p-6 space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Left Sticky Rail: Chapters, Objectives & Session References */}
+              <div className="lg:col-span-4 space-y-4 lg:sticky lg:top-6">
+                <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-4 space-y-3">
+                  <div className="space-y-2 pb-2.5 border-b border-white/[0.08]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-indigo-300">
+                        {isAr ? "فصول هذه الجلسة" : "Session Syllabus"}
+                      </span>
+                      <span className="text-xs font-mono text-zinc-300 tabular-nums">
+                        {sessCompleted}/{sessTotal} ({sessPct}%)
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full bg-white/[0.06] rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-indigo-500 rounded-full transition-all duration-300"
+                        style={{ width: `${sessPct}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    {currentSections.map((sec, secIdx) => {
+                      const isActive = secIdx === safeSecIdx;
+                      const typeMeta = SECTION_TYPE_LABELS[sec.type] || { en: sec.type, ar: sec.type };
+                      return (
+                        <button
+                          key={sec.id}
+                          type="button"
+                          onClick={() => selectSection(safeSessIdx, secIdx)}
+                          className={`w-full flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-start text-xs transition-all ${
+                            isActive
+                              ? "border-indigo-400/50 bg-indigo-600/15 text-white border-s-2"
+                              : sec.isCompleted
+                                ? "border-emerald-500/20 bg-emerald-950/10 text-emerald-200 hover:border-emerald-500/35"
+                                : "border-white/[0.06] bg-white/[0.02] text-zinc-300 hover:bg-white/[0.05] hover:border-white/15"
+                          }`}
+                        >
+                          {sec.isCompleted ? (
+                            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                          ) : (
+                            <span
+                              className={`h-5 w-5 rounded-md flex items-center justify-center text-[10px] font-bold shrink-0 ${
+                                isActive ? "bg-indigo-500 text-white" : "bg-white/10 text-zinc-300"
+                              }`}
+                            >
+                              {String(secIdx + 1).padStart(2, "0")}
+                            </span>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="font-semibold leading-snug line-clamp-2">
+                              {pickLocalized(sec.title, lang) || (isAr ? typeMeta.ar : typeMeta.en)}
+                            </div>
+                            <div className="text-[10px] text-zinc-400 mt-0.5">
+                              {isAr ? typeMeta.ar : typeMeta.en}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {sessObjectives.length > 0 && (
+                  <div className="rounded-2xl border border-white/10 bg-zinc-900/40 p-4 space-y-2.5">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      {isAr ? "أهداف الجلسة" : "What This Session Covers"}
+                    </p>
+                    <ul className="space-y-1.5 text-xs text-zinc-300 leading-relaxed">
+                      {sessObjectives.map((o, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                          <span>{o}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {sessRefs.length > 0 && (
+                  <div className="rounded-2xl border border-white/10 bg-zinc-900/40 p-4 space-y-2.5">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
+                      <BookOpen className="h-3.5 w-3.5" />
+                      {isAr ? "مراجع الجلسة الموصى بها" : "Session Reading References"}
+                    </p>
+                    <div className="space-y-2">
+                      {sessRefs.map((ref: any, i: number) => (
+                        <a
+                          key={i}
+                          href={ref.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block rounded-xl border border-white/[0.07] bg-black/30 px-3 py-2 text-xs hover:border-indigo-400/40 transition-colors"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-zinc-200 font-medium">
+                            <span className="truncate">{ref.title}</span>
+                            <ExternalLink className="h-3 w-3 text-zinc-400 shrink-0" />
+                          </div>
+                          {ref.source && (
+                            <span className="text-[10px] text-indigo-300 mt-0.5 block">{ref.source}</span>
+                          )}
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Right Active Lesson Content Canvas */}
+              <div className="lg:col-span-8">
+                {activeSection && (
+                  <SectionContentCard
+                    section={activeSection}
+                    sectionIndex={safeSecIdx}
+                    totalSections={currentSections.length}
+                    unit={unit}
+                    isAr={isAr}
+                    lang={lang}
+                    markingSection={markingSection}
+                    handleCompleteSection={handleCompleteSection}
+                    onPrev={safeSecIdx > 0 ? () => selectSection(safeSessIdx, safeSecIdx - 1) : undefined}
+                    onNext={
+                      safeSecIdx < currentSections.length - 1
+                        ? () => selectSection(safeSessIdx, safeSecIdx + 1)
+                        : undefined
+                    }
+                    onFinishSessionChapters={
+                      currentSession.requiresAssessment
+                        ? () =>
+                            document
+                              .getElementById("session-knowledge-check")
+                              ?.scrollIntoView({ behavior: "smooth" })
+                        : undefined
+                    }
+                  />
+                )}
+              </div>
+            </div>
+
+            {/* Session Knowledge Check Dock */}
+            {currentSession.requiresAssessment && (
+              <SessionKnowledgeCheck
+                sessionId={currentSession.id}
+                pathId={pathId}
+                lang={lang}
+                requiresAssessment={currentSession.requiresAssessment}
+                assessmentQuestionCount={currentSession.assessmentQuestionCount}
+                passPercentage={currentSession.passPercentage}
+                mappedQuestionsCount={currentSession.mappedQuestionsCount ?? 0}
+                isCompleted={currentSession.isCompleted}
+                assessmentPassed={currentSession.assessmentPassed}
+                sectionsComplete={sessRequiredComplete}
+                canPreview={canPreview}
+                onAssessmentCompleted={async (res) => {
+                  await fetchUnit();
+                  if (res.passed && res.unlockedNextSessionId) {
+                    const nextIdx = safeSessIdx + 1;
+                    if (nextIdx < unit.sessions.length) {
+                      selectSection(nextIdx, 0);
+                    }
+                  }
+                }}
+              />
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Unit Mastery Final Assessment */}
       {!unit.isSubscriptionLocked && (
@@ -1175,7 +1225,8 @@ function SectionContentCard({
   markingSection,
   handleCompleteSection,
   onPrev,
-  onNext
+  onNext,
+  onFinishSessionChapters
 }: {
   section: UnitSectionDto;
   sectionIndex: number;
@@ -1187,6 +1238,7 @@ function SectionContentCard({
   handleCompleteSection: (sectionId: string, answers?: Record<string, string>) => Promise<any>;
   onPrev?: () => void;
   onNext?: () => void;
+  onFinishSessionChapters?: () => void;
 }) {
   const isPitfall = section.type === "pitfalls";
   const isSummary = section.type === "summary";
@@ -1198,39 +1250,24 @@ function SectionContentCard({
   const estMinutes = Math.max(1, Math.round(wordCount / 160));
   const stepPct = totalSections > 0 ? Math.round(((sectionIndex + 1) / totalSections) * 100) : 100;
 
-  const orbGlow = isPitfall
-    ? "bg-amber-500/15"
-    : isSummary
-      ? "bg-emerald-500/15"
-      : isExample
-        ? "bg-cyan-500/15"
-        : isInteractive
-          ? "bg-purple-500/15"
-          : "bg-indigo-500/15";
-
   const hairlineBar = isPitfall
-    ? "from-amber-400 via-orange-400 to-amber-300"
+    ? "bg-amber-400"
     : isSummary
-      ? "from-emerald-400 via-teal-400 to-cyan-400"
+      ? "bg-emerald-400"
       : isExample
-        ? "from-cyan-400 via-sky-400 to-indigo-400"
+        ? "bg-cyan-400"
         : isInteractive
-          ? "from-purple-400 via-indigo-400 to-cyan-400"
-          : "from-indigo-500 via-cyan-400 to-emerald-400";
+          ? "bg-indigo-400"
+          : "bg-indigo-500";
 
-  const cardSurface = isPitfall
-    ? "border-amber-500/35 bg-gradient-to-b from-amber-950/20 to-slate-950/90"
-    : isSummary
-      ? "border-emerald-500/35 bg-gradient-to-b from-emerald-950/20 to-slate-950/90"
-      : isExample
-        ? "border-cyan-500/35 bg-gradient-to-b from-cyan-950/20 to-slate-950/90"
-        : "border-white/10 bg-slate-950/85";
+  const cardSurface = "border-white/10 bg-zinc-950/95";
 
   const markAndAdvance = async () => {
     if (!section.isCompleted) {
       await handleCompleteSection(section.id);
     }
     if (onNext) onNext();
+    else if (onFinishSessionChapters) onFinishSessionChapters();
   };
 
   const activeCheckpointQuestions =
@@ -1243,12 +1280,11 @@ function SectionContentCard({
   const nextStepBlockedByCheckpoint = hasCheckpointQuiz && !section.checkpointPassed;
 
   return (
-    <Card className={`relative border-2 ${cardSurface} shadow-xl rounded-2xl overflow-hidden transition-colors duration-300`}>
-      <div className={`pointer-events-none absolute -top-20 -end-16 h-48 w-48 rounded-full blur-3xl ${orbGlow}`} />
-      <CardHeader className="relative border-b border-white/10 pb-4 bg-white/[0.02]">
+    <Card className={`relative border ${cardSurface} shadow-lg rounded-2xl overflow-hidden transition-colors duration-200`}>
+      <CardHeader className="relative border-b border-white/[0.08] pb-4 bg-white/[0.015]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="text-xs gap-1.5 border-white/15 bg-black/30">
+            <Badge variant="outline" className="text-xs gap-1.5 border-white/10 bg-zinc-900">
               {section.type === "code" ? (
                 <Code2 className="h-3.5 w-3.5 text-cyan-400" />
               ) : section.type === "interactive" ? (
@@ -1264,7 +1300,7 @@ function SectionContentCard({
             </Badge>
 
             {wordCount > 25 && (
-              <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 bg-white/[0.04] border border-white/10 rounded-full px-2.5 py-0.5 tabular-nums">
+              <span className="inline-flex items-center gap-1 text-[11px] text-zinc-400 bg-white/[0.03] border border-white/10 rounded-full px-2.5 py-0.5 tabular-nums">
                 <Clock className="h-3 w-3 text-cyan-300" />
                 {isAr ? `~${estMinutes} د قراءة` : `~${estMinutes} min read`}
               </span>
@@ -1272,8 +1308,8 @@ function SectionContentCard({
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-xs text-slate-400 tabular-nums">
-              {isAr ? `الفصل ${sectionIndex + 1} من ${totalSections}` : `Step ${sectionIndex + 1} of ${totalSections}`}
+            <span className="text-xs text-zinc-400 tabular-nums font-mono">
+              {isAr ? `الفصل ${sectionIndex + 1} / ${totalSections}` : `Chapter ${sectionIndex + 1} / ${totalSections}`}
             </span>
             {section.isCompleted && (
               <Badge variant="success" className="text-[11px] gap-1">
@@ -1286,9 +1322,9 @@ function SectionContentCard({
         <CardTitle className="text-xl sm:text-2xl font-bold text-white mt-2.5 leading-snug">
           {pickLocalized(section.title, lang)}
         </CardTitle>
-        <div className="mt-3 h-1 w-full bg-white/5 rounded-full overflow-hidden">
+        <div className="mt-3 h-0.5 w-full bg-white/[0.06] rounded-full overflow-hidden">
           <div
-            className={`h-full bg-gradient-to-r ${hairlineBar} transition-all duration-300 rounded-full`}
+            className={`h-full ${hairlineBar} transition-all duration-300 rounded-full`}
             style={{ width: `${stepPct}%` }}
           />
         </div>
@@ -1459,28 +1495,44 @@ function SectionContentCard({
           </Button>
 
           <div className="flex items-center gap-2.5 ms-auto">
-            {nextStepBlockedByCheckpoint && onNext && (
+            {nextStepBlockedByCheckpoint && (onNext || onFinishSessionChapters) && (
               <span className="text-[11px] font-medium text-amber-300 flex items-center gap-1 bg-amber-500/10 border border-amber-500/30 rounded-full px-2.5 py-1">
                 <Lock className="h-3 w-3 shrink-0" />
                 {isAr ? "حل السؤال أعلاه لفتح التالي" : "Solve checkpoint above to continue"}
               </span>
             )}
-            <Button
-              variant={!nextStepBlockedByCheckpoint && section.checkpointPassed ? "default" : "outline"}
-              disabled={!onNext || nextStepBlockedByCheckpoint}
-              onClick={onNext}
-              className={
-                nextStepBlockedByCheckpoint
-                  ? "border-white/10 opacity-45 cursor-not-allowed"
-                  : section.checkpointPassed
-                    ? "bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-400/30 shadow-md"
-                    : "border-white/15 hover:bg-white/10"
-              }
-            >
-              {nextStepBlockedByCheckpoint && <Lock className="h-3.5 w-3.5 me-1.5" />}
-              {isAr ? "القسم التالي" : "Next Step"}
-              <ArrowRight className="h-4 w-4 ms-1.5 rtl:rotate-180" />
-            </Button>
+            {onNext ? (
+              <Button
+                variant={!nextStepBlockedByCheckpoint && section.checkpointPassed ? "default" : "outline"}
+                disabled={nextStepBlockedByCheckpoint}
+                onClick={onNext}
+                className={
+                  nextStepBlockedByCheckpoint
+                    ? "border-white/10 opacity-45 cursor-not-allowed"
+                    : section.checkpointPassed
+                      ? "bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-400/30 shadow-md"
+                      : "border-white/15 hover:bg-white/10"
+                }
+              >
+                {nextStepBlockedByCheckpoint && <Lock className="h-3.5 w-3.5 me-1.5" />}
+                {isAr ? "الفصل التالي" : "Next Chapter"}
+                <ArrowRight className="h-4 w-4 ms-1.5 rtl:rotate-180" />
+              </Button>
+            ) : onFinishSessionChapters ? (
+              <Button
+                variant={section.isCompleted ? "default" : "outline"}
+                disabled={nextStepBlockedByCheckpoint}
+                onClick={onFinishSessionChapters}
+                className={
+                  nextStepBlockedByCheckpoint
+                    ? "border-white/10 opacity-45 cursor-not-allowed"
+                    : "bg-cyan-600 hover:bg-cyan-500 text-white"
+                }
+              >
+                {isAr ? "الانتقال لاختبار الجلسة" : "Proceed to Session Check"}
+                <ArrowRight className="h-4 w-4 ms-1.5 rtl:rotate-180" />
+              </Button>
+            ) : null}
           </div>
         </div>
       </CardContent>

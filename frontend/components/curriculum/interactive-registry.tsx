@@ -130,7 +130,21 @@ const UNIT_TO_VISUALIZER: Record<string, string> = {
   "unit-se-testing-methodologies": "testing-qa-visualizer",
   "unit-se-quality-assurance": "testing-qa-visualizer",
   "unit-se-version-control": "git-workflow-visualizer",
-  "unit-se-cicd-deployment": "git-workflow-visualizer"
+  "unit-se-cicd-deployment": "git-workflow-visualizer",
+  "unit-programming-concepts-foundations": "cpu-cycle-visualizer",
+  "unit-dm-sets-relations-proofs": "truth-table-visualizer",
+  "unit-dm-counting-recurrences": "recursion-visualizer",
+  "unit-complexity-foundations": "sorting-visualizer",
+  "unit-linear-search-foundations": "array-visualizer",
+  "unit-greedy-foundations": "pm-scheduler-visualizer",
+  "unit-cp-introduction": "array-visualizer",
+  "unit-cp-number-theory": "array-visualizer",
+  "unit-cp-range-queries-graphs": "tree-bst-visualizer",
+  "unit-db-relational-foundations": "sql-query-visualizer",
+  "unit-db-acid-transactions": "sql-query-visualizer",
+  "unit-os-file-systems": "memory-heap-visualizer",
+  "unit-se-sdlc": "pm-scheduler-visualizer",
+  "unit-se-maintenance-evolution": "system-design-visualizer"
 };
 
 export function hasInteractiveVisualizer(moduleId?: string, unitId?: string): boolean {

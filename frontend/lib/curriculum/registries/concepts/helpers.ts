@@ -12,12 +12,54 @@ import { SESSION_DEPTH_PART1 } from "./session-depth-part1";
 import { SESSION_DEPTH_PART2 } from "./session-depth-part2";
 import { SESSION_DEPTH_PART3 } from "./session-depth-part3";
 import { SESSION_DEPTH_PART4 } from "./session-depth-part4";
+import { SESSION3_EXTENSIONS_PART1 } from "./session3-extensions-part1";
+import { SESSION3_EXTENSIONS_PART2 } from "./session3-extensions-part2";
+import { SESSION3_EXTENSIONS_PART3 } from "./session3-extensions-part3";
+import { SESSION3_EXTENSIONS_PART4 } from "./session3-extensions-part4";
+import { SECTION_ENRICHMENTS_PART1 } from "./section-enrichments-part1";
+import { SECTION_ENRICHMENTS_PART2 } from "./section-enrichments-part2";
+import { SECTION_ENRICHMENTS_PART3 } from "./section-enrichments-part3";
+import { SECTION_ENRICHMENTS_PART4 } from "./section-enrichments-part4";
+import { SESSION_REFS_CATALOG } from "./session-refs-catalog";
 
 const SESSION_DEPTH_BY_ID = {
   ...SESSION_DEPTH_PART1,
   ...SESSION_DEPTH_PART2,
   ...SESSION_DEPTH_PART3,
   ...SESSION_DEPTH_PART4
+};
+
+const EXTRA_SESSIONS_BY_UNIT: Record<string, LearningSession[]> = {
+  ...SESSION3_EXTENSIONS_PART1,
+  ...SESSION3_EXTENSIONS_PART2,
+  ...SESSION3_EXTENSIONS_PART3,
+  ...SESSION3_EXTENSIONS_PART4
+};
+
+const SECTION_ENRICHMENTS_BY_ID: Record<string, { content: { en: string; ar: string } }> = {
+  ...SECTION_ENRICHMENTS_PART1,
+  ...SECTION_ENRICHMENTS_PART2,
+  ...SECTION_ENRICHMENTS_PART3,
+  ...SECTION_ENRICHMENTS_PART4
+};
+
+const UNIT_LAB_OVERRIDES: Record<string, string[]> = {
+  "unit-programming-concepts-foundations": ["cpu-cycle-visualizer"],
+  "unit-functions-foundations": ["recursion-visualizer"],
+  "unit-dm-sets-relations-proofs": ["truth-table-visualizer"],
+  "unit-dm-counting-recurrences": ["recursion-visualizer"],
+  "unit-complexity-foundations": ["sorting-visualizer"],
+  "unit-linear-search-foundations": ["array-visualizer"],
+  "unit-greedy-foundations": ["pm-scheduler-visualizer"],
+  "unit-cp-introduction": ["array-visualizer"],
+  "unit-cp-number-theory": ["array-visualizer"],
+  "unit-cp-range-queries-graphs": ["tree-bst-visualizer", "graph-traversal-visualizer"],
+  "unit-db-relational-foundations": ["sql-query-visualizer"],
+  "unit-db-acid-transactions": ["sql-query-visualizer"],
+  "unit-os-file-systems": ["memory-heap-visualizer"],
+  "unit-se-sdlc": ["pm-scheduler-visualizer"],
+  "unit-se-cicd-deployment": ["git-workflow-visualizer"],
+  "unit-se-maintenance-evolution": ["system-design-visualizer"]
 };
 
 export const requireUnit = (unitId: string): PrerequisiteRule => ({
@@ -79,17 +121,20 @@ function getScopedV2QuestionIds(unitId: string, sessionId: string): string[] {
   return out;
 }
 
-function mergeExternalRefs(unitId: string, baseRefs: ExternalReference[] = []): ExternalReference[] {
-  const extras = EXTRA_REFS_BY_UNIT[unitId] || [];
+function mergeRefLists(baseRefs: ExternalReference[] = [], extraRefs: ExternalReference[] = []): ExternalReference[] {
   const seen = new Set<string>();
   const merged: ExternalReference[] = [];
-  for (const r of [...baseRefs, ...extras]) {
+  for (const r of [...baseRefs, ...extraRefs]) {
     const key = (r.url || r.title || "").trim().toLowerCase();
     if (!key || seen.has(key)) continue;
     seen.add(key);
     merged.push(r);
   }
   return merged;
+}
+
+function mergeExternalRefs(unitId: string, baseRefs: ExternalReference[] = []): ExternalReference[] {
+  return mergeRefLists(baseRefs, EXTRA_REFS_BY_UNIT[unitId] || []);
 }
 
 function normalizeSection(sec: ContentSection): ContentSection {
@@ -139,11 +184,20 @@ function normalizeSection(sec: ContentSection): ContentSection {
  * - externalReferences merges EXTRA_REFS_BY_UNIT deduplicated
  */
 export function defineUnit(spec: UnitSpecInput): ReusableLearningUnit {
-  const orderedSessions: LearningSession[] = spec.sessions.map((ss, idx) => {
+  const existingSessionIds = new Set(spec.sessions.map((s) => s.id));
+  const combinedSessions: LearningSession[] = [
+    ...spec.sessions,
+    ...(EXTRA_SESSIONS_BY_UNIT[spec.id] || []).filter((s) => !existingSessionIds.has(s.id))
+  ];
+
+  const orderedSessions: LearningSession[] = combinedSessions.map((ss, idx) => {
     const v1Extras = V1_EXTRAS_BY_SESSION[ss.id] || [];
     const v2Ids = getScopedV2QuestionIds(spec.id, ss.id);
     const mergedQIds = Array.from(new Set([...(ss.assessmentQuestionIds || []), ...v1Extras, ...v2Ids]));
-    let normalizedSections = ss.sections.map(normalizeSection);
+    let normalizedSections = ss.sections.map((sec) => {
+      const enrich = SECTION_ENRICHMENTS_BY_ID[sec.id];
+      return normalizeSection(enrich ? { ...sec, content: enrich.content } : sec);
+    });
     const depth = SESSION_DEPTH_BY_ID[ss.id];
     const deepId = `sec-deep-${ss.id}`;
     if (depth && !normalizedSections.some((sec) => sec.id === deepId)) {
@@ -182,8 +236,13 @@ export function defineUnit(spec: UnitSpecInput): ReusableLearningUnit {
         ];
       }
     }
+    const mergedSessionRefs = mergeRefLists(
+      ss.externalReferences || [],
+      SESSION_REFS_CATALOG[ss.id] || []
+    );
     return {
       ...ss,
+      externalReferences: mergedSessionRefs,
       sections: normalizedSections,
       displayOrder: ss.displayOrder ?? idx + 1,
       requiresAssessment: ss.requiresAssessment ?? true,
@@ -202,6 +261,10 @@ export function defineUnit(spec: UnitSpecInput): ReusableLearningUnit {
     ])
   );
 
+  const interactiveModuleIds = Array.from(
+    new Set([...(spec.interactiveModuleIds || []), ...(UNIT_LAB_OVERRIDES[spec.id] || [])])
+  );
+
   return {
     id: spec.id,
     version: spec.version ?? 2,
@@ -215,7 +278,7 @@ export function defineUnit(spec: UnitSpecInput): ReusableLearningUnit {
     objectives: spec.objectives,
     quizConfig: spec.quizConfig ?? { passPercentage: 60, questionCount: 5 },
     prerequisites: spec.prerequisites ?? [],
-    interactiveModuleIds: spec.interactiveModuleIds ?? [],
+    interactiveModuleIds,
     externalReferences: mergeExternalRefs(spec.id, spec.externalReferences || []),
     sessions: orderedSessions,
     sections: flattenedSections,

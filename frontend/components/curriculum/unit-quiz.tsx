@@ -187,7 +187,7 @@ export function UnitQuiz({
     Boolean(attempt) && attempt!.questions.every((q) => Boolean(answers[q.id]));
 
   return (
-    <Card className="border-indigo-500/30 bg-card/70">
+    <Card className="rounded-2xl border border-white/10 bg-zinc-950/90 shadow-lg">
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>

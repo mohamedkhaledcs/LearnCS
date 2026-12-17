@@ -23,6 +23,10 @@ import { SESSION_DEPTH10_PART3_BUNDLE } from "./session-depth10-part3";
 import { SESSION_DEPTH10_PART4_BUNDLE } from "./session-depth10-part4";
 import { SESSION_DEPTH10_PART5_BUNDLE } from "./session-depth10-part5";
 import { SESSION_DEPTH10_PART6_BUNDLE } from "./session-depth10-part6";
+import { SESSION3_DEPTH10_PART1 } from "./session3-depth10-part1";
+import { SESSION3_DEPTH10_PART2 } from "./session3-depth10-part2";
+import { SESSION3_DEPTH10_PART3 } from "./session3-depth10-part3";
+import { SESSION3_DEPTH10_PART4 } from "./session3-depth10-part4";
 
 export const EXPANDED_V2_QUESTIONS: AssessmentQuestion[] = [
   ...OS_V2_BUNDLE.questions,
@@ -48,7 +52,11 @@ export const EXPANDED_V2_QUESTIONS: AssessmentQuestion[] = [
   ...SESSION_DEPTH10_PART3_BUNDLE.questions,
   ...SESSION_DEPTH10_PART4_BUNDLE.questions,
   ...SESSION_DEPTH10_PART5_BUNDLE.questions,
-  ...SESSION_DEPTH10_PART6_BUNDLE.questions
+  ...SESSION_DEPTH10_PART6_BUNDLE.questions,
+  ...SESSION3_DEPTH10_PART1.questions,
+  ...SESSION3_DEPTH10_PART2.questions,
+  ...SESSION3_DEPTH10_PART3.questions,
+  ...SESSION3_DEPTH10_PART4.questions
 ];
 
 export const QUESTION_SESSION_MAP_V2: Record<string, { unitId: string; sessionId: string }> = {
@@ -75,5 +83,9 @@ export const QUESTION_SESSION_MAP_V2: Record<string, { unitId: string; sessionId
   ...SESSION_DEPTH10_PART3_BUNDLE.sessionMap,
   ...SESSION_DEPTH10_PART4_BUNDLE.sessionMap,
   ...SESSION_DEPTH10_PART5_BUNDLE.sessionMap,
-  ...SESSION_DEPTH10_PART6_BUNDLE.sessionMap
+  ...SESSION_DEPTH10_PART6_BUNDLE.sessionMap,
+  ...SESSION3_DEPTH10_PART1.sessionMap,
+  ...SESSION3_DEPTH10_PART2.sessionMap,
+  ...SESSION3_DEPTH10_PART3.sessionMap,
+  ...SESSION3_DEPTH10_PART4.sessionMap
 };

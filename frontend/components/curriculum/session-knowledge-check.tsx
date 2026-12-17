@@ -224,32 +224,35 @@ export function SessionKnowledgeCheck({
     Boolean(attempt) && attempt!.questions.every((q) => Boolean(answers[q.id]));
 
   return (
-    <Card className="border-cyan-500/30 bg-card/70">
-      <CardHeader className="pb-3">
+    <Card id="session-knowledge-check" className="rounded-2xl border border-white/10 bg-zinc-950/90 shadow-lg scroll-mt-24">
+      <CardHeader className="pb-4 border-b border-white/[0.07]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <Badge variant="secondary" className="bg-cyan-500/15 text-cyan-300">
-                <ClipboardCheck className="h-3.5 w-3.5 me-1" />
+            <div className="flex flex-wrap items-center gap-2 mb-1.5">
+              <Badge variant="outline" className="border-cyan-500/35 bg-cyan-500/10 text-cyan-300 text-xs">
+                <ClipboardCheck className="h-3.5 w-3.5 me-1.5" />
                 {isAr ? "اختبار معرفة الجلسة" : "Session Knowledge Check"}
               </Badge>
-              <Badge variant="outline" className="text-xs">
-                {assessmentQuestionCount} {isAr ? "أسئلة" : "Q"} | {passPercentage}% {isAr ? "للنجاح" : "Pass"}
+              <Badge variant="outline" className="text-xs border-white/10 text-zinc-300">
+                {assessmentQuestionCount} {isAr ? "أسئلة" : "Q"} • {passPercentage}% {isAr ? "للنجاح" : "Pass"}
+              </Badge>
+              <Badge variant="outline" className="text-xs border-white/10 text-zinc-400">
+                {mappedQuestionsCount} {isAr ? "في بنك الجلسة" : "in session pool"}
               </Badge>
             </div>
-            <CardTitle className="text-lg mt-1">
-              {isAr ? "تحقق من فهمك قبل المتابعة" : "Verify Your Understanding Before Continuing"}
+            <CardTitle className="text-lg sm:text-xl font-bold text-white mt-1">
+              {isAr ? "تحقق من فهمك لفتح الجلسة التالية" : "Verify Mastery to Unlock the Next Session"}
             </CardTitle>
-            <CardDescription>
+            <CardDescription className="text-zinc-400 mt-1">
               {isAr
-                ? "يجب اجتياز هذا الاختبار لفتح الجلسة التالية. يمكنك إعادة المحاولة بأسئلة مختلفة."
-                : "Pass this check to unlock the next session. You can retry with different questions."}
+                ? "أسئلة سحب عشوائية متجددة من بنك الجلسة دون تكرار للمحاولات الأخيرة."
+                : "Fresh randomized questions drawn from this session's pool without repeating your last attempts."}
             </CardDescription>
           </div>
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-4 pt-5">
         {error && (
           <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-950/20 p-3 text-sm text-amber-200">
             <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
