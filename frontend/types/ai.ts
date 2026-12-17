@@ -65,3 +65,12 @@ export interface AiProviderStatusDto {
   provider: string;
   isLiveConfigured: boolean;
 }
+
+export interface AiQuotaDto {
+  planId: string;
+  planName?: string;
+  dailyLimit: number;
+  usedToday: number;
+  remainingToday: number;
+  nextResetUtc: string;
+}

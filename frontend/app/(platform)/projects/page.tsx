@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import {
   ProjectsService,
@@ -9,7 +10,7 @@ import {
   type ProjectSubmissionDto,
   type ProjectSummaryDto
 } from "@/lib/api/projects.service";
-import { getApiErrorMessage } from "@/lib/api/client";
+import { apiClient, getApiErrorMessage } from "@/lib/api/client";
 import { useI18n } from "@/lib/i18n/i18n-context";
 import { DIFFICULTY_LABELS } from "@/lib/i18n/platform-labels";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,6 +27,7 @@ import {
   GitBranch,
   Globe,
   Loader2,
+  Lock,
   Search,
   Send,
   ShieldCheck,
@@ -35,12 +37,22 @@ import {
 
 type DifficultyFilter = "All" | "Beginner" | "Intermediate" | "Advanced";
 
+interface QuotaProjectTierDto {
+  entitlements: {
+    planId: string;
+    planName: string;
+    allowIntermediateProjects: boolean;
+    allowAdvancedProjects: boolean;
+  };
+}
+
 export default function ProjectsPage() {
   const { language } = useI18n();
   const isAr = language === "ar";
 
   const [projects, setProjects] = useState<ProjectSummaryDto[]>([]);
   const [submissions, setSubmissions] = useState<ProjectSubmissionDto[]>([]);
+  const [quota, setQuota] = useState<QuotaProjectTierDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -84,13 +96,15 @@ export default function ProjectsPage() {
     let active = true;
     async function load() {
       try {
-        const [projList, mySubs] = await Promise.all([
+        const [projList, mySubs, qRes] = await Promise.all([
           ProjectsService.getPublished(),
-          ProjectsService.getMySubmissions().catch(() => [])
+          ProjectsService.getMySubmissions().catch(() => []),
+          apiClient.get<QuotaProjectTierDto>("/api/subscriptions/quotas").catch(() => null)
         ]);
         if (!active) return;
         setProjects(projList);
         setSubmissions(mySubs);
+        if (qRes?.data) setQuota(qRes.data);
       } catch (err: any) {
         if (active) {
           setError(
@@ -342,24 +356,44 @@ export default function ProjectsPage() {
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
         {filteredProjects.map((project) => {
           const sub = submissionByProjectId.get(project.id);
-          const diffInfo = DIFFICULTY_LABELS[project.difficulty.toLowerCase()] || {
+          const diffKey = project.difficulty.toLowerCase();
+          const diffInfo = DIFFICULTY_LABELS[diffKey] || {
             en: project.difficulty,
             ar: project.difficulty
           };
           const isSubmitted = sub?.status === "Submitted" || sub?.status === "Reviewed";
+          const requiredTierLabel =
+            diffKey === "advanced" ? "Ready / High" : diffKey === "intermediate" ? "Mini+" : "Free+";
+          const isTierLocked =
+            quota?.entitlements
+              ? (diffKey === "intermediate" && !quota.entitlements.allowIntermediateProjects) ||
+                (diffKey === "advanced" && !quota.entitlements.allowAdvancedProjects)
+              : false;
 
           return (
             <Card
               key={project.id}
-              className="group relative overflow-hidden rounded-2xl border-white/10 bg-neutral-900/55 backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 hover:border-indigo-400/40 hover:shadow-[0_18px_45px_-15px_rgba(99,102,241,0.32)] flex flex-col justify-between"
+              className="group rounded-2xl border-white/10 bg-zinc-950/85 hover:border-indigo-500/40 transition-all duration-200 hover:-translate-y-0.5 flex flex-col justify-between"
             >
-              <div className="pointer-events-none absolute -top-14 -end-14 h-36 w-36 rounded-full bg-indigo-500/15 blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-              <CardHeader className="relative">
+              <CardHeader>
                 <div className="flex items-center justify-between gap-2 mb-2">
-                  <Badge variant="outline" className="text-xs bg-white/[0.04] border-white/15">
-                    {isAr ? diffInfo.ar : diffInfo.en}
-                  </Badge>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <Badge variant="outline" className="text-xs bg-white/[0.04] border-white/15">
+                      {isAr ? diffInfo.ar : diffInfo.en}
+                    </Badge>
+                    <Badge
+                      variant="outline"
+                      className={`text-[10px] ${
+                        isTierLocked
+                          ? "border-amber-500/40 text-amber-300"
+                          : "border-white/10 text-zinc-400"
+                      }`}
+                    >
+                      {isTierLocked && <Lock className="h-2.5 w-2.5 me-1" />}
+                      {requiredTierLabel}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
                     <span className="text-xs text-muted-foreground flex items-center gap-1">
                       <Clock className="h-3.5 w-3.5 text-cyan-400" />
                       {project.estimatedHours} {isAr ? "س" : "h"}
@@ -375,12 +409,12 @@ export default function ProjectsPage() {
                 <CardTitle className="text-lg text-white group-hover:text-indigo-200 transition-colors">
                   {project.title}
                 </CardTitle>
-                <CardDescription className="line-clamp-3 mt-1.5 text-slate-300/80">
+                <CardDescription className="line-clamp-3 mt-1.5 text-zinc-400">
                   {project.description}
                 </CardDescription>
               </CardHeader>
 
-              <CardContent className="relative pt-0 space-y-3">
+              <CardContent className="pt-0 space-y-3">
                 {sub?.repositoryUrl && (
                   <a
                     href={sub.repositoryUrl}
@@ -394,7 +428,7 @@ export default function ProjectsPage() {
                 )}
 
                 <Button
-                  className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-cyan-600 text-white shadow-lg shadow-indigo-950/40 transition-all"
+                  className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white transition-colors"
                   onClick={() => openProjectWorkspace(project)}
                 >
                   <Sparkles className="h-4 w-4 me-2" />
@@ -402,9 +436,13 @@ export default function ProjectsPage() {
                     ? isAr
                       ? "عرض التفاصيل وتحديث التسليم"
                       : "Inspect & Update Submission"
-                    : isAr
-                      ? "فتح المتطلبات وتسليم المشروع"
-                      : "Open Specs & Submit Build"}
+                    : isTierLocked
+                      ? isAr
+                        ? "عرض المتطلبات (يتطلب الترقية للتسليم)"
+                        : "Inspect Specs (Upgrade to Submit)"
+                      : isAr
+                        ? "فتح المتطلبات وتسليم المشروع"
+                        : "Open Specs & Submit Build"}
                 </Button>
               </CardContent>
             </Card>
@@ -493,6 +531,28 @@ export default function ProjectsPage() {
                     )}
 
                     <form onSubmit={handleSubmit} className="space-y-4 border-t border-white/10 pt-5">
+                      {details &&
+                        quota?.entitlements &&
+                        ((details.difficulty.toLowerCase() === "intermediate" && !quota.entitlements.allowIntermediateProjects) ||
+                          (details.difficulty.toLowerCase() === "advanced" && !quota.entitlements.allowAdvancedProjects)) && (
+                          <div className="rounded-xl border border-amber-500/40 bg-amber-950/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-200">
+                            <div className="flex items-center gap-2">
+                              <Lock className="h-4 w-4 shrink-0 text-amber-400" />
+                              <span>
+                                {details.difficulty.toLowerCase() === "advanced"
+                                  ? isAr
+                                    ? "تسليم مشاريع المستوى المتقدم يتطلب اشتراك Ready أو High."
+                                    : "Submitting Advanced builds requires Ready or High plan."
+                                  : isAr
+                                    ? "تسليم مشاريع المستوى المتوسط يتطلب اشتراك Mini أو أعلى."
+                                    : "Submitting Intermediate builds requires Mini, Ready, or High plan."}
+                              </span>
+                            </div>
+                            <Button asChild size="sm" className="bg-indigo-600 text-white shrink-0">
+                              <Link href="/plans">{isAr ? "ترقية الخطة" : "Upgrade Plan"}</Link>
+                            </Button>
+                          </div>
+                        )}
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <h3 className="text-base font-semibold text-white">
                           {isAr ? "تقديم رابط المشروع والتحقق الذكي" : "Submit & AI-Verify Project Evidence"}

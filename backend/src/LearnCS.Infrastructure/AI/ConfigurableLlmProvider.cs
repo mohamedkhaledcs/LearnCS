@@ -15,7 +15,24 @@ internal sealed class ConfigurableLlmProvider(IOptions<AiOptions> options) : ILl
 {
     private static readonly HttpClient SharedHttpClient = new() { Timeout = TimeSpan.FromSeconds(35) };
 
-    public string ProviderName => ResolveEffectiveMode(options.Value) switch
+    public string ProviderName
+    {
+        get
+        {
+            var cfg = options.Value;
+            var primary = ResolveEffectiveMode(cfg.Provider, cfg.ApiKey);
+            var secondary = ResolveEffectiveMode(cfg.FallbackProvider, cfg.FallbackApiKey);
+            if (primary != "fallback" && secondary != "fallback")
+            {
+                return $"{FormatProviderLabel(primary)}+{FormatProviderLabel(secondary)}";
+            }
+            if (primary != "fallback") return FormatProviderLabel(primary);
+            if (secondary != "fallback") return FormatProviderLabel(secondary);
+            return "GuidedFallback";
+        }
+    }
+
+    private static string FormatProviderLabel(string mode) => mode switch
     {
         "gemini" => "Gemini",
         "openai" => "OpenAI",
@@ -27,22 +44,64 @@ internal sealed class ConfigurableLlmProvider(IOptions<AiOptions> options) : ILl
         CancellationToken cancellationToken = default)
     {
         var cfg = options.Value;
-        var mode = ResolveEffectiveMode(cfg);
+        string? lastError = null;
 
-        return mode switch
+        var candidates = new[]
         {
-            "gemini" => await CallGeminiAsync(cfg, request, cancellationToken),
-            "openai" => await CallOpenAiCompatibleAsync(cfg, request, cancellationToken),
-            _ => BuildGuidedFallback(request)
+            new AiLayerSpec(cfg.Provider, cfg.ModelName, cfg.ApiKey, cfg.Endpoint),
+            new AiLayerSpec(cfg.FallbackProvider, cfg.FallbackModelName ?? cfg.ModelName, cfg.FallbackApiKey, cfg.FallbackEndpoint)
         };
+
+        foreach (var layer in candidates)
+        {
+            var mode = ResolveEffectiveMode(layer.Provider, layer.ApiKey);
+            if (mode == "fallback") continue;
+
+            try
+            {
+                var result = mode switch
+                {
+                    "gemini" => await CallGeminiAsync(layer, cfg, request, cancellationToken),
+                    "openai" => await CallOpenAiCompatibleAsync(layer, cfg, request, cancellationToken),
+                    _ => null
+                };
+
+                if (result != null && result.IsSuccess)
+                {
+                    return result;
+                }
+
+                lastError = result?.ErrorMessage ?? lastError;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                lastError = ex.Message;
+            }
+        }
+
+        if (cfg.EnableGuidedFallback)
+        {
+            return BuildGuidedFallback(request, lastError);
+        }
+
+        return new LlmCompletionResponse(
+            Content: string.Empty,
+            ModelUsed: cfg.ModelName,
+            InputTokens: 0,
+            OutputTokens: 0,
+            IsSuccess: false,
+            ErrorMessage: lastError ?? "All configured AI layers failed."
+        );
     }
 
-    private static string ResolveEffectiveMode(AiOptions cfg)
+    private sealed record AiLayerSpec(string? Provider, string? ModelName, string? ApiKey, string? Endpoint);
+
+    private static string ResolveEffectiveMode(string? providerRaw, string? apiKey)
     {
-        var provider = (cfg.Provider ?? "none").Trim().ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(cfg.ApiKey) ||
-            cfg.ApiKey.StartsWith("CHANGE_ME", StringComparison.OrdinalIgnoreCase) ||
-            cfg.ApiKey.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase))
+        var provider = (providerRaw ?? "none").Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(apiKey) ||
+            apiKey.StartsWith("CHANGE_ME", StringComparison.OrdinalIgnoreCase) ||
+            apiKey.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase))
         {
             return "fallback";
         }
@@ -50,25 +109,26 @@ internal sealed class ConfigurableLlmProvider(IOptions<AiOptions> options) : ILl
         return provider switch
         {
             "gemini" or "google" => "gemini",
-            "openai" or "openai-compatible" or "openrouter" or "groq" => "openai",
+            "openai" or "openai-compatible" or "openrouter" or "groq" or "deepseek" or "together" => "openai",
             _ => "fallback"
         };
     }
 
     private static async Task<LlmCompletionResponse> CallGeminiAsync(
+        AiLayerSpec layer,
         AiOptions cfg,
         LlmCompletionRequest request,
         CancellationToken cancellationToken)
     {
-        var model = string.IsNullOrWhiteSpace(request.ModelOverride) ? cfg.ModelName : request.ModelOverride;
+        var model = string.IsNullOrWhiteSpace(request.ModelOverride) ? (layer.ModelName ?? cfg.ModelName) : request.ModelOverride;
         if (string.IsNullOrWhiteSpace(model) || model.StartsWith("gpt-", StringComparison.OrdinalIgnoreCase))
         {
             model = "gemini-2.5-flash";
         }
 
-        var endpoint = string.IsNullOrWhiteSpace(cfg.Endpoint)
+        var endpoint = string.IsNullOrWhiteSpace(layer.Endpoint)
             ? $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent"
-            : cfg.Endpoint;
+            : layer.Endpoint;
 
         var contents = request.Messages
             .Where(m => m.Role != LlmRole.System && !string.IsNullOrWhiteSpace(m.Content))
@@ -98,7 +158,7 @@ internal sealed class ConfigurableLlmProvider(IOptions<AiOptions> options) : ILl
         };
 
         using var httpReq = new HttpRequestMessage(HttpMethod.Post, endpoint);
-        httpReq.Headers.TryAddWithoutValidation("x-goog-api-key", cfg.ApiKey);
+        httpReq.Headers.TryAddWithoutValidation("x-goog-api-key", layer.ApiKey);
         httpReq.Content = JsonContent.Create(payload);
 
         using var resp = await SharedHttpClient.SendAsync(httpReq, cancellationToken);
@@ -154,16 +214,17 @@ internal sealed class ConfigurableLlmProvider(IOptions<AiOptions> options) : ILl
     }
 
     private static async Task<LlmCompletionResponse> CallOpenAiCompatibleAsync(
+        AiLayerSpec layer,
         AiOptions cfg,
         LlmCompletionRequest request,
         CancellationToken cancellationToken)
     {
-        var model = string.IsNullOrWhiteSpace(request.ModelOverride) ? cfg.ModelName : request.ModelOverride;
+        var model = string.IsNullOrWhiteSpace(request.ModelOverride) ? (layer.ModelName ?? cfg.ModelName) : request.ModelOverride;
         if (string.IsNullOrWhiteSpace(model)) model = "gpt-4o-mini";
 
-        var endpoint = string.IsNullOrWhiteSpace(cfg.Endpoint)
+        var endpoint = string.IsNullOrWhiteSpace(layer.Endpoint)
             ? "https://api.openai.com/v1/chat/completions"
-            : cfg.Endpoint;
+            : layer.Endpoint;
 
         var messages = new List<object>();
         if (!string.IsNullOrWhiteSpace(request.SystemPrompt))
@@ -188,7 +249,7 @@ internal sealed class ConfigurableLlmProvider(IOptions<AiOptions> options) : ILl
         };
 
         using var httpReq = new HttpRequestMessage(HttpMethod.Post, endpoint);
-        httpReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", cfg.ApiKey);
+        httpReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", layer.ApiKey);
         httpReq.Content = JsonContent.Create(payload);
 
         using var resp = await SharedHttpClient.SendAsync(httpReq, cancellationToken);
@@ -231,7 +292,7 @@ internal sealed class ConfigurableLlmProvider(IOptions<AiOptions> options) : ILl
         return new LlmCompletionResponse(text, model, inputTokens, outputTokens, true);
     }
 
-    private static LlmCompletionResponse BuildGuidedFallback(LlmCompletionRequest request)
+    private static LlmCompletionResponse BuildGuidedFallback(LlmCompletionRequest request, string? upstreamReason = null)
     {
         var lastUserMsg = request.Messages.LastOrDefault(m => m.Role == LlmRole.User)?.Content?.Trim() ?? "";
         var contextSnippet = "";
@@ -248,7 +309,9 @@ internal sealed class ConfigurableLlmProvider(IOptions<AiOptions> options) : ILl
         var sb = new StringBuilder();
         if (isArabic)
         {
-            sb.AppendLine("**[وضع الدراسة الموجه | مزوّد الذكاء الاصطناعي الحي غير مضبوط بعد]**");
+            sb.AppendLine(string.IsNullOrWhiteSpace(upstreamReason)
+                ? "**[وضع الدراسة الموجه | الطبقة الاحتياطية الذكية مفعلة]**"
+                : "**[التبديل التلقائي للطبقة الاحتياطية | استمرار الخدمة بدون انقطاع]**");
             if (!string.IsNullOrWhiteSpace(contextSnippet))
             {
                 sb.AppendLine();
@@ -258,11 +321,13 @@ internal sealed class ConfigurableLlmProvider(IOptions<AiOptions> options) : ILl
             sb.AppendLine($"بالنسبة لسؤالك: *\"{lastUserMsg}\"*");
             sb.AppendLine("1. **قسّم المشكلة:** حدّد المدخلات والمخرجات والشروط الحدية (Edge Cases) أولاً.");
             sb.AppendLine("2. **تتبّع القاعدة الأساسية:** راجع قسم **Theory** والمختبر التفاعلي في هذه الجلسة وطبق مثالاً صغيراً يدوياً.");
-            sb.AppendLine("3. **لتفعيل الإجابات الحية:** أضف `AI:Provider` (`Gemini` أو `OpenAI`) و`AI:ApiKey` في إعدادات الخادم.");
+            sb.AppendLine("3. **لتفعيل الإجابات الحية:** أضف `AI:Provider` + `AI:ApiKey` (والطبقة الاحتياطية `AI:FallbackProvider` + `AI:FallbackApiKey`) في إعدادات الخادم أو متغيرات البيئة.");
         }
         else
         {
-            sb.AppendLine("**[Guided Study Mode | Live LLM API Key Not Configured]**");
+            sb.AppendLine(string.IsNullOrWhiteSpace(upstreamReason)
+                ? "**[Guided Study Mode | Layer-3 Resilience Fallback Active]**"
+                : "**[Automatic Failover to Guided Study Mode | Zero-Downtime Fallback]**");
             if (!string.IsNullOrWhiteSpace(contextSnippet))
             {
                 sb.AppendLine();
@@ -272,12 +337,12 @@ internal sealed class ConfigurableLlmProvider(IOptions<AiOptions> options) : ILl
             sb.AppendLine($"To work through *\"{lastUserMsg}\"*: ");
             sb.AppendLine("1. **Identify invariants & edge cases first** (empty input, boundaries, time/space limits).");
             sb.AppendLine("2. **Trace one small example by hand** alongside this session's Theory and Interactive Lab.");
-            sb.AppendLine("3. **To enable live LLM tutoring:** set `AI:Provider` (`Gemini` or `OpenAI`) and `AI:ApiKey` in backend configuration.");
+            sb.AppendLine("3. **To enable multi-layer live LLM routing:** configure `AI:Provider` + `AI:ApiKey` (Primary) and `AI:FallbackProvider` + `AI:FallbackApiKey` (Secondary) in backend config.");
         }
 
         return new LlmCompletionResponse(
             Content: sb.ToString().Trim(),
-            ModelUsed: "guided-fallback",
+            ModelUsed: "guided-fallback-l3",
             InputTokens: 0,
             OutputTokens: 0,
             IsSuccess: true

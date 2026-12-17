@@ -4,6 +4,7 @@ import type {
   AiConversationSummaryDto,
   AiMessageDto,
   AiProviderStatusDto,
+  AiQuotaDto,
   StartAiConversationRequest,
   SendAiMessageRequest
 } from "@/types/ai";
@@ -11,6 +12,11 @@ import type {
 export const AiService = {
   getStatus: async (): Promise<AiProviderStatusDto> => {
     const response = await apiClient.get<AiProviderStatusDto>("/api/ai/status");
+    return response.data;
+  },
+
+  getQuota: async (): Promise<AiQuotaDto> => {
+    const response = await apiClient.get<AiQuotaDto>("/api/ai/quota");
     return response.data;
   },
 
@@ -40,6 +46,16 @@ export const AiService = {
 
   closeConversation: async (id: string): Promise<boolean> => {
     const response = await apiClient.post<boolean>(`/api/ai/conversations/${id}/close`);
+    return response.data;
+  },
+
+  renameConversation: async (id: string, title: string): Promise<AiConversationSummaryDto> => {
+    const response = await apiClient.patch<AiConversationSummaryDto>(`/api/ai/conversations/${id}`, { title });
+    return response.data;
+  },
+
+  deleteConversation: async (id: string): Promise<boolean> => {
+    const response = await apiClient.delete<boolean>(`/api/ai/conversations/${id}`);
     return response.data;
   }
 };

@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { apiClient } from "@/lib/api/client";
+import { useAuth } from "@/lib/auth/auth-context";
 import { useI18n } from "@/lib/i18n/i18n-context";
 import { pickLocalized } from "@/lib/i18n/platform-labels";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,7 +21,10 @@ import {
   CheckCircle2,
   AlertTriangle,
   Layers,
-  GitBranch
+  GitBranch,
+  ChevronDown,
+  ArrowUp,
+  ArrowDown
 } from "lucide-react";
 
 interface AdminSectionDto {
@@ -135,8 +139,10 @@ interface CoverageReportDto {
 }
 
 export default function AdminCurriculumPage() {
+  const { user } = useAuth();
   const { language: lang } = useI18n();
   const isAr = lang === "ar";
+  const isSuperAdmin = Boolean(user?.roles?.includes("SuperAdmin"));
 
   const [tab, setTab] = useState<"paths" | "units" | "questions" | "coverage">("units");
   const [curriculum, setCurriculum] = useState<AdminCurriculumPayload | null>(null);
@@ -147,6 +153,23 @@ export default function AdminCurriculumPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // Create Learning Path modal (with Major Unit Titles picker)
+  const [createPathOpen, setCreatePathOpen] = useState(false);
+  const [newPathTitleEn, setNewPathTitleEn] = useState("");
+  const [newPathTitleAr, setNewPathTitleAr] = useState("");
+  const [newPathCategory, setNewPathCategory] = useState("Core Computer Science");
+  const [newPathDescEn, setNewPathDescEn] = useState("");
+  const [newPathDescAr, setNewPathDescAr] = useState("");
+  const [newPathOrder, setNewPathOrder] = useState("15");
+  const [newPathUnitFilter, setNewPathUnitFilter] = useState("");
+  const [newPathUnitDropdownOpen, setNewPathUnitDropdownOpen] = useState(true);
+  const [selectedCreateUnitIds, setSelectedCreateUnitIds] = useState<string[]>([]);
+  const [confirmDeletePath, setConfirmDeletePath] = useState<AdminPathDto | null>(null);
+
+  // Floating Right Quick-Jump navigation active tracking & scrub value
+  const [activeAnchorId, setActiveAnchorId] = useState<string>("");
+  const [scrollPct, setScrollPct] = useState(0);
 
   // Path editor modal
   const [editPath, setEditPath] = useState<AdminPathDto | null>(null);
@@ -262,6 +285,60 @@ export default function AdminCurriculumPage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleCreatePath = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPathTitleEn.trim()) return;
+    setSaving(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiClient.post("/api/admin/curriculum/paths", {
+        titleEn: newPathTitleEn.trim(),
+        titleAr: newPathTitleAr.trim() || newPathTitleEn.trim(),
+        descriptionEn: newPathDescEn.trim() || `Custom curated path covering ${selectedCreateUnitIds.length} major units.`,
+        descriptionAr: newPathDescAr.trim() || newPathDescEn.trim() || newPathTitleEn.trim(),
+        category: newPathCategory.trim() || "Custom Track",
+        displayOrder: Number(newPathOrder) || ((curriculum?.paths.length || 14) + 1),
+        publishStatus: "Published",
+        unitIds: selectedCreateUnitIds
+      });
+      setCreatePathOpen(false);
+      setNewPathTitleEn("");
+      setNewPathTitleAr("");
+      setNewPathDescEn("");
+      setNewPathDescAr("");
+      setSelectedCreateUnitIds([]);
+      setFeedback("New Learning Path created with selected topic units.");
+      await loadAll();
+    } catch (err: any) {
+      setError(err?.response?.data?.message || "Failed to create learning path.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeletePath = async (pathId: string) => {
+    setSaving(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiClient.delete(`/api/admin/curriculum/paths/${pathId}`);
+      setConfirmDeletePath(null);
+      setFeedback(`Learning path '${pathId}' deleted permanently.`);
+      await loadAll();
+    } catch (err: any) {
+      setError(err?.response?.data?.message || "Only SuperAdmin can delete learning paths.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleCreateUnit = (unitId: string) => {
+    setSelectedCreateUnitIds((prev) =>
+      prev.includes(unitId) ? prev.filter((id) => id !== unitId) : [...prev, unitId]
+    );
   };
 
   const openUnitEditor = (u: AdminUnitDto) => {
@@ -485,6 +562,117 @@ export default function AdminCurriculumPage() {
     }
   };
 
+  const conceptDomainById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of curriculum?.concepts || []) {
+      map.set(c.id, c.domain || "Computer Science");
+    }
+    return map;
+  }, [curriculum]);
+
+  const unitsList = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (curriculum?.units || []).filter((u) => {
+      if (!q) return true;
+      return u.id.toLowerCase().includes(q) || u.titleEn.toLowerCase().includes(q) || u.titleAr.toLowerCase().includes(q);
+    });
+  }, [curriculum, search]);
+
+  const unitGroups = useMemo(() => {
+    const grouped = new Map<string, AdminUnitDto[]>();
+    for (const u of unitsList) {
+      const domain = conceptDomainById.get(u.conceptId) || "Core CS";
+      if (!grouped.has(domain)) grouped.set(domain, []);
+      grouped.get(domain)!.push(u);
+    }
+    return Array.from(grouped.entries()).map(([domain, items]) => ({
+      anchorId: `cms-units-${domain.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+      label: domain,
+      items
+    }));
+  }, [unitsList, conceptDomainById]);
+
+  const qFiltered = useMemo(() => {
+    const s = search.trim().toLowerCase();
+    return questions.filter((q) => {
+      if (!s) return true;
+      return (
+        q.id.toLowerCase().includes(s) ||
+        q.domain.toLowerCase().includes(s) ||
+        q.topic.toLowerCase().includes(s) ||
+        q.questionEn.toLowerCase().includes(s)
+      );
+    });
+  }, [questions, search]);
+
+  const questionGroups = useMemo(() => {
+    const grouped = new Map<string, AdminQuestionDto[]>();
+    for (const q of qFiltered) {
+      const d = q.domain || "General";
+      if (!grouped.has(d)) grouped.set(d, []);
+      grouped.get(d)!.push(q);
+    }
+    return Array.from(grouped.entries()).map(([domain, items]) => ({
+      anchorId: `cms-q-${domain.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+      label: domain,
+      items
+    }));
+  }, [qFiltered]);
+
+  const jumpAnchors = useMemo(() => {
+    if (tab === "paths") {
+      return (curriculum?.paths || []).map((p) => ({
+        anchorId: `cms-path-${p.id}`,
+        label: pickLocalized({ en: p.titleEn, ar: p.titleAr }, lang)
+      }));
+    }
+    if (tab === "units") {
+      return unitGroups.map((g) => ({ anchorId: g.anchorId, label: `${g.label} (${g.items.length})` }));
+    }
+    if (tab === "questions") {
+      return questionGroups.map((g) => ({ anchorId: g.anchorId, label: `${g.label} (${g.items.length})` }));
+    }
+    return [
+      { anchorId: "cms-top", label: isAr ? "الملخص" : "Summary KPIs" },
+      { anchorId: "cms-cov-domains", label: isAr ? "تغطية المجالات" : "Domain Integrity" }
+    ];
+  }, [tab, curriculum, unitGroups, questionGroups, lang, isAr]);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const doc = document.documentElement;
+      const scrollTop = window.scrollY || doc.scrollTop;
+      const maxScroll = Math.max(1, doc.scrollHeight - window.innerHeight);
+      setScrollPct(Math.min(100, Math.max(0, Math.round((scrollTop / maxScroll) * 100))));
+
+      let current = jumpAnchors[0]?.anchorId || "";
+      for (const a of jumpAnchors) {
+        const el = document.getElementById(a.anchorId);
+        if (el) {
+          const rect = el.getBoundingClientRect();
+          if (rect.top <= 220) current = a.anchorId;
+        }
+      }
+      if (current) setActiveAnchorId(current);
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [jumpAnchors]);
+
+  const scrollToAnchor = (id: string) => {
+    setActiveAnchorId(id);
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const handleScrubChange = (pct: number) => {
+    setScrollPct(pct);
+    const doc = document.documentElement;
+    const maxScroll = Math.max(1, doc.scrollHeight - window.innerHeight);
+    window.scrollTo({ top: (pct / 100) * maxScroll, behavior: "auto" });
+  };
+
   if (loading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
@@ -493,25 +681,79 @@ export default function AdminCurriculumPage() {
     );
   }
 
-  const unitsList = (curriculum?.units || []).filter((u) => {
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    return u.id.toLowerCase().includes(q) || u.titleEn.toLowerCase().includes(q) || u.titleAr.toLowerCase().includes(q);
-  });
-
-  const qFiltered = questions.filter((q) => {
-    const s = search.trim().toLowerCase();
-    if (!s) return true;
-    return (
-      q.id.toLowerCase().includes(s) ||
-      q.domain.toLowerCase().includes(s) ||
-      q.topic.toLowerCase().includes(s) ||
-      q.questionEn.toLowerCase().includes(s)
-    );
-  });
-
   return (
-    <div className="space-y-6" dir={isAr ? "rtl" : "ltr"}>
+    <div id="cms-top" className="relative space-y-6 pb-16" dir={isAr ? "rtl" : "ltr"}>
+      {/* Floating Right-Hand Quick-Jump Dot Rail + Scrubber Slider */}
+      {jumpAnchors.length > 0 && (
+        <aside
+          aria-label="Quick topic navigation"
+          className="fixed right-3 top-1/2 -translate-y-1/2 z-40 hidden xl:flex items-center gap-2 rounded-2xl border border-white/15 bg-zinc-950/90 backdrop-blur-md p-2.5 shadow-2xl"
+        >
+          <div className="flex flex-col items-end gap-1.5 max-h-[60vh] overflow-y-auto px-1 [scrollbar-width:thin]">
+            <button
+              type="button"
+              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+              title="Top"
+              className="p-1 text-zinc-400 hover:text-white transition-colors"
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+            </button>
+
+            {jumpAnchors.map((item) => {
+              const isAct = activeAnchorId === item.anchorId;
+              return (
+                <button
+                  key={item.anchorId}
+                  type="button"
+                  onClick={() => scrollToAnchor(item.anchorId)}
+                  title={item.label}
+                  className="group flex items-center gap-2 py-0.5 text-end"
+                >
+                  <span
+                    className={`max-w-[130px] truncate text-[10px] transition-all ${
+                      isAct
+                        ? "text-indigo-300 font-semibold opacity-100"
+                        : "text-zinc-500 opacity-0 group-hover:opacity-100"
+                    }`}
+                  >
+                    {item.label}
+                  </span>
+                  <span
+                    className={`h-2.5 w-2.5 rounded-full border transition-all shrink-0 ${
+                      isAct
+                        ? "bg-indigo-400 border-indigo-200 scale-125 shadow-sm shadow-indigo-500/60"
+                        : "bg-zinc-800 border-zinc-500 group-hover:bg-indigo-500/60 group-hover:border-indigo-300"
+                    }`}
+                  />
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" })}
+              title="Bottom"
+              className="p-1 text-zinc-400 hover:text-white transition-colors"
+            >
+              <ArrowDown className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="flex flex-col items-center justify-center h-40 w-5 border-s border-white/10 ps-1.5">
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={scrollPct}
+              onChange={(e) => handleScrubChange(Number(e.target.value))}
+              aria-label="Scroll scrubber"
+              style={{ writingMode: "vertical-lr" }}
+              className="h-32 w-2 cursor-pointer accent-indigo-500"
+            />
+            <span className="text-[9px] text-zinc-500 tabular-nums mt-1">{scrollPct}%</span>
+          </div>
+        </aside>
+      )}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">
@@ -553,19 +795,64 @@ export default function AdminCurriculumPage() {
         </div>
       )}
 
-      {(tab === "units" || tab === "questions") && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={isAr ? "بحث..." : "Filter by ID, domain, or title..."}
-            className="max-w-sm"
-          />
-          {tab === "questions" && (
-            <Button onClick={openCreateQuestion} className="bg-indigo-600 text-white" size="sm">
-              <Plus className="h-4 w-4 me-1.5" />
-              {isAr ? "إضافة سؤال" : "Add Question"}
-            </Button>
+      {(tab === "paths" || tab === "units" || tab === "questions") && (
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {(tab === "units" || tab === "questions") ? (
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={isAr ? "بحث..." : "Filter by ID, domain, or title..."}
+                className="max-w-sm"
+              />
+            ) : (
+              <span className="text-xs text-muted-foreground">
+                {isAr ? "تحكم في المسارات التعليمية وأنشئ مسارات مخصصة من قائمة المواضيع." : "Manage learning tracks or compose custom paths from major topic titles."}
+              </span>
+            )}
+            <div className="flex items-center gap-2">
+              {tab === "paths" && (
+                <Button
+                  onClick={() => {
+                    setNewPathOrder(String((curriculum?.paths.length || 14) + 1));
+                    setCreatePathOpen(true);
+                  }}
+                  className="bg-indigo-600 text-white"
+                  size="sm"
+                >
+                  <Plus className="h-4 w-4 me-1.5" />
+                  {isAr ? "إنشاء مسار جديد" : "Create Path"}
+                </Button>
+              )}
+              {tab === "questions" && (
+                <Button onClick={openCreateQuestion} className="bg-indigo-600 text-white" size="sm">
+                  <Plus className="h-4 w-4 me-1.5" />
+                  {isAr ? "إضافة سؤال" : "Add Question"}
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {jumpAnchors.length > 1 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              <span className="text-[11px] text-zinc-500 shrink-0 me-1">
+                {isAr ? "وصول سريع:" : "Jump to:"}
+              </span>
+              {jumpAnchors.map((a) => (
+                <button
+                  key={`pill-${a.anchorId}`}
+                  type="button"
+                  onClick={() => scrollToAnchor(a.anchorId)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] border whitespace-nowrap transition-colors ${
+                    activeAnchorId === a.anchorId
+                      ? "border-indigo-400/50 bg-indigo-500/20 text-indigo-200"
+                      : "border-white/10 bg-zinc-950/60 text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  {a.label}
+                </button>
+              ))}
+            </div>
           )}
         </div>
       )}
@@ -573,7 +860,7 @@ export default function AdminCurriculumPage() {
       {tab === "paths" && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {(curriculum?.paths || []).map((p) => (
-            <Card key={p.id} className="border-white/10 bg-card/60">
+            <Card id={`cms-path-${p.id}`} key={p.id} className="border-white/10 bg-card/60 scroll-mt-24">
               <CardHeader className="pb-2">
                 <div className="flex items-center justify-between gap-2">
                   <Badge variant="outline" className="text-[10px] font-mono">{p.id}</Badge>
@@ -584,11 +871,22 @@ export default function AdminCurriculumPage() {
                   {p.modulesCount ?? p.modules?.length ?? 0} modules • {p.unitsCount ?? 0} units • Order #{p.displayOrder}
                 </CardDescription>
               </CardHeader>
-              <CardContent className="flex justify-end">
+              <CardContent className="flex justify-end gap-2">
                 <Button size="sm" variant="outline" onClick={() => openPathEditor(p)}>
                   <Edit3 className="h-3.5 w-3.5 me-1.5" />
                   {isAr ? "تعديل المسار" : "Edit Path"}
                 </Button>
+                {isSuperAdmin && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setConfirmDeletePath(p)}
+                    className="border-destructive/40 text-destructive hover:bg-destructive/10"
+                  >
+                    <Trash2 className="h-3.5 w-3.5 me-1.5" />
+                    {isAr ? "حذف" : "Delete"}
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ))}
@@ -596,86 +894,109 @@ export default function AdminCurriculumPage() {
       )}
 
       {tab === "units" && (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {unitsList.map((u) => (
-            <Card key={u.id} className="border-white/10 bg-card/60">
-              <CardHeader className="pb-2">
-                <div className="flex items-center justify-between gap-2">
-                  <Badge variant="outline" className="text-[10px] font-mono">{u.id}</Badge>
-                  <div className="flex items-center gap-1.5">
-                    <Badge variant={u.isFreeTier ? "success" : "secondary"} className="text-[10px]">
-                      {u.isFreeTier ? "Free" : "Paid"}
-                    </Badge>
-                    <Badge variant="outline" className="text-[10px]">{u.difficulty}</Badge>
-                  </div>
-                </div>
-                <CardTitle className="text-base mt-2">
-                  {pickLocalized({ en: u.titleEn, ar: u.titleAr }, lang)}
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  {u.sections?.length ?? 0} sections • {u.mappedQuestionsCount ?? 0} Qs • {u.estimatedMinutes} min • Pass {u.quizPassPercentage}%
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-wrap justify-end gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setSecUnit(u);
-                    resetSectionForm(u);
-                  }}
-                >
-                  <Layers className="h-3.5 w-3.5 me-1.5" />
-                  {isAr ? "الأقسام" : "Sections"}
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => openUnitEditor(u)}>
-                  <Edit3 className="h-3.5 w-3.5 me-1.5" />
-                  {isAr ? "تعديل الوحدة" : "Edit Unit"}
-                </Button>
-              </CardContent>
-            </Card>
+        <div className="space-y-8">
+          {unitGroups.map((grp) => (
+            <section key={grp.anchorId} id={grp.anchorId} className="space-y-3 scroll-mt-24">
+              <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                <h2 className="text-base font-bold text-indigo-300 flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-indigo-400" />
+                  {grp.label}
+                </h2>
+                <Badge variant="outline" className="text-[11px]">{grp.items.length} units</Badge>
+              </div>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {grp.items.map((u) => (
+                  <Card key={u.id} className="border-white/10 bg-card/60">
+                    <CardHeader className="pb-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <Badge variant="outline" className="text-[10px] font-mono">{u.id}</Badge>
+                        <div className="flex items-center gap-1.5">
+                          <Badge variant={u.isFreeTier ? "success" : "secondary"} className="text-[10px]">
+                            {u.isFreeTier ? "Free" : "Paid"}
+                          </Badge>
+                          <Badge variant="outline" className="text-[10px]">{u.difficulty}</Badge>
+                        </div>
+                      </div>
+                      <CardTitle className="text-base mt-2">
+                        {pickLocalized({ en: u.titleEn, ar: u.titleAr }, lang)}
+                      </CardTitle>
+                      <CardDescription className="text-xs">
+                        {u.sections?.length ?? 0} sections • {u.mappedQuestionsCount ?? 0} Qs • {u.estimatedMinutes} min • Pass {u.quizPassPercentage}%
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="flex flex-wrap justify-end gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setSecUnit(u);
+                          resetSectionForm(u);
+                        }}
+                      >
+                        <Layers className="h-3.5 w-3.5 me-1.5" />
+                        {isAr ? "الأقسام" : "Sections"}
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => openUnitEditor(u)}>
+                        <Edit3 className="h-3.5 w-3.5 me-1.5" />
+                        {isAr ? "تعديل الوحدة" : "Edit Unit"}
+                      </Button>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </section>
           ))}
         </div>
       )}
 
       {tab === "questions" && (
-        <Card className="border-white/10 bg-card/60">
-          <CardContent className="p-4 space-y-2.5 max-h-[600px] overflow-y-auto">
-            {qFiltered.map((q) => (
-              <div
-                key={q.id}
-                className="flex items-start justify-between gap-3 rounded-lg border border-white/10 bg-background/40 p-3"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="outline" className="text-[10px] font-mono">{q.id}</Badge>
-                    <Badge variant="secondary" className="text-[10px]">{q.domain}</Badge>
-                    <span className="text-xs text-muted-foreground">{q.topic} → {q.subtopic}</span>
+        <div className="space-y-6">
+          {questionGroups.map((grp) => (
+            <Card key={grp.anchorId} id={grp.anchorId} className="border-white/10 bg-card/60 scroll-mt-24">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base flex items-center justify-between">
+                  <span className="text-indigo-300">{grp.label}</span>
+                  <Badge variant="outline" className="text-xs">{grp.items.length} questions</Badge>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {grp.items.map((q) => (
+                  <div
+                    key={q.id}
+                    className="flex items-start justify-between gap-3 rounded-lg border border-white/10 bg-background/40 p-3"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline" className="text-[10px] font-mono">{q.id}</Badge>
+                        <Badge variant="secondary" className="text-[10px]">{q.domain}</Badge>
+                        <span className="text-xs text-muted-foreground">{q.topic} → {q.subtopic}</span>
+                      </div>
+                      <p className="text-sm">{isAr ? q.questionAr : q.questionEn}</p>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => openEditQuestion(q)}
+                        className="text-indigo-300 hover:bg-indigo-500/10"
+                      >
+                        <Edit3 className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => handleDeleteQuestion(q.id)}
+                        className="text-destructive hover:bg-destructive/10"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </div>
-                  <p className="text-sm">{isAr ? q.questionAr : q.questionEn}</p>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    onClick={() => openEditQuestion(q)}
-                    className="text-indigo-300 hover:bg-indigo-500/10"
-                  >
-                    <Edit3 className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    onClick={() => handleDeleteQuestion(q.id)}
-                    className="text-destructive hover:bg-destructive/10"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+                ))}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
       )}
 
       {tab === "coverage" && coverage && (
@@ -711,7 +1032,7 @@ export default function AdminCurriculumPage() {
             </Card>
           </div>
 
-          <Card className="border-white/10 bg-card/60">
+          <Card id="cms-cov-domains" className="border-white/10 bg-card/60 scroll-mt-24">
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
                 {(coverage.unitsNeedingQuestions?.length || 0) === 0 ? (
@@ -745,6 +1066,133 @@ export default function AdminCurriculumPage() {
           </Card>
         </div>
       )}
+
+      {/* Create Learning Path Modal (Pick Major Unit Titles via Dropdown Checklist) */}
+      <Modal
+        isOpen={createPathOpen}
+        onClose={() => setCreatePathOpen(false)}
+        className="max-w-xl"
+        title={isAr ? "إنشاء مسار تعليمي جديد" : "Create Learning Path from Major Topics"}
+        description={
+          isAr
+            ? "اختر اسم المسار ثم افتح قائمة التايتلز الكبيرة لاختيار الوحدات وضمها معاً."
+            : "Compose a learning path and pick multiple major units/titles from the dropdown below."
+        }
+      >
+        <form onSubmit={handleCreatePath} className="space-y-3 pt-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <Input value={newPathTitleEn} onChange={(e) => setNewPathTitleEn(e.target.value)} placeholder="Path Title (EN)" required />
+            <Input value={newPathTitleAr} onChange={(e) => setNewPathTitleAr(e.target.value)} placeholder="Path Title (AR)" />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Input value={newPathCategory} onChange={(e) => setNewPathCategory(e.target.value)} placeholder="Category (e.g. Architecture)" />
+            <Input type="number" value={newPathOrder} onChange={(e) => setNewPathOrder(e.target.value)} placeholder="Display Order" />
+          </div>
+          <Input value={newPathDescEn} onChange={(e) => setNewPathDescEn(e.target.value)} placeholder="Description (EN)" />
+          <Input value={newPathDescAr} onChange={(e) => setNewPathDescAr(e.target.value)} placeholder="Description (AR)" />
+
+          {/* Multi-Select Major Unit Titles Dropdown */}
+          <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3 space-y-2">
+            <button
+              type="button"
+              onClick={() => setNewPathUnitDropdownOpen((v) => !v)}
+              className="w-full flex items-center justify-between text-xs font-semibold text-indigo-300"
+            >
+              <span>
+                {isAr
+                  ? `قائمة المواضيع / التايتلز الكبيرة (${selectedCreateUnitIds.length} محدد)`
+                  : `Major Topic / Unit Titles Dropdown (${selectedCreateUnitIds.length} selected)`}
+              </span>
+              <ChevronDown className={`h-4 w-4 transition-transform ${newPathUnitDropdownOpen ? "rotate-180" : ""}`} />
+            </button>
+
+            {newPathUnitDropdownOpen && (
+              <div className="space-y-2 pt-1">
+                <Input
+                  value={newPathUnitFilter}
+                  onChange={(e) => setNewPathUnitFilter(e.target.value)}
+                  placeholder={isAr ? "ابحث في التايتلز الكبيرة..." : "Search major unit titles..."}
+                  className="h-8 text-xs bg-black/40"
+                />
+                <div className="max-h-48 overflow-y-auto space-y-1 pe-1 [scrollbar-width:thin]">
+                  {(curriculum?.units || [])
+                    .filter((u) => {
+                      const q = newPathUnitFilter.trim().toLowerCase();
+                      if (!q) return true;
+                      return u.titleEn.toLowerCase().includes(q) || u.titleAr.toLowerCase().includes(q) || u.id.toLowerCase().includes(q);
+                    })
+                    .map((u) => {
+                      const checked = selectedCreateUnitIds.includes(u.id);
+                      const domainLabel = conceptDomainById.get(u.conceptId) || "";
+                      return (
+                        <label
+                          key={u.id}
+                          className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs cursor-pointer transition-colors ${
+                            checked
+                              ? "border-indigo-500/45 bg-indigo-500/15 text-white"
+                              : "border-white/5 bg-black/20 text-zinc-300 hover:bg-white/5"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleCreateUnit(u.id)}
+                              className="shrink-0 accent-indigo-500"
+                            />
+                            <span className="truncate font-medium">
+                              {pickLocalized({ en: u.titleEn, ar: u.titleAr }, lang)}
+                            </span>
+                          </div>
+                          {domainLabel && (
+                            <Badge variant="outline" className="text-[9px] shrink-0">{domainLabel}</Badge>
+                          )}
+                        </label>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setCreatePathOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={saving || !newPathTitleEn.trim()} className="bg-indigo-600 text-white">
+              {saving && <Loader2 className="h-4 w-4 me-1.5 animate-spin" />}
+              {isAr ? "إنشاء المسار" : "Create Learning Path"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Delete Learning Path Confirmation Modal (SuperAdmin only) */}
+      <Modal
+        isOpen={Boolean(confirmDeletePath)}
+        onClose={() => setConfirmDeletePath(null)}
+        title={isAr ? "تأكيد حذف المسار التعليمي" : "Confirm Delete Learning Path"}
+        description={confirmDeletePath ? pickLocalized({ en: confirmDeletePath.titleEn, ar: confirmDeletePath.titleAr }, lang) : ""}
+      >
+        {confirmDeletePath && (
+          <div className="space-y-4 text-sm">
+            <p className="text-xs text-zinc-300 leading-relaxed">
+              {isAr
+                ? `هل أنت متأكد من حذف المسار (${confirmDeletePath.id})؟ ستبقى الوحدات المعيارية نفسها متاحة في المسارات الأخرى.`
+                : `Are you sure you want to delete path '${confirmDeletePath.id}'? Canonical units inside it remain intact elsewhere unless orphaned.`}
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setConfirmDeletePath(null)}>Cancel</Button>
+              <Button
+                disabled={saving}
+                onClick={() => handleDeletePath(confirmDeletePath.id)}
+                className="bg-rose-600 hover:bg-rose-700 text-white"
+              >
+                {saving && <Loader2 className="h-4 w-4 me-1.5 animate-spin" />}
+                {isAr ? "حذف المسار نهائياً" : "Delete Path Permanently"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Edit Path Modal */}
       <Modal isOpen={Boolean(editPath)} onClose={() => setEditPath(null)} title={`Edit Path: ${editPath?.id || ""}`}>

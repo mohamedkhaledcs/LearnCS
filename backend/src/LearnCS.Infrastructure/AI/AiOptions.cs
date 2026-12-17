@@ -27,6 +27,31 @@ public class AiOptions
     /// </summary>
     public string? Endpoint { get; set; }
 
+    /// <summary>
+    /// Layer 2 Secondary Provider (e.g. "openai", "openrouter", "groq", "gemini") used on Layer 1 failure or 429 rate-limit.
+    /// </summary>
+    public string? FallbackProvider { get; set; }
+
+    /// <summary>
+    /// Layer 2 Secondary model name.
+    /// </summary>
+    public string? FallbackModelName { get; set; }
+
+    /// <summary>
+    /// Layer 2 Secondary API key.
+    /// </summary>
+    public string? FallbackApiKey { get; set; }
+
+    /// <summary>
+    /// Layer 2 Secondary API endpoint.
+    /// </summary>
+    public string? FallbackEndpoint { get; set; }
+
+    /// <summary>
+    /// Layer 3 Curriculum-Grounded Fallback ensuring the AI Mentor never crashes if live APIs are unreachable or unconfigured.
+    /// </summary>
+    public bool EnableGuidedFallback { get; set; } = true;
+
     public int MaxTokens { get; set; } = 1000;
     public double Temperature { get; set; } = 0.7;
 }

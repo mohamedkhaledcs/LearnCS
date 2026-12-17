@@ -654,6 +654,114 @@ public static class DataSeeder
                 4. Include a worked realistic software launch scenario exporting a RACI stakeholder matrix cleanly.
                 """,
                 "[\"project-management\",\"cpm\",\"pert\",\"agile\",\"graphs\"]"
+            ),
+            (
+                "Automated Unit Test Suite & Coverage Lab",
+                "qa-unit-test-coverage-lab",
+                ProjectDifficulty.Beginner,
+                5,
+                "Design and automate a disciplined unit test suite applying AAA structure, Equivalence Partitioning, Boundary Value Analysis, and mocking.",
+                """
+                ### Objective
+                Turn Software Testing & QA fundamentals into executable automated verification across edge cases and failure paths.
+
+                ### Core Requirements
+                1. Apply **Equivalence Partitioning** and **Boundary Value Analysis (BVA)** to validate a billing/discount calculation engine.
+                2. Structure every test strictly with **Arrange-Act-Assert (AAA)** and zero shared mutable test state.
+                3. Mock clock and payment gateway interfaces cleanly to test expiration and failure retries deterministically.
+                4. Generate a line & branch coverage report demonstrating > 85% critical-path coverage in your README.
+                """,
+                "[\"testing\",\"qa\",\"unit-testing\",\"bva\",\"mocking\"]"
+            ),
+            (
+                "CLI Log Parser & Stack Trace Analyzer",
+                "cli-log-parser-analyzer",
+                ProjectDifficulty.Beginner,
+                6,
+                "Build a memory-bounded streaming CLI analyzer that parses web server logs, groups error stack traces, and computes latency percentiles.",
+                """
+                ### Objective
+                Practice streaming file I/O, hash aggregation, and string parsing on real server log workloads without loading entire files into RAM.
+
+                ### Core Requirements
+                1. Stream multi-megabyte log files line-by-line computing HTTP status histograms (`2xx/4xx/5xx`) and top endpoints.
+                2. Compute exact `p50`, `p95`, and `p99` response latency using bounded histograms or streaming sorting.
+                3. Filter by timestamp range, severity, or substring and output clean JSON/table summaries.
+                4. Include sample anonymized fixture logs and reproducible CLI benchmarks.
+                """,
+                "[\"algorithms\",\"hash-tables\",\"cli\",\"file-io\",\"parsing\"]"
+            ),
+            (
+                "API Contract & Load Testing Harness",
+                "api-contract-load-test-harness",
+                ProjectDifficulty.Intermediate,
+                11,
+                "Create an automated REST API test harness verifying JSON response schemas, idempotency guarantees, HTTP error semantics, and p95 latency under concurrency.",
+                """
+                ### Objective
+                Master Integration Testing, Test Data Isolation, Contract Verification, and Performance Regression checks.
+
+                ### Core Requirements
+                1. Validate positive and negative API flows (`200/201/400/401/403/404/429`) against strict JSON Schema assertions.
+                2. Run concurrent retry tests confirming **idempotency keys** prevent duplicate resource creation under race conditions.
+                3. Implement a lightweight worker-pool load generator reporting throughput (`req/s`), error rate, and `p95/p99` latency.
+                4. Export a CI-friendly JUnit/Markdown Quality Gate summary failing automatically when SLA thresholds are breached.
+                """,
+                "[\"testing\",\"qa\",\"api-testing\",\"load-testing\",\"concurrency\"]"
+            ),
+            (
+                "Resilient Circuit Breaker & Rate Limiter Middleware",
+                "circuit-breaker-rate-limiter-mid",
+                ProjectDifficulty.Intermediate,
+                12,
+                "Implement a standalone resilience library combining a 3-state Circuit Breaker (Closed/Open/Half-Open) with Sliding-Window Rate Limiting.",
+                """
+                ### Objective
+                Protect downstream microservices from cascading overload using formal reliability state machines from System Design.
+
+                ### Core Requirements
+                1. Implement the **Circuit Breaker** state machine (`Closed -> Open -> Half-Open`) triggered by sliding failure thresholds.
+                2. Add Exponential Backoff with Full Jitter around retryable transient failures.
+                3. Enforce per-tenant **Sliding-Window Log/Counter** rate limits cleanly under simulated concurrent burst traffic.
+                4. Write unit and chaos tests injecting synthetic 503 latency spikes and proving fast-fail protection works.
+                """,
+                "[\"system-design\",\"resilience\",\"circuit-breaker\",\"rate-limiting\",\"concurrency\"]"
+            ),
+            (
+                "Event-Driven Notification Fan-Out & Dead-Letter Queue",
+                "event-driven-notification-dlq",
+                ProjectDifficulty.Advanced,
+                16,
+                "Architect an asynchronous multi-channel notification pipeline with idempotent consumers, exponential backoff retries, and a Dead-Letter Queue inspector.",
+                """
+                ### Objective
+                Solve out-of-order delivery, transient downstream failures, and burst fan-out cleanly using Queue/Worker architecture.
+
+                ### Core Requirements
+                1. Accept `POST /notifications` enqueueing work asynchronously with correlation IDs and `202 Accepted`.
+                2. Fan out events to Email/SMS/Webhook worker adapters with **per-message idempotency keys** so retries never double-send.
+                3. Move exhausted deliveries after `N` exponential retries into a **Dead-Letter Queue (DLQ)** with a manual Replay endpoint.
+                4. Document throughput bottlenecks, backpressure strategy, and partition ordering trade-offs in `ARCHITECTURE.md`.
+                """,
+                "[\"system-design\",\"queues\",\"distributed-systems\",\"idempotency\",\"dlq\"]"
+            ),
+            (
+                "Earned Value Management (EVM) & Risk Forecasting Dashboard",
+                "evm-risk-forecasting-engine",
+                ProjectDifficulty.Advanced,
+                14,
+                "Build a Project Management & Quantitative Forecasting platform tracking PV, EV, AC, CPI/SPI variances, EAC cost predictions, and Risk Matrices.",
+                """
+                ### Objective
+                Transform quantitative PMI/Agile governance formulas into an interactive decision-support tool for software leads.
+
+                ### Core Requirements
+                1. Calculate **PV, EV, AC, CV, SV, CPI, SPI, EAC**, and **TCPI** across multi-milestone sprint timelines cleanly.
+                2. Maintain a dynamic **Risk Register** (`Probability x Impact`, EMV contingency reserve, Mitigate/Avoid/Transfer owners).
+                3. Support What-If scope creep vs schedule compression (**Crashing / Fast-Tracking**) simulations showing cost-schedule trade-offs.
+                4. Provide CSV/JSON report export and unit-tested EVM formula modules with boundary verification.
+                """,
+                "[\"project-management\",\"evm\",\"risk-management\",\"agile\",\"forecasting\"]"
             )
         };
 

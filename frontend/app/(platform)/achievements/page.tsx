@@ -192,6 +192,48 @@ export default function AchievementsPage() {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {filtered.map((ach) => {
           const pct = ach.threshold > 0 ? Math.min(100, Math.round((ach.currentProgress / ach.threshold) * 100)) : 0;
+
+          // Smooth progressive visual identity proportional to achievement completion
+          const tier = ach.unlocked
+            ? {
+                card: "border-amber-400/50 bg-amber-950/20 hover:border-amber-300/70",
+                bar: "bg-amber-400",
+                accent: "text-amber-300",
+                statusLabel: isAr ? "مكتمل 100%" : "Unlocked (100%)",
+                badgeCls: "border-amber-400/40 bg-amber-500/15 text-amber-200"
+              }
+            : pct >= 70
+            ? {
+                card: "border-emerald-500/45 bg-emerald-950/15 hover:border-emerald-400/65",
+                bar: "bg-emerald-400",
+                accent: "text-emerald-300",
+                statusLabel: isAr ? `اقتربت (${pct}%)` : `Almost there (${pct}%)`,
+                badgeCls: "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+              }
+            : pct >= 35
+            ? {
+                card: "border-sky-500/40 bg-sky-950/15 hover:border-sky-400/60",
+                bar: "bg-sky-400",
+                accent: "text-sky-300",
+                statusLabel: isAr ? `جاري التقدم (${pct}%)` : `In stride (${pct}%)`,
+                badgeCls: "border-sky-500/35 bg-sky-500/10 text-sky-300"
+              }
+            : pct > 0
+            ? {
+                card: "border-indigo-500/30 bg-indigo-950/10 hover:border-indigo-400/50",
+                bar: "bg-indigo-400",
+                accent: "text-indigo-300",
+                statusLabel: isAr ? `بداية التقدم (${pct}%)` : `Started (${pct}%)`,
+                badgeCls: "border-indigo-500/30 bg-indigo-500/10 text-indigo-300"
+              }
+            : {
+                card: "border-white/10 bg-zinc-950/80 hover:border-white/25",
+                bar: "bg-zinc-600",
+                accent: "text-zinc-400",
+                statusLabel: isAr ? "لم يبدأ بعد (0%)" : "Not started yet (0%)",
+                badgeCls: "border-white/15 bg-white/[0.03] text-zinc-400"
+              };
+
           return (
             <Card
               key={ach.id}
@@ -204,20 +246,11 @@ export default function AchievementsPage() {
                   setSelectedAch(ach);
                 }
               }}
-              className={`group relative overflow-hidden rounded-2xl border cursor-pointer transition-all duration-300 hover:-translate-y-1 ${
-                ach.unlocked
-                  ? "border-amber-500/35 bg-gradient-to-br from-amber-950/20 via-neutral-900/70 to-neutral-950/90 hover:border-amber-400/60 hover:shadow-[0_16px_40px_-14px_rgba(245,158,11,0.32)]"
-                  : "border-white/10 bg-neutral-900/55 hover:border-indigo-400/40 hover:shadow-[0_16px_40px_-14px_rgba(99,102,241,0.28)]"
-              }`}
+              className={`group relative overflow-hidden rounded-2xl border cursor-pointer transition-all duration-200 hover:-translate-y-0.5 ${tier.card}`}
             >
-              <div
-                className={`pointer-events-none absolute -top-12 -end-12 h-28 w-28 rounded-full blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300 ${
-                  ach.unlocked ? "bg-amber-500/20" : "bg-indigo-500/15"
-                }`}
-              />
               <CardHeader className="relative pb-3">
                 <div className="flex items-center justify-between gap-2">
-                  <Badge variant={ach.unlocked ? "success" : "outline"} className="gap-1">
+                  <Badge variant="outline" className={`gap-1 ${tier.badgeCls}`}>
                     {ach.unlocked ? <CheckCircle2 className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
                     {ach.category}
                   </Badge>
@@ -225,30 +258,30 @@ export default function AchievementsPage() {
                     +{ach.xpReward} XP
                   </Badge>
                 </div>
-                <CardTitle className="text-lg mt-2 text-white group-hover:text-amber-200 transition-colors">
+                <CardTitle className={`text-lg mt-2 transition-colors ${ach.unlocked ? "text-amber-200" : "text-white"}`}>
                   {isAr ? ach.titleAr : ach.name}
                 </CardTitle>
-                <CardDescription className="line-clamp-2">
+                <CardDescription className="line-clamp-2 text-zinc-400">
                   {isAr ? ach.descriptionAr : ach.description}
                 </CardDescription>
               </CardHeader>
               <CardContent className="relative space-y-2">
-                <div className="flex justify-between text-xs text-muted-foreground">
+                <div className="flex justify-between text-xs text-zinc-400">
                   <span>{isAr ? "التقدم" : "Progress"}</span>
-                  <span className="tabular-nums">
+                  <span className={`tabular-nums font-medium ${tier.accent}`}>
                     {Math.min(ach.currentProgress, ach.threshold)} / {ach.threshold}
                   </span>
                 </div>
-                <Progress value={pct} className="h-2" />
+                <Progress value={pct} className="h-2 bg-zinc-900" indicatorClassName={tier.bar} />
                 <div className="flex items-center justify-between pt-1">
                   {ach.unlocked && ach.earnedAt ? (
-                    <p className="text-[11px] text-emerald-400">
+                    <p className="text-[11px] text-amber-300">
                       {isAr ? "اكتُسب في: " : "Earned on "}
                       {new Date(ach.earnedAt).toLocaleDateString()}
                     </p>
                   ) : (
-                    <span className="text-[11px] text-neutral-500">
-                      {isAr ? `${pct}% مكتمل` : `${pct}% completed`}
+                    <span className={`text-[11px] font-medium ${tier.accent}`}>
+                      {tier.statusLabel}
                     </span>
                   )}
                   <span className="text-[11px] text-indigo-300/80 group-hover:text-indigo-300 transition-colors">
