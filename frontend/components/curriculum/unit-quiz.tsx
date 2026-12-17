@@ -133,6 +133,12 @@ export function UnitQuiz({
             ? "يجب إكمال جميع جلسات الوحدة واجتياز اختبار معرفة كل جلسة قبل بدء الاختبار النهائي للوحدة."
             : "Complete every learning session and pass each session's knowledge check before starting the final unit quiz."
         );
+      } else if (code === "DAILY_ASSESSMENT_LIMIT_REACHED") {
+        setError(
+          isAr
+            ? "وصلت للحد اليومي للاختبارات على باقتك الحالية. يمكنك المتابعة غداً أو الترقية لباقة أعلى من صفحة الخطط."
+            : (msg || "Daily assessment limit reached on your current tier. Upgrade in Plans for higher or unlimited daily assessments.")
+        );
       } else {
         setError(
           msg ||

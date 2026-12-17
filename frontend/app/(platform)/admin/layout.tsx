@@ -20,9 +20,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     );
   }
 
-  const isAdmin = user?.roles?.some((r) => r === "Admin" || r === "SuperAdmin" || r === "ContentManager");
+  const roles = user?.roles || [];
+  const isAdminOrOwner = roles.some((r) => r === "Admin" || r === "SuperAdmin");
+  const isContentManager = roles.some((r) => r === "ContentManager");
+  const canAccessPortal = isAdminOrOwner || isContentManager;
 
-  if (!isAdmin) {
+  if (!canAccessPortal) {
     return (
       <div className="max-w-md mx-auto my-20 p-8 rounded-3xl bg-neutral-900/60 border border-red-500/20 text-center shadow-2xl backdrop-blur-xl">
         <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-400 flex items-center justify-center mx-auto mb-4">
@@ -42,12 +45,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     );
   }
 
-  const adminTabs = [
-    { name: "Overview", href: "/admin", icon: LayoutDashboard },
-    { name: "Users & Accounts", href: "/admin/users", icon: Users },
-    { name: "Curriculum Graph", href: "/admin/curriculum", icon: BookOpen },
-    { name: "Subscriptions", href: "/admin/subscriptions", icon: CreditCard },
+  const allTabs = [
+    { name: "Overview", href: "/admin", icon: LayoutDashboard, allow: canAccessPortal },
+    { name: "Users & Accounts", href: "/admin/users", icon: Users, allow: isAdminOrOwner },
+    { name: "Curriculum Graph", href: "/admin/curriculum", icon: BookOpen, allow: canAccessPortal },
+    { name: "Subscriptions & Promos", href: "/admin/subscriptions", icon: CreditCard, allow: isAdminOrOwner },
   ];
+  const adminTabs = allTabs.filter((t) => t.allow);
 
   return (
     <div className="max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">

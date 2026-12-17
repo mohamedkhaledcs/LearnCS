@@ -37,4 +37,14 @@ public interface IAiConversationService
     /// Closes an active AI conversation for the authenticated learner.
     /// </summary>
     Task<Result<bool>> CloseConversationAsync(Guid userId, Guid conversationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes an AI conversation and its messages owned by the authenticated learner.
+    /// </summary>
+    Task<Result<bool>> DeleteConversationAsync(Guid userId, Guid conversationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Updates the title of an AI conversation owned by the authenticated learner.
+    /// </summary>
+    Task<Result<AiConversationSummaryDto>> RenameConversationAsync(Guid userId, Guid conversationId, string title, CancellationToken cancellationToken = default);
 }

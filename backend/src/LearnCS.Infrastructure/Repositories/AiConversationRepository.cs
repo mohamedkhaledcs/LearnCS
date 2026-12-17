@@ -34,6 +34,9 @@ internal sealed class AiConversationRepository(AppDbContext db) : IAiConversatio
     public void AddConversation(AiConversation conversation)
         => db.AiConversations.Add(conversation);
 
+    public void RemoveConversation(AiConversation conversation)
+        => db.AiConversations.Remove(conversation);
+
     public void AddMessage(AiMessage message)
         => db.AiMessages.Add(message);
 

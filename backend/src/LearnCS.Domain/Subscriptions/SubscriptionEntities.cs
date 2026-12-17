@@ -119,6 +119,8 @@ public class UserSubscription : BaseEntity
     public string BillingInterval { get; private set; } = "Monthly"; // Monthly | Annual | AdminAssigned | Free
     public DateTime StartedAt { get; private set; } = DateTime.UtcNow;
     public DateTime? ExpiresAt { get; private set; }
+    public bool CancelAtPeriodEnd { get; private set; }
+    public DateTime? CancelledAt { get; private set; }
     public Guid? AssignedByUserId { get; private set; }
     public string? PaymentStatus { get; private set; }
     public string? Notes { get; private set; }
@@ -145,6 +147,8 @@ public class UserSubscription : BaseEntity
             BillingInterval = billingInterval,
             StartedAt = DateTime.UtcNow,
             ExpiresAt = expiresAt,
+            CancelAtPeriodEnd = false,
+            CancelledAt = null,
             AssignedByUserId = assignedByUserId,
             PaymentStatus = paymentStatus,
             Notes = notes
@@ -165,9 +169,23 @@ public class UserSubscription : BaseEntity
         BillingInterval = billingInterval;
         StartedAt = DateTime.UtcNow;
         ExpiresAt = expiresAt;
+        CancelAtPeriodEnd = false;
+        CancelledAt = null;
         AssignedByUserId = assignedByUserId;
         PaymentStatus = paymentStatus;
         Notes = notes;
+        SetUpdated();
+    }
+
+    public void ScheduleCancellation(DateTime effectiveUntil, string? notes = null)
+    {
+        CancelAtPeriodEnd = true;
+        CancelledAt = DateTime.UtcNow;
+        ExpiresAt = effectiveUntil;
+        if (!string.IsNullOrWhiteSpace(notes))
+        {
+            Notes = notes;
+        }
         SetUpdated();
     }
 }
@@ -216,6 +234,13 @@ public class SubscriptionRequest : BaseEntity
     public string? PreviousActivePlanId { get; private set; }
     public string BillingInterval { get; private set; } = "Monthly";
     public SubscriptionRequestStatus Status { get; private set; } = SubscriptionRequestStatus.PendingApproval;
+    public string OrderReference { get; private set; } = string.Empty;
+    public string? PromoCodeApplied { get; private set; }
+    public int DiscountPercent { get; private set; }
+    public decimal OriginalPrice { get; private set; }
+    public decimal FinalPrice { get; private set; }
+    public string? PaymentMethod { get; private set; }
+    public string? PaymentReference { get; private set; }
     public string? Notes { get; private set; }
     public Guid? ReviewedByUserId { get; private set; }
     public DateTime? ReviewedAt { get; private set; }
@@ -229,8 +254,19 @@ public class SubscriptionRequest : BaseEntity
         string requestedPlanId,
         string? previousActivePlanId,
         string billingInterval,
-        string? notes = null)
+        string? notes = null,
+        string? orderReference = null,
+        string? promoCodeApplied = null,
+        int discountPercent = 0,
+        decimal originalPrice = 0m,
+        decimal finalPrice = 0m,
+        string? paymentMethod = null,
+        string? paymentReference = null)
     {
+        var generatedRef = string.IsNullOrWhiteSpace(orderReference)
+            ? $"LCS-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}"
+            : orderReference.Trim().ToUpperInvariant();
+
         return new SubscriptionRequest
         {
             UserId = userId,
@@ -238,8 +274,26 @@ public class SubscriptionRequest : BaseEntity
             PreviousActivePlanId = previousActivePlanId?.Trim().ToLowerInvariant(),
             BillingInterval = billingInterval,
             Status = SubscriptionRequestStatus.PendingApproval,
+            OrderReference = generatedRef,
+            PromoCodeApplied = string.IsNullOrWhiteSpace(promoCodeApplied) ? null : promoCodeApplied.Trim().ToUpperInvariant(),
+            DiscountPercent = Math.Clamp(discountPercent, 0, 100),
+            OriginalPrice = originalPrice,
+            FinalPrice = finalPrice,
+            PaymentMethod = string.IsNullOrWhiteSpace(paymentMethod) ? null : paymentMethod.Trim(),
+            PaymentReference = string.IsNullOrWhiteSpace(paymentReference) ? null : paymentReference.Trim(),
             Notes = notes
         };
+    }
+
+    public void UpdatePaymentSubmission(string paymentMethod, string? paymentReference, string? note = null)
+    {
+        PaymentMethod = paymentMethod.Trim();
+        PaymentReference = string.IsNullOrWhiteSpace(paymentReference) ? null : paymentReference.Trim();
+        if (!string.IsNullOrWhiteSpace(note))
+        {
+            Notes = note.Trim();
+        }
+        SetUpdated();
     }
 
     public void MarkSuperseded(string replacedByPlanId)
@@ -273,6 +327,69 @@ public class SubscriptionRequest : BaseEntity
         ReviewedByUserId = reviewerId;
         ReviewedAt = DateTime.UtcNow;
         Notes = string.IsNullOrWhiteSpace(note) ? "Rejected by administrator." : note;
+        SetUpdated();
+    }
+}
+
+public class PromoCode : BaseEntity
+{
+    public string Code { get; private set; } = string.Empty;
+    public string? InfluencerName { get; private set; }
+    public string? TargetPlanId { get; private set; } // Null means applies to all paid plans
+    public int DiscountPercent { get; private set; } // 1..100
+    public int MaxRedemptions { get; private set; } // <=0 means unlimited
+    public int CurrentRedemptions { get; private set; }
+    public DateTime? ExpiresAt { get; private set; }
+    public bool IsActive { get; private set; } = true;
+    public Guid? CreatedByUserId { get; private set; }
+
+    private PromoCode() { }
+
+    public static PromoCode Create(
+        string code,
+        int discountPercent,
+        string? influencerName = null,
+        string? targetPlanId = null,
+        int maxRedemptions = 0,
+        DateTime? expiresAt = null,
+        Guid? createdByUserId = null)
+    {
+        return new PromoCode
+        {
+            Code = code.Trim().ToUpperInvariant(),
+            InfluencerName = string.IsNullOrWhiteSpace(influencerName) ? null : influencerName.Trim(),
+            TargetPlanId = string.IsNullOrWhiteSpace(targetPlanId) ? null : targetPlanId.Trim().ToLowerInvariant(),
+            DiscountPercent = Math.Clamp(discountPercent, 1, 100),
+            MaxRedemptions = Math.Max(0, maxRedemptions),
+            CurrentRedemptions = 0,
+            ExpiresAt = expiresAt,
+            IsActive = true,
+            CreatedByUserId = createdByUserId
+        };
+    }
+
+    public bool IsValidFor(string planId, DateTime nowUtc)
+    {
+        if (!IsActive) return false;
+        if (ExpiresAt.HasValue && ExpiresAt.Value <= nowUtc) return false;
+        if (MaxRedemptions > 0 && CurrentRedemptions >= MaxRedemptions) return false;
+        if (!string.IsNullOrWhiteSpace(TargetPlanId) &&
+            !string.Equals(TargetPlanId, planId.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        return true;
+    }
+
+    public void IncrementRedemption()
+    {
+        CurrentRedemptions++;
+        SetUpdated();
+    }
+
+    public void SetActive(bool active)
+    {
+        IsActive = active;
         SetUpdated();
     }
 }

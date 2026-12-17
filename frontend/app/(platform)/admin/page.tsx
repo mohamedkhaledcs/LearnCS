@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiClient, getApiErrorMessage } from "@/lib/api/client";
+import { useAuth } from "@/lib/auth/auth-context";
 import { useI18n } from "@/lib/i18n/i18n-context";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -61,8 +62,11 @@ interface AuditLogEntry {
 }
 
 export default function AdminOverviewPage() {
+  const { user } = useAuth();
   const { language: lang } = useI18n();
   const isAr = lang === "ar";
+  const roles = user?.roles || [];
+  const isAdminOrOwner = roles.some((r) => r === "Admin" || r === "SuperAdmin");
 
   const [metrics, setMetrics] = useState<AdminMetricsResponse | null>(null);
   const [logs, setLogs] = useState<AuditLogEntry[]>([]);
@@ -75,7 +79,9 @@ export default function AdminOverviewPage() {
       try {
         const [mRes, lRes] = await Promise.all([
           apiClient.get<AdminMetricsResponse>("/api/admin/metrics"),
-          apiClient.get<AuditLogEntry[] | { items?: AuditLogEntry[] }>("/api/admin/audit-logs").catch(() => null)
+          isAdminOrOwner
+            ? apiClient.get<AuditLogEntry[] | { items?: AuditLogEntry[] }>("/api/admin/audit-logs").catch(() => null)
+            : Promise.resolve(null)
         ]);
         if (!active) return;
         setMetrics(mRes.data);
@@ -119,15 +125,19 @@ export default function AdminOverviewPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline" size="sm">
-            <Link href="/admin/users">{isAr ? "إدارة المستخدمين" : "Manage Users"}</Link>
-          </Button>
+          {isAdminOrOwner && (
+            <Button asChild variant="outline" size="sm">
+              <Link href="/admin/users">{isAr ? "إدارة المستخدمين" : "Manage Users"}</Link>
+            </Button>
+          )}
           <Button asChild variant="outline" size="sm">
             <Link href="/admin/curriculum">{isAr ? "إدارة المناهج" : "Curriculum CMS"}</Link>
           </Button>
-          <Button asChild size="sm" className="bg-indigo-600 hover:bg-indigo-700 text-white">
-            <Link href="/admin/subscriptions">{isAr ? "الخطط والترقيات" : "Subscriptions"}</Link>
-          </Button>
+          {isAdminOrOwner && (
+            <Button asChild size="sm" className="bg-indigo-600 hover:bg-indigo-700 text-white">
+              <Link href="/admin/subscriptions">{isAr ? "الخطط والترقيات" : "Subscriptions & Promos"}</Link>
+            </Button>
+          )}
         </div>
       </div>
 
@@ -189,24 +199,37 @@ export default function AdminOverviewPage() {
         <Card className="border-white/10 bg-card/60">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              {isAr ? "طلبات الترقية المعلقة" : "Pending Upgrades"}
+              {isAdminOrOwner
+                ? (isAr ? "طلبات الترقية المعلقة" : "Pending Upgrades")
+                : (isAr ? "وضع الصلاحية" : "Workspace Role Scope")}
             </CardTitle>
             <CreditCard className="h-4 w-4 text-amber-400" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{dist?.pendingApprovals ?? 0}</div>
-            <Button asChild variant="link" size="sm" className="px-0 h-auto text-xs text-amber-400 mt-1">
-              <Link href="/admin/subscriptions">
-                {isAr ? "مراجعة الطلبات" : "Review Requests"}
-                <ArrowRight className="h-3 w-3 ms-1 rtl:rotate-180" />
-              </Link>
-            </Button>
+            {isAdminOrOwner ? (
+              <>
+                <div className="text-2xl font-bold">{dist?.pendingApprovals ?? 0}</div>
+                <Button asChild variant="link" size="sm" className="px-0 h-auto text-xs text-amber-400 mt-1">
+                  <Link href="/admin/subscriptions">
+                    {isAr ? "مراجعة الطلبات" : "Review Requests"}
+                    <ArrowRight className="h-3 w-3 ms-1 rtl:rotate-180" />
+                  </Link>
+                </Button>
+              </>
+            ) : (
+              <>
+                <div className="text-lg font-bold text-indigo-300">ContentManager</div>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {isAr ? "صلاحية تعديل المناهج وبنك الأسئلة فقط" : "Curriculum & QBank authoring scope"}
+                </p>
+              </>
+            )}
           </CardContent>
         </Card>
       </div>
 
-      {/* 4-Tier Plan Distribution */}
-      {dist && (
+      {/* 4-Tier Plan Distribution (Admin / SuperAdmin only) */}
+      {isAdminOrOwner && dist && (
         <Card className="border-white/10 bg-card/60">
           <CardHeader className="pb-3">
             <CardTitle className="text-base">{isAr ? "توزيع خطط الاشتراك (4 مستويات)" : "Subscription Plan Distribution"}</CardTitle>
@@ -227,7 +250,8 @@ export default function AdminOverviewPage() {
         </Card>
       )}
 
-      {/* Recent Users & Audit Logs */}
+      {/* Recent Users & Audit Logs (Admin / SuperAdmin only) */}
+      {isAdminOrOwner && (
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card className="border-white/10 bg-card/60">
           <CardHeader>
@@ -285,6 +309,7 @@ export default function AdminOverviewPage() {
           </CardContent>
         </Card>
       </div>
+      )}
     </div>
   );
 }

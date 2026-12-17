@@ -439,22 +439,21 @@ public class AdminController(AppDbContext db) : ApiControllerBase
         {
             ["SuperAdmin"] = [
                 "Unrestricted platform governance & protected owner status",
-                "Manage user accounts, role assignments & role capabilities",
-                "Manage subscription plans, pricing & approve/reject requests",
-                "Full curriculum, unit, section, resource & question bank CRUD",
-                "Review all learning paths and paid units without altering learner subscriptions",
-                "View audit logs, coverage reports & learner analytics"
+                "Create accounts, assign Admin/ContentManager/SuperAdmin roles",
+                "Edit subscription plan pricing & delete curriculum paths",
+                "Approve/reject payments, manage promo codes & inspect audit logs",
+                "Full curriculum, unit, section & question bank management"
             ],
             ["Admin"] = [
-                "Manage standard learner accounts and view learner progress",
-                "Approve or reject subscription upgrade requests",
-                "Edit curriculum units, lesson sections & question bank items",
-                "Preview all paths and paid units for review"
+                "Manage learner accounts & account status (Active/Suspended)",
+                "Verify checkout orders (Fawry, InstaPay, Vodafone Cash, Airtm, PayPal)",
+                "Create & track influencer promo codes with redemption limits",
+                "Edit curriculum paths, modules, units & question bank items"
             ],
             ["ContentManager"] = [
-                "Author and edit curriculum paths, modules, units & sections",
-                "Manage question bank items & interactive lab mappings",
-                "Preview unpublished Draft/Review curriculum content"
+                "Author & edit curriculum paths, modules, units & sections",
+                "Create & edit question bank items & inspect coverage metrics",
+                "Preview Draft/Review content (No access to Users, Billing or Deletions)"
             ],
             ["User"] = [
                 "Enroll in learning paths & track section/unit mastery",
@@ -601,18 +600,26 @@ public class AdminController(AppDbContext db) : ApiControllerBase
         }
 
         req.Approve(actorId, body?.Note);
+        if (!string.IsNullOrWhiteSpace(req.PromoCodeApplied))
+        {
+            var promo = await db.PromoCodes.FirstOrDefaultAsync(p => p.Code == req.PromoCodeApplied, cancellationToken);
+            promo?.IncrementRedemption();
+        }
+
+        var checkoutInfo = $"Order {req.OrderReference} (${req.FinalPrice:0.##} {(req.PromoCodeApplied != null ? $"via {req.PromoCodeApplied}" : "")}, {req.PaymentMethod ?? "Direct"})";
         db.SubscriptionHistories.Add(SubscriptionHistory.Create(
             req.UserId, req.RequestedPlanId, prevPlan, "UpgradeRequestApproved",
-            req.BillingInterval, "Active", actorId, body?.Note ?? "Approved by Admin."));
+            req.BillingInterval, "Active", actorId, body?.Note ?? $"Approved by Admin ({checkoutInfo})."));
         db.AuditLogs.Add(AuditLog.Create(
             "SubscriptionRequestApproved", "SubscriptionRequest", req.UserId,
             oldValues: prevPlan, newValues: req.RequestedPlanId, actorUserId: actorId,
-            details: $"Approved upgrade request {req.Id} for plan {req.RequestedPlanId}."));
+            details: $"Approved {checkoutInfo} for plan {req.RequestedPlanId}."));
 
         await db.SaveChangesAsync(cancellationToken);
         return Ok(new
         {
             RequestId = req.Id,
+            req.OrderReference,
             req.UserId,
             PlanId = existing.PlanId,
             Status = existing.Status.ToString(),
@@ -778,6 +785,13 @@ public class AdminController(AppDbContext db) : ApiControllerBase
                 r.PreviousActivePlanId,
                 r.BillingInterval,
                 Status = r.Status.ToString(),
+                r.OrderReference,
+                r.PromoCodeApplied,
+                r.DiscountPercent,
+                r.OriginalPrice,
+                r.FinalPrice,
+                r.PaymentMethod,
+                r.PaymentReference,
                 r.Notes,
                 RequestedAt = r.CreatedAt
             }),
@@ -795,6 +809,150 @@ public class AdminController(AppDbContext db) : ApiControllerBase
                 h.CreatedAt
             })
         });
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // PROMO CODES & INFLUENCER TRACKING
+    // ─────────────────────────────────────────────────────────────────────────
+    [HttpGet("promos")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPromoCodes(CancellationToken cancellationToken)
+    {
+        var promos = await db.PromoCodes
+            .AsNoTracking()
+            .OrderByDescending(p => p.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+        var codeCounts = await db.SubscriptionRequests
+            .AsNoTracking()
+            .Where(r => r.PromoCodeApplied != null)
+            .GroupBy(r => r.PromoCodeApplied!)
+            .Select(g => new
+            {
+                Code = g.Key,
+                TotalOrders = g.Count(),
+                PendingOrders = g.Count(r => r.Status == SubscriptionRequestStatus.PendingApproval),
+                ApprovedOrders = g.Count(r => r.Status == SubscriptionRequestStatus.Approved)
+            })
+            .ToDictionaryAsync(x => x.Code, StringComparer.OrdinalIgnoreCase, cancellationToken);
+
+        return Ok(promos.Select(p =>
+        {
+            codeCounts.TryGetValue(p.Code, out var stats);
+            return new
+            {
+                p.Id,
+                p.Code,
+                p.InfluencerName,
+                p.TargetPlanId,
+                p.DiscountPercent,
+                p.MaxRedemptions,
+                p.CurrentRedemptions,
+                RemainingRedemptions = p.MaxRedemptions <= 0 ? -1 : Math.Max(0, p.MaxRedemptions - p.CurrentRedemptions),
+                p.ExpiresAt,
+                p.IsActive,
+                TotalOrdersReferred = stats?.TotalOrders ?? 0,
+                PendingOrdersReferred = stats?.PendingOrders ?? 0,
+                ApprovedOrdersReferred = stats?.ApprovedOrders ?? 0,
+                p.CreatedAt
+            };
+        }));
+    }
+
+    [HttpPost("promos")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> CreatePromoCode(
+        [FromBody] CreatePromoCodeRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request?.Code))
+            return BadRequest(new { message = "Promo code is required." });
+        var code = request.Code.Trim().ToUpperInvariant();
+        if (code.Length < 3 || code.Length > 40)
+            return BadRequest(new { message = "Promo code must be between 3 and 40 characters." });
+        if (request.DiscountPercent < 1 || request.DiscountPercent > 100)
+            return BadRequest(new { message = "Discount percentage must be between 1 and 100." });
+
+        if (await db.PromoCodes.AnyAsync(p => p.Code == code, cancellationToken))
+            return BadRequest(new { message = $"Promo code '{code}' already exists." });
+
+        string? normalizedTargetPlan = null;
+        if (!string.IsNullOrWhiteSpace(request.TargetPlanId))
+        {
+            normalizedTargetPlan = request.TargetPlanId.Trim().ToLowerInvariant();
+            if (!await db.SubscriptionPlans.AnyAsync(p => p.Id == normalizedTargetPlan, cancellationToken))
+                return BadRequest(new { message = $"Target plan '{request.TargetPlanId}' does not exist." });
+        }
+
+        var promo = PromoCode.Create(
+            code,
+            request.DiscountPercent,
+            request.InfluencerName,
+            normalizedTargetPlan,
+            request.MaxRedemptions,
+            request.ExpiresAt,
+            GetUserId());
+        db.PromoCodes.Add(promo);
+        db.AuditLogs.Add(AuditLog.Create(
+            "PromoCodeCreated", "PromoCode", GetUserId(), promo.Id,
+            newValues: JsonSerializer.Serialize(new { promo.Code, promo.DiscountPercent, promo.MaxRedemptions, promo.InfluencerName, promo.TargetPlanId }),
+            actorUserId: GetUserId(),
+            details: $"Created promo {promo.Code} (-{promo.DiscountPercent}%)"));
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Created($"/api/admin/promos", new
+        {
+            promo.Id,
+            promo.Code,
+            promo.InfluencerName,
+            promo.TargetPlanId,
+            promo.DiscountPercent,
+            promo.MaxRedemptions,
+            promo.CurrentRedemptions,
+            promo.ExpiresAt,
+            promo.IsActive
+        });
+    }
+
+    [HttpPut("promos/{promoId:guid}/toggle")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> TogglePromoCode(Guid promoId, CancellationToken cancellationToken)
+    {
+        var promo = await db.PromoCodes.FirstOrDefaultAsync(p => p.Id == promoId, cancellationToken);
+        if (promo == null) return NotFound(new { message = "Promo code not found." });
+
+        promo.SetActive(!promo.IsActive);
+        db.AuditLogs.Add(AuditLog.Create(
+            "PromoCodeToggled", "PromoCode", GetUserId(), promo.Id,
+            newValues: promo.IsActive.ToString(), actorUserId: GetUserId(),
+            details: $"Set promo {promo.Code} Active={promo.IsActive}"));
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Ok(new { promo.Id, promo.Code, promo.IsActive });
+    }
+
+    [HttpDelete("promos/{promoId:guid}")]
+    [Authorize(Roles = "SuperAdmin")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeletePromoCode(Guid promoId, CancellationToken cancellationToken)
+    {
+        var promo = await db.PromoCodes.FirstOrDefaultAsync(p => p.Id == promoId, cancellationToken);
+        if (promo == null) return NotFound(new { message = "Promo code not found." });
+
+        db.PromoCodes.Remove(promo);
+        db.AuditLogs.Add(AuditLog.Create(
+            "PromoCodeDeleted", "PromoCode", GetUserId(), promo.Id,
+            oldValues: promo.Code, actorUserId: GetUserId(),
+            details: $"Deleted promo code {promo.Code}"));
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Ok(new { Deleted = promo.Code });
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -981,9 +1139,53 @@ public class AdminController(AppDbContext db) : ApiControllerBase
         );
 
         db.CurriculumPaths.Add(path);
+
+        if (request.UnitIds != null && request.UnitIds.Count > 0)
+        {
+            var validUnitIds = await db.ReusableUnits.AsNoTracking()
+                .Where(u => request.UnitIds.Contains(u.Id))
+                .Select(u => u.Id)
+                .ToListAsync(cancellationToken);
+
+            if (validUnitIds.Count > 0)
+            {
+                var modId = $"mod-{id}-core";
+                var mod = CurriculumModule.Create(modId, id, request.TitleEn, request.TitleAr, request.DescriptionEn, request.DescriptionAr, 1);
+                db.CurriculumModules.Add(mod);
+                var order = 1;
+                foreach (var unitId in validUnitIds.Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    db.ModuleUnitPlacements.Add(ModuleUnitPlacement.Create(modId, unitId, order++));
+                }
+            }
+        }
+
         db.AuditLogs.Add(AuditLog.Create("CurriculumPathCreated", "CurriculumPath", GetUserId(), newValues: id, actorUserId: GetUserId(), details: $"Created path {id}"));
         await db.SaveChangesAsync(cancellationToken);
         return Created($"/api/admin/curriculum", new { path.Id, path.TitleEn, path.TitleAr, path.DisplayOrder, PublishStatus = path.PublishStatus.ToString() });
+    }
+
+    [HttpDelete("curriculum/paths/{pathId}")]
+    [Authorize(Roles = "SuperAdmin")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteCurriculumPath(string pathId, CancellationToken cancellationToken)
+    {
+        var normId = pathId.Trim().ToLowerInvariant();
+        var path = await db.CurriculumPaths
+            .Include(p => p.Modules)
+                .ThenInclude(m => m.Placements)
+            .FirstOrDefaultAsync(p => p.Id == normId, cancellationToken);
+        if (path == null) return NotFound(new { message = $"Path '{pathId}' not found." });
+
+        var placements = path.Modules.SelectMany(m => m.Placements).ToList();
+        if (placements.Count > 0) db.ModuleUnitPlacements.RemoveRange(placements);
+        if (path.Modules.Count > 0) db.CurriculumModules.RemoveRange(path.Modules);
+        db.CurriculumPaths.Remove(path);
+
+        db.AuditLogs.Add(AuditLog.Create("CurriculumPathDeleted", "CurriculumPath", GetUserId(), oldValues: path.Id, actorUserId: GetUserId(), details: $"Deleted learning path {path.Id}"));
+        await db.SaveChangesAsync(cancellationToken);
+        return Ok(new { Deleted = path.Id });
     }
 
     [HttpPut("curriculum/paths/{pathId}")]
@@ -1479,7 +1681,8 @@ public record AdminUpsertPathRequest(
     int DisplayOrder = 1,
     string? TargetAudienceEn = null,
     string? TargetAudienceAr = null,
-    string? PublishStatus = null
+    string? PublishStatus = null,
+    List<string>? UnitIds = null
 );
 public record AdminUpsertModuleRequest(
     string? Id,
@@ -1528,3 +1731,10 @@ public record AdminUpsertQuestionRequest(
     string? AttachToSessionId = null
 );
 public record ReviewSubscriptionRequestBody(string? Note = null);
+public record CreatePromoCodeRequest(
+    string Code,
+    int DiscountPercent,
+    string? InfluencerName = null,
+    string? TargetPlanId = null,
+    int MaxRedemptions = 0,
+    DateTime? ExpiresAt = null);

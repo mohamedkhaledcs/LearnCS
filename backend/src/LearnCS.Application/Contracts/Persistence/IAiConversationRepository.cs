@@ -12,6 +12,7 @@ public interface IAiConversationRepository
     Task<IReadOnlyList<AiConversation>> GetActiveConversationsForUserAsync(Guid userId, CancellationToken cancellationToken = default);
 
     void AddConversation(AiConversation conversation);
+    void RemoveConversation(AiConversation conversation);
     void AddMessage(AiMessage message);
     void AddSnapshot(AiContextSnapshot snapshot);
 }

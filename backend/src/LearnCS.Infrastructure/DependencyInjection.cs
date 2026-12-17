@@ -3,12 +3,14 @@ using System.Text.Json;
 using LearnCS.Application.Contracts.AI;
 using LearnCS.Application.Contracts.Authentication;
 using LearnCS.Application.Contracts.Persistence;
+using LearnCS.Application.Contracts.Subscriptions;
 using LearnCS.Application.Features.Projects.Services;
 using LearnCS.Infrastructure.AI;
 using LearnCS.Infrastructure.Authentication;
 using LearnCS.Infrastructure.Persistence;
 using LearnCS.Infrastructure.Repositories;
 using LearnCS.Infrastructure.Seeding;
+using LearnCS.Infrastructure.Subscriptions;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -47,6 +49,7 @@ public static class DependencyInjection
         services.AddScoped<IGamificationRepository, GamificationRepository>();
         services.AddScoped<IAiConversationRepository, AiConversationRepository>();
         services.AddScoped<IProjectRepository, ProjectRepository>();
+        services.AddScoped<ISubscriptionQuotaService, SubscriptionQuotaService>();
 
         // ── AI Infrastructure ─────────────────────────────────────────────────────
         services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));

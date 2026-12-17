@@ -159,4 +159,81 @@ public class SubscriptionsControllerTests : IDisposable
         Assert.Equal("plan-mini", sub.PlanId);
         Assert.Equal(SubscriptionStatus.Active, sub.Status);
     }
+
+    [Fact]
+    public async Task CancelPaidPlan_SchedulesAtPeriodEnd_PreservesAccessUntilExpiryThenAutoReverts()
+    {
+        var user = User.Create("cancel_tester", "cancel@example.com", "hash");
+        _db.Users.Add(user);
+        var expiresAt = DateTime.UtcNow.AddDays(15);
+        _db.UserSubscriptions.Add(UserSubscription.Create(user.Id, "plan-ready", SubscriptionStatus.Active, "Monthly", expiresAt));
+        await _db.SaveChangesAsync();
+
+        var quotaSvc = new LearnCS.Infrastructure.Subscriptions.SubscriptionQuotaService(_db);
+        var subsWithQuota = new SubscriptionsController(_db, quotaSvc);
+        SetUser(subsWithQuota, user.Id);
+
+        var cancelRes = await subsWithQuota.CancelPendingOrDowngrade(CancellationToken.None);
+        var ok = Assert.IsType<OkObjectResult>(cancelRes);
+        var json = System.Text.Json.JsonSerializer.Serialize(ok.Value);
+        var doc = System.Text.Json.JsonDocument.Parse(json).RootElement;
+
+        Assert.Equal("plan-ready", doc.GetProperty("PlanId").GetString());
+        Assert.True(doc.GetProperty("CancelAtPeriodEnd").GetBoolean());
+
+        var entActive = await quotaSvc.GetEntitlementsAsync(user.Id);
+        Assert.Equal("plan-ready", entActive.PlanId);
+        Assert.True(entActive.CancelAtPeriodEnd);
+
+        // Simulate period ending now
+        var subRow = await _db.UserSubscriptions.FirstAsync(s => s.UserId == user.Id);
+        subRow.ScheduleCancellation(DateTime.UtcNow.AddMinutes(-5), "Expired");
+        await _db.SaveChangesAsync();
+
+        var entAfterExpiry = await quotaSvc.GetEntitlementsAsync(user.Id);
+        Assert.Equal("plan-free", entAfterExpiry.PlanId);
+        Assert.False(entAfterExpiry.CancelAtPeriodEnd);
+    }
+
+    [Fact]
+    public async Task PromoCode_CheckoutOrderReference_AndMaxRedemptionsEnforced()
+    {
+        var learner1 = User.Create("promo_u1", "pu1@example.com", "hash");
+        var learner2 = User.Create("promo_u2", "pu2@example.com", "hash");
+        _db.Users.AddRange(learner1, learner2);
+        await _db.SaveChangesAsync();
+
+        SetUser(_adminController, Guid.NewGuid(), "Admin");
+        var createRes = await _adminController.CreatePromoCode(
+            new CreatePromoCodeRequest("CREATOR50", 50, "InfluencerTest", "plan-ready", MaxRedemptions: 1),
+            CancellationToken.None);
+        Assert.IsType<CreatedResult>(createRes);
+
+        // Learner 1 checks out Ready ($19) with 50% promo via InstaPay
+        SetUser(_subsController, learner1.Id);
+        var selectRes = await _subsController.SelectPlan(
+            new SelectPlanRequest("plan-ready", "Monthly", "Paid via InstaPay", "creator50", "InstaPay", "IP-998811"),
+            CancellationToken.None);
+        var selectOk = Assert.IsType<OkObjectResult>(selectRes);
+        var selectJson = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(selectOk.Value)).RootElement;
+
+        Assert.StartsWith("LCS-", selectJson.GetProperty("OrderReference").GetString());
+        Assert.Equal("CREATOR50", selectJson.GetProperty("PromoCodeApplied").GetString());
+        Assert.Equal(50, selectJson.GetProperty("DiscountPercent").GetInt32());
+        Assert.Equal(19m, selectJson.GetProperty("OriginalPrice").GetDecimal());
+        Assert.Equal(9.5m, selectJson.GetProperty("FinalPrice").GetDecimal());
+
+        var reqId = selectJson.GetProperty("RequestId").GetGuid();
+        await _adminController.ApproveSubscriptionRequest(reqId, new ReviewSubscriptionRequestBody("InstaPay verified"), CancellationToken.None);
+
+        var promoRow = await _db.PromoCodes.FirstAsync(p => p.Code == "CREATOR50");
+        Assert.Equal(1, promoRow.CurrentRedemptions);
+
+        // Learner 2 attempts to use exhausted promo (maxRedemptions = 1) -> rejected
+        SetUser(_subsController, learner2.Id);
+        var exhaustedRes = await _subsController.SelectPlan(
+            new SelectPlanRequest("plan-ready", "Monthly", null, "CREATOR50"),
+            CancellationToken.None);
+        Assert.IsType<BadRequestObjectResult>(exhaustedRes);
+    }
 }

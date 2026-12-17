@@ -6,6 +6,8 @@ import { useI18n } from "@/lib/i18n/i18n-context";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
 import {
   Check,
   Crown,
@@ -15,7 +17,11 @@ import {
   CheckCircle2,
   XCircle,
   Loader2,
-  History
+  History,
+  Tag,
+  Wallet,
+  ShieldCheck,
+  Receipt
 } from "lucide-react";
 
 interface PlanDto {
@@ -30,6 +36,7 @@ interface PlanDto {
   originalAnnualPrice?: number | null;
   featuresEn: string[];
   featuresAr: string[];
+  entitlements?: Record<string, any>;
   isPopular: boolean;
   displayOrder: number;
 }
@@ -40,6 +47,13 @@ interface PendingRequestDto {
   requestedPlanName: string;
   billingInterval: string;
   status: string;
+  orderReference?: string;
+  promoCodeApplied?: string | null;
+  discountPercent?: number;
+  originalPrice?: number;
+  finalPrice?: number;
+  paymentMethod?: string | null;
+  paymentReference?: string | null;
   notes?: string | null;
   createdAt: string;
 }
@@ -63,9 +77,56 @@ interface MySubscriptionDto {
   paymentStatus: string;
   startedAt?: string | null;
   expiresAt?: string | null;
+  cancelAtPeriodEnd?: boolean;
+  cancelledAt?: string | null;
   notes?: string | null;
   pendingRequest?: PendingRequestDto | null;
   history: SubscriptionHistoryDto[];
+}
+
+interface QuotaStatusDto {
+  entitlements: {
+    planId: string;
+    planName: string;
+    fastTrackCorePaths: boolean;
+    fastTrackAllPaths: boolean;
+    maxFastTrackPaths: number;
+    dailyAssessmentLimit: number;
+    dailyAiMessageLimit: number;
+    dailyRevisionLimit: number;
+    allowIntermediateProjects: boolean;
+    allowAdvancedProjects: boolean;
+    certificatesEnabled: boolean;
+    priorityReview: boolean;
+    cancelAtPeriodEnd: boolean;
+    expiresAt?: string | null;
+  };
+  assessmentsUsedToday: number;
+  aiMessagesUsedToday: number;
+  revisionsCompletedToday: number;
+  nextResetUtc: string;
+}
+
+interface PaymentMethodDto {
+  id: string;
+  title: { en: string; ar: string };
+  region: string;
+  accountLabel: { en: string; ar: string };
+  accountValue: string;
+  instructions: { en: string; ar: string };
+  requiresProof: boolean;
+}
+
+interface PromoValidationDto {
+  valid: boolean;
+  code: string;
+  influencerName?: string | null;
+  discountPercent: number;
+  originalPrice: number;
+  discountAmount: number;
+  finalPrice: number;
+  remainingRedemptions: number;
+  message: string;
 }
 
 export default function PlansPage() {
@@ -74,20 +135,44 @@ export default function PlansPage() {
 
   const [plans, setPlans] = useState<PlanDto[]>([]);
   const [mySub, setMySub] = useState<MySubscriptionDto | null>(null);
+  const [quotas, setQuotas] = useState<QuotaStatusDto | null>(null);
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethodDto[]>([]);
   const [interval, setInterval] = useState<"Monthly" | "Annual">("Monthly");
   const [loading, setLoading] = useState(true);
   const [actingPlanId, setActingPlanId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "info" | "error"; text: string } | null>(null);
 
+  // Revert to Free confirmation modal state
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
+
+  // Checkout Modal state (paid plans + promo + payment method + proof)
+  const [checkoutPlan, setCheckoutPlan] = useState<PlanDto | null>(null);
+  const [promoInput, setPromoInput] = useState("");
+  const [promoLoading, setPromoLoading] = useState(false);
+  const [appliedPromo, setAppliedPromo] = useState<PromoValidationDto | null>(null);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [selectedMethodId, setSelectedMethodId] = useState("InstaPay");
+  const [paymentRefInput, setPaymentRefInput] = useState("");
+  const [checkoutNote, setCheckoutNote] = useState("");
+
+  // Payment proof attachment modal for already-created pending order
+  const [proofModalOpen, setProofModalOpen] = useState(false);
+  const [proofMethodId, setProofMethodId] = useState("InstaPay");
+  const [proofRefInput, setProofRefInput] = useState("");
+
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [plansRes, myRes] = await Promise.all([
+      const [plansRes, myRes, quotaRes, methodsRes] = await Promise.all([
         apiClient.get<PlanDto[]>("/api/subscriptions/plans"),
-        apiClient.get<MySubscriptionDto>("/api/subscriptions/my")
+        apiClient.get<MySubscriptionDto>("/api/subscriptions/my"),
+        apiClient.get<QuotaStatusDto>("/api/subscriptions/quotas").catch(() => ({ data: null as any })),
+        apiClient.get<PaymentMethodDto[]>("/api/subscriptions/payment-methods").catch(() => ({ data: [] as PaymentMethodDto[] }))
       ]);
       setPlans(plansRes.data || []);
       setMySub(myRes.data || null);
+      setQuotas(quotaRes.data || null);
+      setPaymentMethods(methodsRes.data || []);
     } catch (err: any) {
       setFeedback({
         type: "error",
@@ -102,14 +187,61 @@ export default function PlansPage() {
     loadData();
   }, [loadData]);
 
-  const handleSelectPlan = async (planId: string) => {
-    if (actingPlanId) return; // Prevent double-click submissions
+  const openCheckoutOrActivate = (plan: PlanDto) => {
+    if (plan.monthlyPrice === 0) {
+      if (mySub && mySub.planId !== "plan-free" && mySub.status === "Active") {
+        setCancelConfirmOpen(true);
+      } else {
+        handleSelectPlanDirect(plan.id);
+      }
+      return;
+    }
+
+    setCheckoutPlan(plan);
+    setPromoInput("");
+    setAppliedPromo(null);
+    setPromoError(null);
+    setPaymentRefInput("");
+    setCheckoutNote("");
+    if (paymentMethods.length > 0 && !paymentMethods.some((m) => m.id === selectedMethodId)) {
+      setSelectedMethodId(paymentMethods[0].id);
+    }
+  };
+
+  const handleValidatePromo = async () => {
+    if (!checkoutPlan || !promoInput.trim() || promoLoading) return;
+    setPromoLoading(true);
+    setPromoError(null);
+    setAppliedPromo(null);
+    try {
+      const res = await apiClient.post<PromoValidationDto>("/api/subscriptions/validate-promo", {
+        code: promoInput.trim(),
+        planId: checkoutPlan.id,
+        billingInterval: interval
+      });
+      setAppliedPromo(res.data);
+    } catch (err: any) {
+      setPromoError(
+        getApiErrorMessage(err, isAr ? "كود الخصم غير صالح أو غير متاح لهذه الخطة." : "Promo code invalid or expired.")
+      );
+    } finally {
+      setPromoLoading(false);
+    }
+  };
+
+  const handleSelectPlanDirect = async (
+    planId: string,
+    options?: { promoCode?: string; paymentMethod?: string; paymentReference?: string; note?: string }
+  ) => {
+    if (actingPlanId) return;
     setActingPlanId(planId);
     setFeedback(null);
     try {
       const res = await apiClient.post<{
         planId: string;
         planName?: string;
+        orderReference?: string;
+        finalPrice?: number;
         status: string;
         paymentRequired?: boolean;
         duplicatePrevented?: boolean;
@@ -118,8 +250,13 @@ export default function PlansPage() {
       }>("/api/subscriptions/select", {
         planId,
         billingInterval: interval,
-        note: `Requested via Plans UI (${interval})`
+        note: options?.note || `Requested via Plans UI (${interval})`,
+        promoCode: options?.promoCode || null,
+        paymentMethod: options?.paymentMethod || null,
+        paymentReference: options?.paymentReference || null
       });
+
+      setCheckoutPlan(null);
 
       if (res.data.alreadyActive) {
         setFeedback({
@@ -127,13 +264,16 @@ export default function PlansPage() {
           text: isAr ? "هذه الخطة مفعلة على حسابك بالفعل." : (res.data.message || "This plan is already active.")
         });
       } else if (res.data.paymentRequired) {
+        const orderTag = res.data.orderReference ? ` [${res.data.orderReference}]` : "";
         setFeedback({
           type: "info",
           text: res.data.duplicatePrevented
-            ? (isAr ? "لديك بالفعل طلب ترقية معلق لهذه الخطة قيد المراجعة." : res.data.message || "An identical pending request already exists.")
+            ? (isAr
+                ? `لديك طلب معلق مطابق${orderTag} قيد المراجعة.`
+                : res.data.message || `An identical pending order${orderTag} already exists.`)
             : (isAr
-                ? `تم تسجيل طلب الترقية الأحدث إلى (${res.data.planName || planId}) بنجاح وإلغاء أي طلب سابق معلق، مع بقاء اشتراكك الحالي سارياً حتى الموافقة.`
-                : res.data.message || "Latest upgrade request recorded. Any previous pending request was replaced, and your active subscription stays intact until Admin approval.")
+                ? `تم إنشاء طلب الترقية${orderTag} لخطة (${res.data.planName || planId}) بقيمة $${res.data.finalPrice ?? ""}. يحتفظ حسابك بمزايا خطتك الحالية حتى مراجعة الدفع واعتماده.`
+                : res.data.message || `Order${orderTag} created for ${res.data.planName || planId}.`)
         });
       } else {
         setFeedback({
@@ -173,21 +313,57 @@ export default function PlansPage() {
     }
   };
 
-  const handleCancelPaid = async () => {
-    if (actingPlanId) return;
-    setActingPlanId("cancel");
+  const handleSubmitPaymentProof = async () => {
+    if (!mySub?.pendingRequest?.id || actingPlanId) return;
+    setActingPlanId("proof");
     setFeedback(null);
     try {
-      await apiClient.post("/api/subscriptions/cancel");
+      await apiClient.post(`/api/subscriptions/requests/${mySub.pendingRequest.id}/submit-payment`, {
+        paymentMethod: proofMethodId,
+        paymentReference: proofRefInput.trim() || null
+      });
+      setProofModalOpen(false);
       setFeedback({
         type: "success",
-        text: isAr ? "تم إلغاء الاشتراك والعودة إلى الخطة المجانية." : "Subscription cancelled and reverted to Free plan."
+        text: isAr
+          ? "تم تسجيل مرجع الدفع بنجاح. ستتم مراجعته وتفعيل اشتراكك قريباً."
+          : "Payment reference submitted! Admin verification will activate your plan shortly."
       });
       await loadData();
     } catch (err: any) {
       setFeedback({
         type: "error",
-        text: getApiErrorMessage(err, isAr ? "تعذر إلغاء الاشتراك." : "Could not cancel subscription.")
+        text: getApiErrorMessage(err, isAr ? "تعذر حفظ مرجع الدفع." : "Could not submit payment proof.")
+      });
+    } finally {
+      setActingPlanId(null);
+    }
+  };
+
+  const handleConfirmScheduleCancel = async () => {
+    if (actingPlanId) return;
+    setActingPlanId("cancel");
+    setFeedback(null);
+    try {
+      const res = await apiClient.post<{
+        cancelAtPeriodEnd?: boolean;
+        effectiveUntil?: string | null;
+        message?: string;
+      }>("/api/subscriptions/cancel");
+      setCancelConfirmOpen(false);
+      setFeedback({
+        type: "info",
+        text: res.data?.cancelAtPeriodEnd
+          ? (isAr
+              ? `تمت جدولة الإلغاء بنجاح: تظل مزايا خطتك سارية حتى نهاية الفترة (${res.data.effectiveUntil ? new Date(res.data.effectiveUntil).toLocaleDateString() : ""}) ثم تعود تلقائياً للمجانية.`
+              : res.data.message || "Cancellation scheduled for period end. Your paid benefits remain active until expiration.")
+          : (isAr ? "تمت العودة للخطة المجانية بنجاح." : "Reverted to Free plan successfully.")
+      });
+      await loadData();
+    } catch (err: any) {
+      setFeedback({
+        type: "error",
+        text: getApiErrorMessage(err, isAr ? "تعذر جدولة إلغاء الاشتراك." : "Could not schedule cancellation.")
       });
     } finally {
       setActingPlanId(null);
@@ -203,36 +379,44 @@ export default function PlansPage() {
   }
 
   const pendingReq = mySub?.pendingRequest;
+  const activeEnt = quotas?.entitlements;
+  const selectedMethod = paymentMethods.find((m) => m.id === selectedMethodId) || paymentMethods[0];
+  const proofMethod = paymentMethods.find((m) => m.id === proofMethodId) || paymentMethods[0];
+
+  const checkoutOrigPrice = checkoutPlan
+    ? interval === "Annual"
+      ? checkoutPlan.annualPrice
+      : checkoutPlan.monthlyPrice
+    : 0;
+  const checkoutFinalPrice = appliedPromo ? appliedPromo.finalPrice : checkoutOrigPrice;
 
   return (
     <div className="space-y-8 max-w-6xl mx-auto pb-16" dir={isAr ? "rtl" : "ltr"}>
-      <section className="relative overflow-hidden rounded-3xl border border-indigo-500/25 bg-gradient-to-br from-slate-900/90 via-slate-950/95 to-indigo-950/25 p-6 sm:p-8 shadow-2xl">
-        <div className="pointer-events-none absolute -top-24 -end-16 h-60 w-60 rounded-full bg-indigo-500/15 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 -start-16 h-52 w-52 rounded-full bg-cyan-500/10 blur-3xl" />
-        <div className="relative flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+      <section className="rounded-3xl border border-white/10 bg-zinc-950/90 p-6 sm:p-8 shadow-xl">
+        <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-indigo-500/30 bg-indigo-500/15 px-3 py-1 text-xs font-semibold text-indigo-300 mb-3">
+            <div className="inline-flex items-center gap-2 rounded-full border border-indigo-500/25 bg-indigo-500/10 px-3 py-1 text-xs font-semibold text-indigo-300 mb-3">
               <Crown className="h-3.5 w-3.5" />
               {isAr ? "خطط الاشتراك والتعلم" : "Subscription Plans"}
             </div>
             <h1 className="text-3xl md:text-4xl font-black tracking-tight text-white">
               {isAr ? "اختر الخطة المناسبة لرحلتك" : "Choose Your Learning Plan"}
             </h1>
-            <p className="text-slate-300/80 mt-2 max-w-2xl text-sm md:text-base">
+            <p className="text-zinc-400 mt-2 max-w-2xl text-sm md:text-base">
               {isAr
-                ? "ابدأ مجاناً بالأساسيات، أو اطلب الترقية لفتح جميع المسارات المتقدمة والمحاكاة التفاعلية."
-                : "Start free on foundational units, or submit a plan upgrade request (one active request at a time)."}
+                ? "الجميع يتعلم بالمنهج خطوة بخطوة في الباقة المجانية، والباقات المدفوعة تمنحك فتحاً مباشراً (Fast-Track) وحدوداً يومية أعلى ومشاريع متقدمة."
+                : "Everyone can learn progressively on Free, while paid tiers unlock Fast-Track navigation, higher daily quotas, Intermediate/Advanced projects, and verified certificates."}
             </p>
           </div>
 
           {/* Interval Switcher */}
-          <div className="inline-flex rounded-xl border border-white/15 bg-black/40 p-1 backdrop-blur-md self-start md:self-auto shrink-0">
+          <div className="inline-flex rounded-xl border border-white/10 bg-zinc-900 p-1 self-start md:self-auto shrink-0">
             <button
               type="button"
               onClick={() => setInterval("Monthly")}
               className={`rounded-lg px-4 py-2 text-sm font-semibold transition-all ${
                 interval === "Monthly"
-                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/25"
+                  ? "bg-indigo-600 text-white shadow-sm"
                   : "text-neutral-400 hover:text-white"
               }`}
             >
@@ -243,7 +427,7 @@ export default function PlansPage() {
               onClick={() => setInterval("Annual")}
               className={`rounded-lg px-4 py-2 text-sm font-semibold transition-all ${
                 interval === "Annual"
-                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/25"
+                  ? "bg-indigo-600 text-white shadow-sm"
                   : "text-neutral-400 hover:text-white"
               }`}
             >
@@ -253,64 +437,148 @@ export default function PlansPage() {
         </div>
       </section>
 
-      {/* Current Subscription + Pending Request Card */}
+      {/* Current Subscription + Real Quota Telemetry + Pending Request */}
       {mySub && (
-        <Card className="rounded-3xl border-indigo-500/25 bg-slate-900/70 backdrop-blur-md shadow-xl">
-          <CardContent className="p-5 space-y-4">
+        <Card className="rounded-3xl border-white/10 bg-zinc-950/80">
+          <CardContent className="p-6 space-y-5">
             <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm text-muted-foreground">
+                  <span className="text-sm text-zinc-400">
                     {isAr ? "خطتك النشطة الحالية:" : "Active Subscription:"}
                   </span>
                   <Badge variant="default" className="bg-indigo-600">{mySub.planName}</Badge>
                   <Badge variant="success">{mySub.status}</Badge>
                   <Badge variant="outline">{mySub.billingInterval}</Badge>
+                  {mySub.cancelAtPeriodEnd && (
+                    <Badge variant="warning" className="gap-1">
+                      <Clock className="h-3 w-3" />
+                      {isAr
+                        ? `ينتهي بنهاية الفترة (${mySub.expiresAt ? new Date(mySub.expiresAt).toLocaleDateString() : ""})`
+                        : `Cancels on ${mySub.expiresAt ? new Date(mySub.expiresAt).toLocaleDateString() : "period end"}`}
+                    </Badge>
+                  )}
                 </div>
-                {mySub.notes && <p className="text-xs text-muted-foreground">{mySub.notes}</p>}
+                {mySub.notes && <p className="text-xs text-zinc-400">{mySub.notes}</p>}
               </div>
 
-              {mySub.planId !== "plan-free" && (
+              {mySub.planId !== "plan-free" && !mySub.cancelAtPeriodEnd && (
                 <Button
                   variant="outline"
                   size="sm"
                   disabled={Boolean(actingPlanId)}
-                  onClick={handleCancelPaid}
+                  onClick={() => setCancelConfirmOpen(true)}
                   className="border-destructive/40 text-destructive hover:bg-destructive/10"
                 >
-                  {actingPlanId === "cancel" ? <Loader2 className="h-3.5 w-3.5 me-2 animate-spin" /> : <XCircle className="h-3.5 w-3.5 me-2" />}
+                  <XCircle className="h-3.5 w-3.5 me-2" />
                   {isAr ? "إلغاء الاشتراك والعودة للمجانية" : "Revert to Free Plan"}
                 </Button>
               )}
             </div>
 
+            {quotas && activeEnt && (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-2 border-t border-white/10">
+                <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
+                  <div className="text-[11px] text-zinc-400">
+                    {isAr ? "الاختبارات اليوم" : "Daily Assessments"}
+                  </div>
+                  <div className="text-base font-bold text-white mt-0.5 tabular-nums">
+                    {activeEnt.dailyAssessmentLimit < 0
+                      ? `${quotas.assessmentsUsedToday} / Unlimited`
+                      : `${quotas.assessmentsUsedToday} / ${activeEnt.dailyAssessmentLimit}`}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
+                  <div className="text-[11px] text-zinc-400">
+                    {isAr ? "رسائل المعلم الذكي اليوم" : "AI Mentor Today"}
+                  </div>
+                  <div className="text-base font-bold text-white mt-0.5 tabular-nums">
+                    {activeEnt.dailyAiMessageLimit < 0
+                      ? `${quotas.aiMessagesUsedToday} / Unlimited`
+                      : `${quotas.aiMessagesUsedToday} / ${activeEnt.dailyAiMessageLimit}`}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
+                  <div className="text-[11px] text-zinc-400">
+                    {isAr ? "المراجعة اليومية" : "Daily Revision"}
+                  </div>
+                  <div className="text-base font-bold text-white mt-0.5 tabular-nums">
+                    {quotas.revisionsCompletedToday} / {activeEnt.dailyRevisionLimit}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
+                  <div className="text-[11px] text-zinc-400">
+                    {isAr ? "مستوى فتح المسارات والمشاريع" : "Path & Project Scope"}
+                  </div>
+                  <div className="text-xs font-semibold text-indigo-300 mt-1">
+                    {activeEnt.fastTrackAllPaths
+                      ? isAr ? "فتح مباشر لكل المسارات + متقدم" : "Fast-Track All 14 + Advanced"
+                      : activeEnt.fastTrackCorePaths
+                      ? isAr ? "فتح مباشر 1-6 + مشاريع متوسطة" : "Fast-Track Core 1-6 + Interm."
+                      : isAr ? "تدرج متسلسل + مشاريع المبتدئين" : "Sequential + Beginner Projects"}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {pendingReq && (
-              <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-950/20 p-4">
-                <div className="space-y-1">
+              <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-950/15 p-4">
+                <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <Clock className="h-4 w-4 text-amber-400" />
                     <span className="text-sm font-semibold text-amber-200">
-                      {isAr ? "طلب ترقية معلق حالياً:" : "Active Pending Upgrade Request:"}
+                      {isAr ? "طلب ترقية بانتظار التحقق:" : "Pending Upgrade Order:"}
                     </span>
+                    {pendingReq.orderReference && (
+                      <Badge variant="outline" className="font-mono text-xs border-amber-400/40 text-amber-200">
+                        {pendingReq.orderReference}
+                      </Badge>
+                    )}
                     <Badge variant="warning">{pendingReq.requestedPlanName}</Badge>
                     <Badge variant="outline">{pendingReq.billingInterval}</Badge>
+                    {typeof pendingReq.finalPrice === "number" && (
+                      <Badge variant="secondary" className="font-mono">
+                        ${pendingReq.finalPrice}
+                        {pendingReq.promoCodeApplied ? ` (${pendingReq.promoCodeApplied} -${pendingReq.discountPercent}%)` : ""}
+                      </Badge>
+                    )}
                   </div>
                   <p className="text-xs text-amber-200/80">
-                    {isAr
-                      ? "اختيار خطة جديدة سيستبدل هذا الطلب المعلق تلقائياً، ولن يؤثر على اشتراكك النشط الحالي حتى يتم الاعتماد."
-                      : "Selecting another plan replaces this single pending request automatically. Your current active plan stays active until review."}
+                    {pendingReq.paymentMethod
+                      ? isAr
+                        ? `طريقة الدفع: ${pendingReq.paymentMethod}${pendingReq.paymentReference ? ` | المرجع: ${pendingReq.paymentReference}` : ""}. اشتراكك الحالي نشط لحين تأكيد الإدارة.`
+                        : `Method: ${pendingReq.paymentMethod}${pendingReq.paymentReference ? ` | Ref: ${pendingReq.paymentReference}` : ""}. Active subscription stays intact until Admin confirms.`
+                      : isAr
+                        ? "أرسل مرجع الدفع لتسريع المراجعة، أو اختر خطة أخرى لاستبدال الطلب."
+                        : "Submit your payment receipt/reference to speed up verification, or select another plan to replace this order."}
                   </p>
                 </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={Boolean(actingPlanId)}
-                  onClick={handleCancelPendingRequest}
-                  className="border-amber-500/40 text-amber-200 hover:bg-amber-900/30 shrink-0"
-                >
-                  {actingPlanId === "cancel-req" ? <Loader2 className="h-3.5 w-3.5 me-1.5 animate-spin" /> : <XCircle className="h-3.5 w-3.5 me-1.5" />}
-                  {isAr ? "إلغاء الطلب المعلق" : "Cancel Pending Request"}
-                </Button>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={Boolean(actingPlanId)}
+                    onClick={() => {
+                      setProofMethodId(pendingReq.paymentMethod || paymentMethods[0]?.id || "InstaPay");
+                      setProofRefInput(pendingReq.paymentReference || "");
+                      setProofModalOpen(true);
+                    }}
+                    className="border-indigo-400/40 text-indigo-200 hover:bg-indigo-950/40"
+                  >
+                    <Receipt className="h-3.5 w-3.5 me-1.5" />
+                    {isAr ? "تأكيد مرجع الدفع" : "Submit Proof"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={Boolean(actingPlanId)}
+                    onClick={handleCancelPendingRequest}
+                    className="border-amber-500/40 text-amber-200 hover:bg-amber-900/30"
+                  >
+                    {actingPlanId === "cancel-req" ? <Loader2 className="h-3.5 w-3.5 me-1.5 animate-spin" /> : <XCircle className="h-3.5 w-3.5 me-1.5" />}
+                    {isAr ? "إلغاء الطلب" : "Cancel Order"}
+                  </Button>
+                </div>
               </div>
             )}
           </CardContent>
@@ -336,8 +604,8 @@ export default function PlansPage() {
         </div>
       )}
 
-      {/* Plans Grid */}
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+      {/* Plans Grid (Clean Homepage-Inspired Surface Hierarchy) */}
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
         {plans.map((plan) => {
           const isCurrent =
             mySub?.planId === plan.id &&
@@ -353,29 +621,20 @@ export default function PlansPage() {
           return (
             <Card
               key={plan.id}
-              className={`group relative overflow-hidden rounded-3xl flex flex-col justify-between border backdrop-blur-md transition-all duration-300 hover:-translate-y-1 ${
+              className={`rounded-2xl flex flex-col justify-between border transition-all duration-200 hover:-translate-y-0.5 ${
                 plan.isPopular
-                  ? "border-indigo-500/50 bg-indigo-950/20 shadow-[0_18px_48px_rgba(99,102,241,0.18)]"
+                  ? "border-indigo-500/50 bg-zinc-950 shadow-lg shadow-indigo-950/20"
                   : isCurrent
-                  ? "border-emerald-500/45 bg-emerald-950/15 shadow-[0_12px_36px_rgba(16,185,129,0.12)]"
+                  ? "border-emerald-500/45 bg-zinc-950/90"
                   : isPendingThis
-                  ? "border-amber-500/45 bg-amber-950/15"
-                  : "border-white/10 bg-slate-900/65 hover:border-indigo-500/30"
+                  ? "border-amber-500/45 bg-zinc-950/90"
+                  : "border-white/10 bg-zinc-950/80 hover:border-white/20"
               }`}
             >
-              <div
-                className={`pointer-events-none absolute -top-12 -end-12 h-32 w-32 rounded-full blur-2xl opacity-70 group-hover:opacity-100 transition-opacity ${
-                  plan.isPopular
-                    ? "bg-indigo-500/25"
-                    : isCurrent
-                    ? "bg-emerald-500/20"
-                    : "bg-white/5"
-                }`}
-              />
-              <div className="relative">
+              <div>
                 <CardHeader>
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <CardTitle className="text-xl">{plan.name}</CardTitle>
+                    <CardTitle className="text-xl text-white">{plan.name}</CardTitle>
                     {plan.badge && (
                       <Badge variant={plan.isPopular ? "default" : "outline"} className="text-[11px]">
                         <Sparkles className="h-3 w-3 me-1" />
@@ -383,23 +642,23 @@ export default function PlansPage() {
                       </Badge>
                     )}
                   </div>
-                  <CardDescription>
+                  <CardDescription className="text-zinc-400">
                     {isAr ? plan.descriptionAr : plan.descriptionEn}
                   </CardDescription>
                 </CardHeader>
 
                 <CardContent className="space-y-5">
                   <div className="flex items-baseline gap-2">
-                    <span className="text-3xl font-bold">
+                    <span className="text-3xl font-bold text-white tabular-nums">
                       {price === 0 ? (isAr ? "مجاني" : "Free") : `$${price}`}
                     </span>
                     {price > 0 && (
-                      <span className="text-xs text-muted-foreground">
+                      <span className="text-xs text-zinc-400">
                         /{interval === "Annual" ? (isAr ? "سنة" : "year") : (isAr ? "شهر" : "mo")}
                       </span>
                     )}
                     {origPrice && origPrice > price && (
-                      <span className="text-xs line-through text-muted-foreground">${origPrice}</span>
+                      <span className="text-xs line-through text-zinc-500">${origPrice}</span>
                     )}
                   </div>
 
@@ -407,7 +666,7 @@ export default function PlansPage() {
                     {features.map((feat, idx) => (
                       <li key={idx} className="flex items-start gap-2">
                         <Check className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
-                        <span className="text-muted-foreground">{feat}</span>
+                        <span className="text-zinc-300">{feat}</span>
                       </li>
                     ))}
                   </ul>
@@ -425,7 +684,7 @@ export default function PlansPage() {
                   }`}
                   variant={isCurrent || isPendingThis ? "outline" : plan.isPopular ? "default" : "outline"}
                   disabled={isCurrent || isPendingThis || Boolean(actingPlanId)}
-                  onClick={() => handleSelectPlan(plan.id)}
+                  onClick={() => openCheckoutOrActivate(plan)}
                 >
                   {actingPlanId === plan.id ? (
                     <Loader2 className="h-4 w-4 me-2 animate-spin" />
@@ -439,10 +698,12 @@ export default function PlansPage() {
                     : isPendingThis
                     ? (isAr ? "طلب قيد المراجعة" : "Pending Admin Review")
                     : plan.monthlyPrice === 0
-                    ? (isAr ? "التفعيل مجاناً" : "Activate Free Plan")
+                    ? (mySub && mySub.planId !== "plan-free"
+                        ? (isAr ? "الرجوع للمجانية بعد الانتهاء" : "Revert to Free at Period End")
+                        : (isAr ? "التفعيل مجاناً" : "Activate Free Plan"))
                     : pendingReq
-                    ? (isAr ? "استبدال الطلب لهذه الخطة" : "Switch Request to This Plan")
-                    : (isAr ? "طلب الترقية لهذه الخطة" : "Request Plan Upgrade")}
+                    ? (isAr ? "ترقية / استبدال الطلب" : "Upgrade / Replace Order")
+                    : (isAr ? "اشترك الآن" : "Subscribe Now")}
                 </Button>
               </CardFooter>
             </Card>
@@ -450,9 +711,35 @@ export default function PlansPage() {
         })}
       </div>
 
+      {/* Supported Payment Gateways Reference Strip */}
+      {paymentMethods.length > 0 && (
+        <Card className="border-white/10 bg-zinc-950/70">
+          <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                <Wallet className="h-4 w-4 text-indigo-400" />
+                {isAr ? "طرق الدفع المدعومة محلياً ودولياً" : "Supported Local & Global Payment Channels"}
+              </div>
+              <p className="text-xs text-zinc-400">
+                {isAr
+                  ? "كل طلب يصدر له رقم مرجعي فريد (Order ID) للتحقق السريع وتفعيل اشتراكك."
+                  : "Every checkout receives a unique Order Reference for verification and activation."}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {paymentMethods.map((pm) => (
+                <Badge key={pm.id} variant="outline" className="text-xs border-white/15 bg-white/[0.03]">
+                  {isAr ? pm.title.ar : pm.title.en}
+                </Badge>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Subscription History Table */}
       {mySub && mySub.history.length > 0 && (
-        <Card className="border-white/10 bg-card/50">
+        <Card className="border-white/10 bg-zinc-950/70">
           <CardHeader>
             <CardTitle className="text-lg flex items-center gap-2">
               <History className="h-5 w-5 text-indigo-400" />
@@ -481,6 +768,268 @@ export default function PlansPage() {
           </CardContent>
         </Card>
       )}
+
+      {/* Revert to Free Confirmation Modal ("Are you sure?") */}
+      <Modal
+        isOpen={cancelConfirmOpen}
+        onClose={() => setCancelConfirmOpen(false)}
+        title={isAr ? "هل أنت متأكد من إلغاء الاشتراك؟" : "Are you sure you want to cancel your subscription?"}
+        description={
+          isAr
+            ? "سيتم جدولة الإلغاء ولن تفقد صلاحياتك المدفوعة فوراً."
+            : "Your cancellation will take effect cleanly at the end of your billing period."
+        }
+      >
+        <div className="space-y-4 text-sm text-zinc-300">
+          <div className="rounded-xl border border-amber-500/30 bg-amber-950/15 p-4 space-y-2 text-xs leading-relaxed">
+            <p className="font-semibold text-amber-200 flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              {isAr ? "ماذا يحدث بعد التأكيد؟" : "What happens when you confirm?"}
+            </p>
+            <ul className="list-disc list-inside space-y-1 text-zinc-300">
+              <li>
+                {isAr
+                  ? `تحتفظ بكامل مميزات خطة ${mySub?.planName || ""} حتى انتهاء فترتك الحالية${mySub?.expiresAt ? ` (${new Date(mySub.expiresAt).toLocaleDateString()})` : ""}.`
+                  : `You keep full ${mySub?.planName || ""} privileges until ${mySub?.expiresAt ? new Date(mySub.expiresAt).toLocaleDateString() : "the end of your billing cycle"}.`}
+              </li>
+              <li>
+                {isAr
+                  ? "يتحول حسابك تلقائياً إلى الخطة المجانية (Free) فور انتهاء الفترة."
+                  : "After expiration, your account reverts cleanly to the Free tier."}
+              </li>
+              <li>
+                {isAr
+                  ? "إذا اشتركت لاحقاً في باقة أعلى وتم اعتماد الدفع، يتفعل الاشتراك الجديد فوراً."
+                  : "If you purchase a higher tier before expiry, the new plan replaces this cancellation immediately once verified."}
+              </li>
+            </ul>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setCancelConfirmOpen(false)}>
+              {isAr ? "الاحتفاظ بالاشتراك" : "Keep Current Plan"}
+            </Button>
+            <Button
+              disabled={actingPlanId === "cancel"}
+              onClick={handleConfirmScheduleCancel}
+              className="bg-rose-600 hover:bg-rose-700 text-white"
+            >
+              {actingPlanId === "cancel" && <Loader2 className="h-4 w-4 me-2 animate-spin" />}
+              {isAr ? "تأكيد الجدولة للمجانية" : "Confirm Cancel at Period End"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Checkout Modal (Promo Code + Payment Method + Unique Order Ref) */}
+      <Modal
+        isOpen={Boolean(checkoutPlan)}
+        onClose={() => setCheckoutPlan(null)}
+        className="max-w-xl"
+        title={
+          checkoutPlan
+            ? isAr
+              ? `إتمام الترقية إلى خطة ${checkoutPlan.name}`
+              : `Checkout: ${checkoutPlan.name} (${interval})`
+            : ""
+        }
+        description={
+          isAr
+            ? "طبّق كود الخصم إن وجد، اختر وسيلة الدفع المناسبة، وأرسل رقم العملية."
+            : "Apply an optional creator promo code, choose your payment channel, and submit verification."
+        }
+      >
+        {checkoutPlan && (
+          <div className="space-y-5 text-sm">
+            {/* Price Summary */}
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 flex items-center justify-between">
+              <div>
+                <div className="text-xs text-zinc-400">
+                  {checkoutPlan.name} ({interval})
+                </div>
+                <div className="text-xl font-bold text-white mt-0.5 tabular-nums">
+                  ${checkoutFinalPrice}
+                  {appliedPromo && (
+                    <span className="text-xs line-through text-zinc-500 ms-2">${checkoutOrigPrice}</span>
+                  )}
+                </div>
+              </div>
+              {appliedPromo && (
+                <Badge variant="success" className="text-xs">
+                  {appliedPromo.code} (-{appliedPromo.discountPercent}%)
+                </Badge>
+              )}
+            </div>
+
+            {/* Promo Code Input */}
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-zinc-300 flex items-center gap-1.5">
+                <Tag className="h-3.5 w-3.5 text-indigo-400" />
+                {isAr ? "كود خصم المؤثرين (Promo Code)" : "Influencer Promo Code (Optional)"}
+              </label>
+              <div className="flex gap-2">
+                <Input
+                  value={promoInput}
+                  onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                  placeholder={isAr ? "مثال: WELCOME20" : "e.g. WELCOME20"}
+                  className="font-mono uppercase"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!promoInput.trim() || promoLoading}
+                  onClick={handleValidatePromo}
+                >
+                  {promoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : (isAr ? "تطبيق" : "Apply")}
+                </Button>
+              </div>
+              {promoError && <p className="text-xs text-rose-400">{promoError}</p>}
+              {appliedPromo && (
+                <p className="text-xs text-emerald-400">
+                  {appliedPromo.message}
+                  {appliedPromo.influencerName ? ` (${appliedPromo.influencerName})` : ""}
+                </p>
+              )}
+            </div>
+
+            {/* Payment Method Picker */}
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-zinc-300 flex items-center gap-1.5">
+                <Wallet className="h-3.5 w-3.5 text-indigo-400" />
+                {isAr ? "اختر بوابة / وسيلة الدفع" : "Select Payment Channel"}
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {paymentMethods.map((pm) => {
+                  const active = pm.id === selectedMethodId;
+                  return (
+                    <button
+                      key={pm.id}
+                      type="button"
+                      onClick={() => setSelectedMethodId(pm.id)}
+                      className={`rounded-xl border px-3 py-2 text-start text-xs transition-all ${
+                        active
+                          ? "border-indigo-500 bg-indigo-500/15 text-white font-semibold"
+                          : "border-white/10 bg-white/[0.02] text-zinc-400 hover:text-white"
+                      }`}
+                    >
+                      <div className="truncate">{isAr ? pm.title.ar : pm.title.en}</div>
+                      <div className="text-[10px] text-zinc-500 truncate mt-0.5">{pm.region}</div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedMethod && (
+                <div className="rounded-xl border border-indigo-500/25 bg-indigo-950/15 p-3.5 space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-zinc-400">{isAr ? selectedMethod.accountLabel.ar : selectedMethod.accountLabel.en}:</span>
+                    <span className="font-mono font-bold text-indigo-300 select-all">{selectedMethod.accountValue}</span>
+                  </div>
+                  <p className="text-zinc-300 leading-relaxed">
+                    {isAr ? selectedMethod.instructions.ar : selectedMethod.instructions.en}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Transfer Reference Input */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-zinc-300 flex items-center gap-1.5">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                {isAr ? "رقم مرجع التحويل / الإيصال (للتحقق)" : "Transaction Reference / Receipt ID"}
+              </label>
+              <Input
+                value={paymentRefInput}
+                onChange={(e) => setPaymentRefInput(e.target.value)}
+                placeholder={isAr ? "مثال: رقم مرجع إنستا باي أو فوري أو PayPal TX" : "e.g. InstaPay Ref, Fawry Code, or PayPal Transaction ID"}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-zinc-300">
+                {isAr ? "ملاحظة إضافية (اختياري)" : "Additional Note (Optional)"}
+              </label>
+              <Input
+                value={checkoutNote}
+                onChange={(e) => setCheckoutNote(e.target.value)}
+                placeholder={isAr ? "رقم المحفظة المحول منها أو أي تفاصيل" : "Sender wallet/account or timing details"}
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" onClick={() => setCheckoutPlan(null)}>
+                {isAr ? "إلغاء" : "Cancel"}
+              </Button>
+              <Button
+                disabled={Boolean(actingPlanId)}
+                onClick={() =>
+                  handleSelectPlanDirect(checkoutPlan.id, {
+                    promoCode: appliedPromo?.code || undefined,
+                    paymentMethod: selectedMethodId,
+                    paymentReference: paymentRefInput.trim() || undefined,
+                    note: checkoutNote.trim() || undefined
+                  })
+                }
+                className="bg-indigo-600 hover:bg-indigo-700 text-white"
+              >
+                {actingPlanId === checkoutPlan.id && <Loader2 className="h-4 w-4 me-2 animate-spin" />}
+                {isAr ? "إنشاء الطلب وإرسال التأكيد" : "Place Upgrade Order"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Attach / Update Payment Reference Modal for Existing Pending Order */}
+      <Modal
+        isOpen={proofModalOpen && Boolean(pendingReq)}
+        onClose={() => setProofModalOpen(false)}
+        title={isAr ? "تحديث بيانات تأكيد الدفع" : "Submit Payment Verification Reference"}
+        description={pendingReq?.orderReference ? `Order: ${pendingReq.orderReference}` : undefined}
+      >
+        <div className="space-y-4 text-sm">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium">{isAr ? "طريقة الدفع" : "Payment Method"}</label>
+            <select
+              value={proofMethodId}
+              onChange={(e) => setProofMethodId(e.target.value)}
+              className="w-full rounded-md border border-input bg-slate-950 px-3 py-2 text-sm text-white"
+            >
+              {paymentMethods.map((pm) => (
+                <option key={pm.id} value={pm.id}>
+                  {isAr ? pm.title.ar : pm.title.en}
+                </option>
+              ))}
+            </select>
+          </div>
+          {proofMethod && (
+            <p className="text-xs text-zinc-400">
+              {isAr ? proofMethod.instructions.ar : proofMethod.instructions.en} ({proofMethod.accountValue})
+            </p>
+          )}
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium">{isAr ? "رقم مرجع التحويل / الإيصال" : "Transaction / Receipt ID"}</label>
+            <Input
+              value={proofRefInput}
+              onChange={(e) => setProofRefInput(e.target.value)}
+              placeholder="e.g. IPN-4499102 / Fawry #..."
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setProofModalOpen(false)}>
+              {isAr ? "إلغاء" : "Cancel"}
+            </Button>
+            <Button
+              disabled={actingPlanId === "proof" || !proofRefInput.trim()}
+              onClick={handleSubmitPaymentProof}
+              className="bg-indigo-600 text-white"
+            >
+              {actingPlanId === "proof" && <Loader2 className="h-4 w-4 me-2 animate-spin" />}
+              {isAr ? "حفظ المرجع للمراجعة" : "Save Verification Reference"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

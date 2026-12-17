@@ -76,6 +76,8 @@ interface RoadmapPathDto {
   completedUnits: number;
   progressPercent: number;
   isUnlocked: boolean;
+  hasFastTrackAccess?: boolean;
+  requiresSequentialProgression?: boolean;
   modules: RoadmapModuleDto[];
 }
 
@@ -174,12 +176,26 @@ function PathMiniRing({ percent, done }: { percent: number; done: boolean }) {
   );
 }
 
+interface QuotaPillDto {
+  entitlements: {
+    planId: string;
+    planName: string;
+    fastTrackCorePaths: boolean;
+    fastTrackAllPaths: boolean;
+    dailyAssessmentLimit: number;
+    dailyAiMessageLimit: number;
+  };
+  assessmentsUsedToday: number;
+  aiMessagesUsedToday: number;
+}
+
 export default function RoadmapPage() {
   const { user } = useAuth();
   const { language: lang } = useI18n();
   const isAr = lang === "ar";
 
   const [paths, setPaths] = useState<RoadmapPathDto[]>([]);
+  const [quota, setQuota] = useState<QuotaPillDto | null>(null);
   const [selectedArea, setSelectedArea] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -205,10 +221,14 @@ export default function RoadmapPage() {
     let active = true;
     async function load() {
       try {
-        const res = await apiClient.get<RoadmapPathDto[]>("/api/curriculum/paths");
+        const [res, qRes] = await Promise.all([
+          apiClient.get<RoadmapPathDto[]>("/api/curriculum/paths"),
+          apiClient.get<QuotaPillDto>("/api/subscriptions/quotas").catch(() => ({ data: null as any }))
+        ]);
         if (!active) return;
         const list = res.data || [];
         setPaths(list);
+        if (qRes?.data) setQuota(qRes.data);
 
         const urlPathId =
           typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("path") : null;
@@ -447,6 +467,34 @@ export default function RoadmapPage() {
         </div>
       )}
 
+      {!isElevatedRole && quota?.entitlements && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-zinc-950/75 px-4 py-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="outline" className="border-indigo-500/35 text-indigo-300">
+              {quota.entitlements.planName} {isAr ? "باقة" : "Tier"}
+            </Badge>
+            <span className="text-zinc-300">
+              {quota.entitlements.fastTrackAllPaths
+                ? (isAr ? "كل المسارات الـ 14 مفتوحة بالوصول السريع" : "All 14 tracks unlocked via Fast-Track")
+                : quota.entitlements.fastTrackCorePaths
+                ? (isAr ? "فتح مباشر للمسارات الأساسية 1-6 وتدرج متسلسل للباقي" : "Fast-Track on Core paths 1-6, sequential beyond")
+                : (isAr ? "كل المنهج متاح بالتدرج المتسلسل وحدة تلو الأخرى" : "All curriculum accessible sequentially unit by unit")}
+            </span>
+          </div>
+          <div className="flex items-center gap-3 text-zinc-400 tabular-nums">
+            <span>
+              {isAr ? "الاختبارات اليوم:" : "Quizzes today:"}{" "}
+              <strong className="text-white">
+                {quota.assessmentsUsedToday} / {quota.entitlements.dailyAssessmentLimit < 0 ? "Unlimited" : quota.entitlements.dailyAssessmentLimit}
+              </strong>
+            </span>
+            <Link href="/plans" className="text-indigo-300 hover:underline font-medium">
+              {isAr ? "عرض الخطط" : "Plans"}
+            </Link>
+          </div>
+        </div>
+      )}
+
       {error && (
         <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
           {error}
@@ -548,6 +596,15 @@ export default function RoadmapPage() {
                       <Badge variant="outline" className="text-[11px]">
                         {isAr ? catLabel.ar : catLabel.en}
                       </Badge>
+                      {p.hasFastTrackAccess ? (
+                        <Badge variant="outline" className="text-[11px] border-emerald-500/35 text-emerald-300 bg-emerald-500/10">
+                          {isAr ? "فتح مباشر (Fast-Track)" : "Fast-Track Open"}
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-[11px] border-zinc-600 text-zinc-300">
+                          {isAr ? "تدرج متسلسل" : "Sequential Unlock"}
+                        </Badge>
+                      )}
                       {!p.isUnlocked && (
                         <Badge variant="warning" className="gap-1">
                           <Lock className="h-3 w-3" />

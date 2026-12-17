@@ -370,4 +370,52 @@ public class CurriculumQuizRetryTests : IDisposable
         Assert.True(rightRes.GetProperty("Completed").GetBoolean());
         Assert.True(rightRes.GetProperty("CheckpointPassed").GetBoolean());
     }
+
+    [Fact]
+    public async Task FreeTier_SequentialUnitProgressionAndDailyAssessmentQuota_Enforced()
+    {
+        var userId = Guid.NewGuid();
+        var unit2 = ReusableUnit.Create("unit-test-2", "concept-test", "Second Unit", "الوحدة الثانية", "Desc", "وصف", "beginner", 30, "[]", quizPassPercentage: 60, quizQuestionCount: 1);
+        _db.ReusableUnits.Add(unit2);
+        _db.ModuleUnitPlacements.Add(ModuleUnitPlacement.Create("mod-algo-1", "unit-test-2", 2));
+        _db.UnitSections.Add(UnitSection.Create("sec-u2-1", "unit-test-2", "theory", "S", "س", "B", "م", 1, true));
+        _db.UnitQuestionMappings.Add(UnitQuestionMapping.Create("unit-test-2", "Q-TEST-001", null, 1));
+        await _db.SaveChangesAsync();
+
+        var quotaSvc = new LearnCS.Infrastructure.Subscriptions.SubscriptionQuotaService(_db);
+        var ctrl = new CurriculumController(_db, quotaSvc);
+        var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, userId.ToString()), new(ClaimTypes.Role, "User") };
+        ctrl.ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(claims, "Test")) }
+        };
+
+        // Free tier sees Unit 2 locked sequentially before Unit 1 completes
+        var lockedUnit2 = ToJsonElement(await ctrl.GetUnit("unit-test-2", CancellationToken.None));
+        Assert.True(lockedUnit2.GetProperty("IsSequentialLocked").GetBoolean());
+        Assert.Equal("unit-test", lockedUnit2.GetProperty("RequiredPreviousUnitId").GetString());
+
+        var blockedQuiz = await ctrl.StartUnitQuiz("unit-test-2", new StartUnitQuizRequest(), CancellationToken.None);
+        Assert.Equal(403, Assert.IsType<ObjectResult>(blockedQuiz).StatusCode);
+
+        // Complete 5 assessments on Unit 1 (daily limit = 5 for Free), 6th hits 429
+        await ctrl.CompleteSection("sec-1", new CompleteSectionRequest(), CancellationToken.None);
+        await ctrl.CompleteSection("sec-2", new CompleteSectionRequest(), CancellationToken.None);
+        for (var i = 0; i < 5; i++)
+        {
+            var attempt = await ctrl.StartUnitQuiz("unit-test", new StartUnitQuizRequest(), CancellationToken.None);
+            Assert.IsType<OkObjectResult>(attempt);
+        }
+        var sixth = await ctrl.StartUnitQuiz("unit-test", new StartUnitQuizRequest(), CancellationToken.None);
+        Assert.Equal(429, Assert.IsType<ObjectResult>(sixth).StatusCode);
+
+        // Upgrade user to Ready plan -> sequential lock lifts on Unit 2 & daily cap raises to 40
+        _db.UserSubscriptions.Add(LearnCS.Domain.Subscriptions.UserSubscription.Create(userId, "plan-ready", LearnCS.Domain.Subscriptions.SubscriptionStatus.Active, "Monthly"));
+        await _db.SaveChangesAsync();
+
+        var unlockedUnit2 = ToJsonElement(await ctrl.GetUnit("unit-test-2", CancellationToken.None));
+        Assert.False(unlockedUnit2.GetProperty("IsSequentialLocked").GetBoolean());
+        await ctrl.CompleteSection("sec-u2-1", new CompleteSectionRequest(), CancellationToken.None);
+        Assert.IsType<OkObjectResult>(await ctrl.StartUnitQuiz("unit-test-2", new StartUnitQuizRequest(), CancellationToken.None));
+    }
 }

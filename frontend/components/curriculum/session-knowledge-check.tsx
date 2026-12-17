@@ -170,6 +170,12 @@ export function SessionKnowledgeCheck({
             ? "لا توجد أسئلة مربوطة بهذه الجلسة حالياً."
             : "No mapped questions exist for this session yet."
         );
+      } else if (code === "DAILY_ASSESSMENT_LIMIT_REACHED") {
+        setError(
+          isAr
+            ? "وصلت للحد اليومي للاختبارات على باقتك الحالية. يمكنك المتابعة غداً أو الترقية لباقة أعلى من صفحة الخطط."
+            : (msg || "Daily assessment limit reached on your current tier. Upgrade in Plans for higher limits.")
+        );
       } else {
         setError(
           msg ||

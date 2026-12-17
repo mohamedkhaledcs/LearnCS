@@ -207,4 +207,40 @@ public class ProgressControllerTests : IDisposable
         Assert.Equal(404, problem.Status);
         Assert.Equal("NOT_FOUND", problem.Extensions["code"]);
     }
+
+    [Fact]
+    public async Task DailyRevision_SubmitOncePerUtcDay_BlocksDuplicateSubmissionWith429()
+    {
+        var userId = Guid.NewGuid();
+        SetUserContext(userId);
+
+        var q = LearnCS.Domain.Curriculum.QuestionBankItem.Create(
+            "Q-REV-1", "Algorithms", "Sorting", "Merge Sort", "easy", "concept", "Q?", "س؟", "Exp", "شرح");
+        _dbContext.QuestionBankItems.Add(q);
+        _dbContext.QuestionBankOptions.AddRange(
+            LearnCS.Domain.Curriculum.QuestionBankOption.Create("Q-REV-1", "a", "Opt A", "أ", true, 0),
+            LearnCS.Domain.Curriculum.QuestionBankOption.Create("Q-REV-1", "b", "Opt B", "ب", false, 1)
+        );
+        await _dbContext.SaveChangesAsync();
+
+        var firstSubmit = await _sut.SubmitRevisionQueue(
+            new SubmitRevisionQueueRequest([new("Q-REV-1", "a")]),
+            CancellationToken.None);
+        var firstOk = Assert.IsType<OkObjectResult>(firstSubmit);
+        var firstDoc = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(firstOk.Value)).RootElement;
+        Assert.Equal(20, firstDoc.GetProperty("XpAwarded").GetInt32());
+        Assert.True(firstDoc.GetProperty("DailyLimitReached").GetBoolean());
+
+        var secondSubmit = await _sut.SubmitRevisionQueue(
+            new SubmitRevisionQueueRequest([new("Q-REV-1", "a")]),
+            CancellationToken.None);
+        var rateLimited = Assert.IsType<ObjectResult>(secondSubmit);
+        Assert.Equal(429, rateLimited.StatusCode);
+
+        var queueRes = await _sut.GetRevisionQueue(CancellationToken.None);
+        var queueOk = Assert.IsType<OkObjectResult>(queueRes);
+        var queueDoc = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(queueOk.Value)).RootElement;
+        Assert.True(queueDoc.GetProperty("DailyLimitReached").GetBoolean());
+        Assert.Empty(queueDoc.GetProperty("Questions").EnumerateArray());
+    }
 }

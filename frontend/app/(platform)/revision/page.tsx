@@ -39,6 +39,18 @@ export default function RevisionPage() {
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<SubmitRevisionResponseDto | null>(null);
 
+  const isLockedForToday = Boolean(queue?.dailyLimitReached || result?.dailyLimitReached);
+  const resetTimestamp = result?.nextAvailableAt || queue?.nextAvailableAt;
+  const resetTimeLabel = resetTimestamp
+    ? new Date(resetTimestamp).toLocaleString(isAr ? "ar-EG" : "en-US", {
+        hour: "2-digit",
+        minute: "2-digit",
+        month: "short",
+        day: "numeric",
+        timeZoneName: "short"
+      })
+    : "00:00 UTC";
+
   const loadQueue = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -114,14 +126,41 @@ export default function RevisionPage() {
           </div>
           <Button
             variant="outline"
+            disabled={isLockedForToday || submitting}
             onClick={loadQueue}
-            className="shrink-0 border-white/15 bg-white/5 hover:bg-white/10 text-white"
+            className="shrink-0 border-white/15 bg-white/5 hover:bg-white/10 text-white disabled:opacity-50"
           >
             <RefreshCw className="h-4 w-4 me-2" />
-            {isAr ? "توليد جولة جديدة" : "Refresh Recall Set"}
+            {isLockedForToday
+              ? (isAr ? "تمت مراجعة اليوم" : "Completed Today (1/1)")
+              : (isAr ? "توليد جولة جديدة" : "Refresh Recall Set")}
           </Button>
         </div>
       </section>
+
+      {isLockedForToday && !result && (
+        <Card className="border-emerald-500/30 bg-emerald-950/15">
+          <CardContent className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-2 text-emerald-300 font-semibold text-sm">
+                <CheckCircle2 className="h-4 w-4" />
+                {isAr ? "أتممت المراجعة اليومية لهذا اليوم" : "Daily Smart Revision Completed for Today"}
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed max-w-2xl">
+                {isAr
+                  ? `لضمان منافسة عادلة في نقاط الخبرة (XP) وسلسلة الأيام، تتاح جلسة مراجعة ذكية واحدة كل يوم بتوقيت UTC. المراجعة القادمة متاحة في: ${resetTimeLabel}`
+                  : `To keep XP progression and daily streaks fair, Daily Revision is limited to 1 completed round per UTC day. Your next recall deck unlocks on ${resetTimeLabel}.`}
+              </p>
+            </div>
+            <Button asChild variant="outline" size="sm" className="shrink-0 border-emerald-500/35 text-emerald-200 hover:bg-emerald-950/40">
+              <Link href="/roadmap">
+                {isAr ? "واصل في خريطة التعلم" : "Continue Learning Roadmap"}
+                <ArrowRight className="h-3.5 w-3.5 ms-1.5 rtl:rotate-180" />
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       {error && (
         <div className="rounded-xl border border-rose-500/30 bg-rose-950/20 p-4 text-sm text-rose-300">
@@ -246,16 +285,18 @@ export default function RevisionPage() {
                   <p className="text-xs text-emerald-200/80 mt-1">
                     {result.xpAwarded > 0
                       ? isAr
-                        ? `تمت إضافة +${result.xpAwarded} XP إلى رصيدك! سلسلة أيامك: ${result.streakDays}`
-                        : `Awarded +${result.xpAwarded} XP! Active streak: ${result.streakDays} days.`
+                        ? `تمت إضافة +${result.xpAwarded} XP إلى رصيدك! سلسلة أيامك: ${result.streakDays}. تفتح المراجعة القادمة: ${resetTimeLabel}`
+                        : `Awarded +${result.xpAwarded} XP! Active streak: ${result.streakDays} days. Next revision unlocks: ${resetTimeLabel}`
                       : isAr
-                        ? `تم تحديث سجل المراجعة بنجاح. سلسلة أيامك: ${result.streakDays}`
-                        : `Revision recorded cleanly. Active streak: ${result.streakDays} days.`}
+                        ? `تم تسجيل جولة اليوم بنجاح (مرة واحدة يومياً). تفتح المراجعة القادمة: ${resetTimeLabel}`
+                        : `Today's revision round recorded cleanly (1/day UTC cap). Next revision unlocks: ${resetTimeLabel}`}
                   </p>
                 </div>
-                <Button onClick={loadQueue} variant="outline" size="sm">
-                  <RefreshCw className="h-4 w-4 me-1.5" />
-                  {isAr ? "جولة أخرى" : "Next Recall Round"}
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/roadmap">
+                    {isAr ? "العودة للمنهج" : "Back to Roadmap"}
+                    <ArrowRight className="h-4 w-4 ms-1.5 rtl:rotate-180" />
+                  </Link>
                 </Button>
               </div>
             )}

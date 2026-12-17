@@ -36,6 +36,10 @@ export interface RevisionQueueResponseDto {
   dueCount: number;
   totalMasteredTracked: number;
   reviewedTodayCount: number;
+  dailyLimit?: number;
+  dailyLimitReached?: boolean;
+  nextAvailableAt?: string | null;
+  planId?: string | null;
   dueConcepts: RevisionDueConceptDto[];
   questions: RevisionQuestionDto[];
 }
@@ -54,6 +58,8 @@ export interface SubmitRevisionResponseDto {
   percentage: number;
   xpAwarded: number;
   streakDays: number;
+  dailyLimitReached?: boolean;
+  nextAvailableAt?: string | null;
   feedback: RevisionFeedbackItemDto[];
 }
 

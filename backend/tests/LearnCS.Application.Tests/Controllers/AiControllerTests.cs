@@ -218,4 +218,51 @@ public class AiControllerTests
         var okResult = Assert.IsType<OkObjectResult>(actionResult);
         Assert.True((bool)okResult.Value!);
     }
+
+    [Fact]
+    public async Task DeleteAndRenameConversation_DelegateToServiceAndReturnOk()
+    {
+        var userId = Guid.NewGuid();
+        var conversationId = Guid.NewGuid();
+        SetUserContext(userId);
+
+        _aiConversationServiceMock.Setup(s => s.DeleteConversationAsync(userId, conversationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<bool>.Success(true));
+        _aiConversationServiceMock.Setup(s => s.RenameConversationAsync(userId, conversationId, "New Title", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<AiConversationSummaryDto>.Success(
+                new AiConversationSummaryDto(conversationId, userId, "Mentor", "New Title", null, null, null, true, DateTime.UtcNow, 0, null)));
+
+        var renameRes = await _sut.RenameConversation(conversationId, new RenameAiConversationRequest("New Title"), CancellationToken.None);
+        var renameOk = Assert.IsType<OkObjectResult>(renameRes);
+        Assert.Equal("New Title", Assert.IsType<AiConversationSummaryDto>(renameOk.Value).Title);
+
+        var deleteRes = await _sut.DeleteConversation(conversationId, CancellationToken.None);
+        Assert.True((bool)Assert.IsType<OkObjectResult>(deleteRes).Value!);
+    }
+
+    [Fact]
+    public async Task SendMessage_WhenQuotaExhausted_Returns429TooManyRequests()
+    {
+        var userId = Guid.NewGuid();
+        var conversationId = Guid.NewGuid();
+        var quotaMock = new Mock<LearnCS.Application.Contracts.Subscriptions.ISubscriptionQuotaService>();
+        quotaMock.Setup(q => q.GetQuotaStatusAsync(userId, false, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LearnCS.Application.Contracts.Subscriptions.UserQuotaStatusDto(
+                new LearnCS.Application.Contracts.Subscriptions.SubscriptionEntitlementsDto("plan-free", "Free", "Active", false, false, 2, 5, 5, 1, false, false, false, false, false, null),
+                AssessmentsUsedToday: 0,
+                AiMessagesUsedToday: 5,
+                RevisionsCompletedToday: 0,
+                NextResetUtc: DateTime.UtcNow.Date.AddDays(1)));
+
+        var ctrl = new AiController(_aiConversationServiceMock.Object, null, quotaMock.Object);
+        var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, userId.ToString()) };
+        ctrl.ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(claims, "Test")) }
+        };
+
+        var res = await ctrl.SendMessage(conversationId, new SendAiMessageRequest("Hi"), CancellationToken.None);
+        var obj = Assert.IsType<ObjectResult>(res);
+        Assert.Equal(429, obj.StatusCode);
+    }
 }

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using LearnCS.Application.Contracts.Subscriptions;
 using LearnCS.Domain.Curriculum;
 using LearnCS.Domain.Gamification;
 using LearnCS.Domain.Intelligence;
@@ -16,7 +17,9 @@ namespace LearnCS.API.Controllers;
 
 [ApiController]
 [Route("api/curriculum")]
-public class CurriculumController(AppDbContext db) : ApiControllerBase
+public class CurriculumController(
+    AppDbContext db,
+    ISubscriptionQuotaService? quotaService = null) : ApiControllerBase
 {
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -53,6 +56,111 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
 
     private bool HasElevatedPreviewRole() =>
         User.IsInRole("Admin") || User.IsInRole("SuperAdmin") || User.IsInRole("ContentManager");
+
+    private async Task<SubscriptionEntitlementsDto> ResolveEntitlementsAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var isElevated = HasElevatedPreviewRole();
+        if (quotaService != null)
+        {
+            return await quotaService.GetEntitlementsAsync(userId, isElevated, cancellationToken);
+        }
+
+        if (isElevated)
+        {
+            return new SubscriptionEntitlementsDto("plan-high", "High", "Active", true, true, -1, -1, -1, 1, true, true, true, true, false, null);
+        }
+
+        var hasPaid = await HasActivePaidSubscriptionAsync(userId, cancellationToken);
+        return hasPaid
+            ? new SubscriptionEntitlementsDto("plan-ready", "Ready", "Active", true, true, 14, 40, 120, 1, true, true, true, false, false, null)
+            : new SubscriptionEntitlementsDto("plan-free", "Free", "Active", false, false, 2, 5, 5, 1, false, false, false, false, false, null);
+    }
+
+    private bool HasFastTrackOnPath(int pathDisplayOrder, SubscriptionEntitlementsDto entitlements) =>
+        HasElevatedPreviewRole()
+        || entitlements.FastTrackAllPaths
+        || (entitlements.FastTrackCorePaths && pathDisplayOrder <= 6);
+
+    private async Task<(bool IsSequentialLocked, string? RequiredUnitId, string? BlockCode)> CheckUnitProgressionLockAsync(
+        string unitId,
+        Guid userId,
+        HashSet<string> completedUnits,
+        SubscriptionEntitlementsDto entitlements,
+        CancellationToken cancellationToken)
+    {
+        if (HasElevatedPreviewRole() || entitlements.FastTrackAllPaths)
+            return (false, null, null);
+
+        var placements = await db.ModuleUnitPlacements
+            .AsNoTracking()
+            .Where(pl => pl.UnitId == unitId)
+            .Select(pl => new { pl.Module!.PathId })
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        if (placements.Count == 0)
+            return (false, null, null);
+
+        var candidatePathIds = placements.Select(x => x.PathId).Distinct().ToList();
+        var paths = await db.CurriculumPaths
+            .AsNoTracking()
+            .Where(p => candidatePathIds.Contains(p.Id))
+            .Include(p => p.Modules.OrderBy(m => m.DisplayOrder))
+                .ThenInclude(m => m.Placements.OrderBy(pl => pl.DisplayOrder))
+            .ToListAsync(cancellationToken);
+
+        // Build path completion map when evaluating path-level hard locks
+        var allPlacedPaths = paths.Count == 0
+            ? []
+            : await db.CurriculumPaths.AsNoTracking()
+                .Include(p => p.Modules)
+                    .ThenInclude(m => m.Placements)
+                .ToListAsync(cancellationToken);
+        var pathMap = allPlacedPaths.ToDictionary(
+            p => p.Id,
+            p => p.Modules.SelectMany(m => m.Placements).Select(pl => pl.UnitId).Distinct().ToList(),
+            StringComparer.OrdinalIgnoreCase);
+
+        string? firstBlockerUnitId = null;
+        string? blockerCode = null;
+
+        foreach (var path in paths)
+        {
+            if (HasFastTrackOnPath(path.DisplayOrder, entitlements))
+                return (false, null, null);
+
+            var pathPrereqs = TryDeserialize<List<PrereqRuleDto>>(path.PrerequisitesJson) ?? [];
+            var pathPrereqsMet = pathPrereqs
+                .Where(r => r.Enforcement == "hard_lock")
+                .All(r => EvaluateRule(r, completedUnits, pathMap));
+
+            if (!pathPrereqsMet)
+            {
+                blockerCode ??= "PATH_PREREQ_LOCKED";
+                continue;
+            }
+
+            var orderedUnitIds = path.Modules
+                .OrderBy(m => m.DisplayOrder)
+                .SelectMany(m => m.Placements.OrderBy(pl => pl.DisplayOrder))
+                .Select(pl => pl.UnitId)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var idx = orderedUnitIds.FindIndex(id => string.Equals(id, unitId, StringComparison.OrdinalIgnoreCase));
+            if (idx <= 0)
+                return (false, null, null);
+
+            var prevUnitId = orderedUnitIds[idx - 1];
+            if (completedUnits.Contains(prevUnitId))
+                return (false, null, null);
+
+            firstBlockerUnitId ??= prevUnitId;
+            blockerCode = "SEQUENTIAL_UNIT_LOCKED";
+        }
+
+        return (true, firstBlockerUnitId, blockerCode ?? "SEQUENTIAL_UNIT_LOCKED");
+    }
 
     private async Task<bool> HasActivePaidSubscriptionAsync(Guid userId, CancellationToken cancellationToken)
     {
@@ -97,7 +205,7 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
     {
         var userId = GetUserId();
         var isElevated = HasElevatedPreviewRole();
-        var hasPaidSubscription = isElevated || await HasActivePaidSubscriptionAsync(userId, cancellationToken);
+        var entitlements = await ResolveEntitlementsAsync(userId, cancellationToken);
         var completedUnits = await GetCompletedUnitSetAsync(userId, cancellationToken);
         var inProgressUnits = userId == Guid.Empty
             ? []
@@ -128,6 +236,17 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
 
         var result = paths.Select(p =>
         {
+            var fastTrackOnPath = HasFastTrackOnPath(p.DisplayOrder, entitlements);
+            var orderedPathUnits = p.Modules.OrderBy(m => m.DisplayOrder)
+                .SelectMany(m => m.Placements.OrderBy(pl => pl.DisplayOrder))
+                .Where(pl => pl.Unit != null && (isElevated || pl.Unit.PublishStatus == ContentPublishStatus.Published))
+                .Select(pl => pl.UnitId)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var unitOrderIndex = orderedPathUnits
+                .Select((id, idx) => (id, idx))
+                .ToDictionary(x => x.id, x => x.idx, StringComparer.OrdinalIgnoreCase);
+
             var allPathUnitIds = pathMap[p.Id];
             var completedInPath = allPathUnitIds.Count(id => completedUnits.Contains(id));
             var pathPrereqs = TryDeserialize<List<PrereqRuleDto>>(p.PrerequisitesJson) ?? [];
@@ -139,6 +258,7 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
                     missingPathPrereqs.AddRange(rule.RequiredIds);
                 }
             }
+            var pathUnlocked = fastTrackOnPath || missingPathPrereqs.Count == 0;
 
             return new
             {
@@ -154,7 +274,11 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
                 TotalUnits = allPathUnitIds.Count,
                 CompletedUnits = completedInPath,
                 ProgressPercent = allPathUnitIds.Count > 0 ? Math.Round((decimal)completedInPath / allPathUnitIds.Count * 100m, 1) : 0m,
-                IsUnlocked = missingPathPrereqs.Count == 0 || isElevated,
+                IsUnlocked = pathUnlocked,
+                HasFastTrackAccess = fastTrackOnPath,
+                RequiresSequentialProgression = !fastTrackOnPath,
+                MissingPrerequisitePaths = missingPathPrereqs.Distinct().ToList(),
+                CurrentPlanId = entitlements.PlanId,
                 Modules = p.Modules.OrderBy(m => m.DisplayOrder).Select(m => new
                 {
                     m.Id,
@@ -167,9 +291,13 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
                         {
                             var u = pl.Unit!;
                             var unitPrereqs = TryDeserialize<List<PrereqRuleDto>>(u.PrerequisitesJson) ?? [];
-                            var hasSubscriptionAccess = u.IsFreeTier || hasPaidSubscription;
                             var prereqUnlocked = unitPrereqs.Where(r => r.Enforcement == "hard_lock").All(r => EvaluateRule(r, completedUnits, pathMap));
-                            var unlocked = isElevated || (hasSubscriptionAccess && prereqUnlocked);
+
+                            var idx = unitOrderIndex.GetValueOrDefault(u.Id, 0);
+                            var prevUnitId = idx > 0 ? orderedPathUnits[idx - 1] : null;
+                            var seqUnlocked = fastTrackOnPath || (pathUnlocked && (idx == 0 || (prevUnitId != null && completedUnits.Contains(prevUnitId))));
+                            var unlocked = isElevated || (prereqUnlocked && seqUnlocked);
+
                             return new
                             {
                                 u.Id,
@@ -179,8 +307,10 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
                                 u.Difficulty,
                                 u.EstimatedMinutes,
                                 u.IsFreeTier,
-                                HasSubscriptionAccess = hasSubscriptionAccess,
-                                IsSubscriptionLocked = !hasSubscriptionAccess,
+                                HasSubscriptionAccess = true,
+                                IsSubscriptionLocked = false,
+                                IsSequentialLocked = !fastTrackOnPath && !unlocked,
+                                RequiredPreviousUnitId = (!unlocked && prevUnitId != null && !completedUnits.Contains(prevUnitId)) ? prevUnitId : null,
                                 Tags = TryDeserialize<List<string>>(u.TagsJson) ?? [],
                                 InteractiveModuleIds = TryDeserialize<List<string>>(u.InteractiveModuleIdsJson) ?? [],
                                 Prerequisites = unitPrereqs,
@@ -220,9 +350,11 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
             return NotFound(new { message = $"Learning unit '{unitId}' was not found." });
 
         var userId = GetUserId();
-        var hasPaidSubscription = isElevated || await HasActivePaidSubscriptionAsync(userId, cancellationToken);
-        var hasSubscriptionAccess = unit.IsFreeTier || hasPaidSubscription;
+        var entitlements = await ResolveEntitlementsAsync(userId, cancellationToken);
         var completedUnits = await GetCompletedUnitSetAsync(userId, cancellationToken);
+        var (isSequentialLocked, requiredPrevUnitId, seqBlockCode) =
+            await CheckUnitProgressionLockAsync(normalizedId, userId, completedUnits, entitlements, cancellationToken);
+        var hasSubscriptionAccess = true;
         var sectionProgresses = userId == Guid.Empty
             ? new Dictionary<string, UserSectionProgress>()
             : await db.UserSectionProgresses.AsNoTracking()
@@ -307,7 +439,7 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
                 if (!ok) missingUnitPrereqs.AddRange(rule.RequiredIds.Where(id => !completedUnits.Contains(id)));
             }
         }
-        var unitUnlocked = isElevated || (hasSubscriptionAccess && missingUnitPrereqs.Count == 0);
+        var unitUnlocked = isElevated || (!isSequentialLocked && missingUnitPrereqs.Count == 0);
 
         // Compute sequential unlock state per session
         var orderedSessions = unit.Sessions.OrderBy(ss => ss.DisplayOrder).ToList();
@@ -422,7 +554,7 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
             .Select(s =>
             {
                 var unlocked = string.IsNullOrWhiteSpace(s.SessionId)
-                    ? true
+                    ? unitUnlocked
                     : sessionUnlockMap.GetValueOrDefault(s.SessionId, false);
                 return SanitizeSection(s, unlocked);
             })
@@ -485,7 +617,11 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
             unit.Version,
             unit.IsFreeTier,
             HasSubscriptionAccess = hasSubscriptionAccess,
-            IsSubscriptionLocked = !hasSubscriptionAccess,
+            IsSubscriptionLocked = false,
+            IsSequentialLocked = isSequentialLocked,
+            RequiredPreviousUnitId = requiredPrevUnitId,
+            SequentialBlockCode = seqBlockCode,
+            CurrentPlanId = entitlements.PlanId,
             unit.QuizPassPercentage,
             unit.QuizQuestionCount,
             HasQuizPool = anyMappedCount > 0,
@@ -519,19 +655,21 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
     {
         if (HasElevatedPreviewRole()) return (true, null, null);
 
-        var unit = await db.ReusableUnits.AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Id == session.UnitId, cancellationToken);
-        if (unit != null && !unit.IsFreeTier && !await HasActivePaidSubscriptionAsync(userId, cancellationToken))
+        var entitlements = await ResolveEntitlementsAsync(userId, cancellationToken);
+        var completedUnits = await GetCompletedUnitSetAsync(userId, cancellationToken);
+        var (seqLocked, _, seqCode) = await CheckUnitProgressionLockAsync(session.UnitId, userId, completedUnits, entitlements, cancellationToken);
+        if (seqLocked)
         {
-            return (false, "SUBSCRIPTION_REQUIRED", null);
+            return (false, seqCode ?? "SEQUENTIAL_UNIT_LOCKED", null);
         }
 
+        var unit = await db.ReusableUnits.AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == session.UnitId, cancellationToken);
         if (unit != null)
         {
             var unitPrereqs = TryDeserialize<List<PrereqRuleDto>>(unit.PrerequisitesJson) ?? [];
             if (unitPrereqs.Any(r => r.Enforcement == "hard_lock"))
             {
-                var completedUnits = await GetCompletedUnitSetAsync(userId, cancellationToken);
                 var missing = unitPrereqs.Where(r => r.Enforcement == "hard_lock" && r.TargetType == "unit")
                     .Any(r => !(r.Operator == "any"
                         ? r.RequiredIds.Any(completedUnits.Contains)
@@ -782,15 +920,17 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
         }
         else if (!HasElevatedPreviewRole())
         {
-            var unit = await db.ReusableUnits.AsNoTracking()
-                .FirstOrDefaultAsync(u => u.Id == section.UnitId, cancellationToken);
-            if (unit != null && !unit.IsFreeTier && !await HasActivePaidSubscriptionAsync(userId, cancellationToken))
+            var entitlements = await ResolveEntitlementsAsync(userId, cancellationToken);
+            var completedUnits = await GetCompletedUnitSetAsync(userId, cancellationToken);
+            var (seqLocked, reqPrevUnitId, seqCode) = await CheckUnitProgressionLockAsync(section.UnitId, userId, completedUnits, entitlements, cancellationToken);
+            if (seqLocked)
             {
                 return StatusCode(StatusCodes.Status403Forbidden, new
                 {
-                    code = "SUBSCRIPTION_REQUIRED",
-                    message = "An active paid subscription is required to complete this premium learning unit.",
-                    unitId = section.UnitId
+                    code = seqCode ?? "SEQUENTIAL_UNIT_LOCKED",
+                    message = "Complete the previous learning unit first or upgrade to a Fast-Track plan to jump directly.",
+                    unitId = section.UnitId,
+                    requiredPreviousUnitId = reqPrevUnitId
                 });
             }
         }
@@ -1108,6 +1248,26 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
         var isAdminPreview = (request?.PreviewMode ?? false) && HasElevatedPreviewRole();
         if (!isAdminPreview)
         {
+            var entitlements = await ResolveEntitlementsAsync(userId, cancellationToken);
+            if (entitlements.DailyAssessmentLimit > 0)
+            {
+                var todayUtc = DateTime.UtcNow.Date;
+                var usedToday = await db.UnitQuizAttempts.AsNoTracking()
+                    .CountAsync(a => a.UserId == userId && a.StartedAt >= todayUtc, cancellationToken);
+                if (usedToday >= entitlements.DailyAssessmentLimit)
+                {
+                    return StatusCode(StatusCodes.Status429TooManyRequests, new
+                    {
+                        code = "DAILY_ASSESSMENT_LIMIT_REACHED",
+                        message = $"You reached your daily limit of {entitlements.DailyAssessmentLimit} assessments on the {entitlements.PlanName} plan.",
+                        limit = entitlements.DailyAssessmentLimit,
+                        used = usedToday,
+                        planId = entitlements.PlanId,
+                        nextResetUtc = todayUtc.AddDays(1)
+                    });
+                }
+            }
+
             var requiredSectionIds = session.Sections.Where(s => s.IsRequired).Select(s => s.Id).ToList();
             if (requiredSectionIds.Count > 0)
             {
@@ -1393,13 +1553,17 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
         if (unit == null)
             return NotFound(new { message = $"Learning unit '{unitId}' not found." });
 
-        if (!unit.IsFreeTier && !HasElevatedPreviewRole() && !await HasActivePaidSubscriptionAsync(userId, cancellationToken))
+        var entitlements = await ResolveEntitlementsAsync(userId, cancellationToken);
+        var completedUnits = await GetCompletedUnitSetAsync(userId, cancellationToken);
+        var (seqLocked, reqPrevUnitId, seqCode) = await CheckUnitProgressionLockAsync(normalizedUnitId, userId, completedUnits, entitlements, cancellationToken);
+        if (seqLocked)
         {
             return StatusCode(StatusCodes.Status403Forbidden, new
             {
-                code = "SUBSCRIPTION_REQUIRED",
-                message = "An active paid subscription is required to take quizzes in this premium learning unit.",
-                unitId = normalizedUnitId
+                code = seqCode ?? "SEQUENTIAL_UNIT_LOCKED",
+                message = "Complete the previous required learning unit or upgrade to a Fast-Track plan to unlock this unit directly.",
+                unitId = normalizedUnitId,
+                requiredPreviousUnitId = reqPrevUnitId
             });
         }
 
@@ -1407,6 +1571,25 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
         var isAdminPreview = (request?.PreviewMode ?? false) && HasElevatedPreviewRole();
         if (!isAdminPreview)
         {
+            if (entitlements.DailyAssessmentLimit > 0)
+            {
+                var todayUtc = DateTime.UtcNow.Date;
+                var usedToday = await db.UnitQuizAttempts.AsNoTracking()
+                    .CountAsync(a => a.UserId == userId && a.StartedAt >= todayUtc, cancellationToken);
+                if (usedToday >= entitlements.DailyAssessmentLimit)
+                {
+                    return StatusCode(StatusCodes.Status429TooManyRequests, new
+                    {
+                        code = "DAILY_ASSESSMENT_LIMIT_REACHED",
+                        message = $"You reached your daily limit of {entitlements.DailyAssessmentLimit} assessments on the {entitlements.PlanName} plan.",
+                        limit = entitlements.DailyAssessmentLimit,
+                        used = usedToday,
+                        planId = entitlements.PlanId,
+                        nextResetUtc = todayUtc.AddDays(1)
+                    });
+                }
+            }
+
             var requiredSessions = unit.Sessions.Where(s => s.RequiresAssessment).OrderBy(s => s.DisplayOrder).ToList();
             if (requiredSessions.Count > 0)
             {

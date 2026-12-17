@@ -97,6 +97,7 @@ export default function AdminUsersPage() {
   const { language: lang } = useI18n();
   const isAr = lang === "ar";
   const isSuperAdmin = Boolean(currentUser?.roles?.includes("SuperAdmin"));
+  const isAdminOrOwner = Boolean(currentUser?.roles?.some((r) => r === "Admin" || r === "SuperAdmin"));
 
   const [tab, setTab] = useState<"users" | "roles">("users");
   const [users, setUsers] = useState<AdminUserDto[]>([]);
@@ -152,8 +153,12 @@ export default function AdminUsersPage() {
   }, [isAr]);
 
   useEffect(() => {
-    loadUsers();
-  }, [loadUsers]);
+    if (isAdminOrOwner) {
+      loadUsers();
+    } else {
+      setLoading(false);
+    }
+  }, [loadUsers, isAdminOrOwner]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -262,6 +267,21 @@ export default function AdminUsersPage() {
       <div className="flex min-h-[60vh] items-center justify-center">
         <Loader2 className="h-9 w-9 animate-spin text-indigo-500" />
       </div>
+    );
+  }
+
+  if (!isAdminOrOwner) {
+    return (
+      <Card className="border-rose-500/30 bg-rose-950/15 p-8 text-center">
+        <CardTitle className="text-lg text-rose-300">
+          {isAr ? "مقتصر على الإدارة العليا" : "Admin or SuperAdmin Role Required"}
+        </CardTitle>
+        <CardDescription className="mt-2">
+          {isAr
+            ? "دور ContentManager مخصص فقط لإدارة المناهج وبنك الأسئلة ولا يملك صلاحية الوصول لحسابات المستخدمين."
+            : "ContentManager scope is dedicated to Curriculum & QBank authoring and cannot access user accounts."}
+        </CardDescription>
+      </Card>
     );
   }
 

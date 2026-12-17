@@ -255,6 +255,56 @@ public class AiConversationService(
         return Result<bool>.Success(true);
     }
 
+    public async Task<Result<bool>> DeleteConversationAsync(
+        Guid userId,
+        Guid conversationId,
+        CancellationToken cancellationToken = default)
+    {
+        if (userId == Guid.Empty)
+        {
+            return Result<bool>.Failure("Invalid user identifier context.", "UNAUTHORIZED");
+        }
+
+        var conversation = await aiConversationRepository.FindByIdAsync(conversationId, trackForUpdate: true, cancellationToken);
+        if (conversation == null || conversation.UserId != userId)
+        {
+            return Result<bool>.Failure("AI conversation not found or access denied.", "NOT_FOUND");
+        }
+
+        aiConversationRepository.RemoveConversation(conversation);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result<bool>.Success(true);
+    }
+
+    public async Task<Result<AiConversationSummaryDto>> RenameConversationAsync(
+        Guid userId,
+        Guid conversationId,
+        string title,
+        CancellationToken cancellationToken = default)
+    {
+        if (userId == Guid.Empty)
+        {
+            return Result<AiConversationSummaryDto>.Failure("Invalid user identifier context.", "UNAUTHORIZED");
+        }
+
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            return Result<AiConversationSummaryDto>.Failure("Conversation title cannot be empty.", "INVALID_INPUT");
+        }
+
+        var conversation = await aiConversationRepository.FindByIdWithMessagesAsync(conversationId, cancellationToken);
+        if (conversation == null || conversation.UserId != userId)
+        {
+            return Result<AiConversationSummaryDto>.Failure("AI conversation not found or access denied.", "NOT_FOUND");
+        }
+
+        conversation.UpdateTitle(title.Trim().Length > 120 ? title.Trim()[..120] : title.Trim());
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result<AiConversationSummaryDto>.Success(MapToSummaryDto(conversation));
+    }
+
     private static string? BuildContextNote(string? unitId, string? sessionId, string? unitContext)
     {
         var parts = new List<string>();

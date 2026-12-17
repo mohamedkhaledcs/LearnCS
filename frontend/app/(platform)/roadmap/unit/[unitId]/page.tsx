@@ -115,6 +115,10 @@ interface UnitDetailsDto {
   isFreeTier: boolean;
   hasSubscriptionAccess?: boolean;
   isSubscriptionLocked?: boolean;
+  isSequentialLocked?: boolean;
+  requiredPreviousUnitId?: string | null;
+  sequentialBlockCode?: string | null;
+  currentPlanId?: string;
   quizPassPercentage: number;
   quizQuestionCount: number;
   hasQuizPool: boolean;
@@ -512,20 +516,42 @@ export default function UnitLearningPage() {
         </div>
       )}
 
-      {/* Prerequisite Gate */}
+      {/* Sequential Progression / Prerequisite Gate */}
       {!unit.isUnlocked && (
-        <div className="rounded-2xl border border-amber-500/40 bg-amber-950/20 p-4 flex flex-col gap-2">
-          <div className="flex items-center gap-2 text-sm font-semibold text-amber-300">
-            <Lock className="h-4 w-4" />
-            {isAr ? "المتطلبات السابقة لهذه الوحدة غير مكتملة بعد:" : "Required Prerequisites Not Yet Completed:"}
+        <div className="rounded-2xl border border-amber-500/40 bg-amber-950/20 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 text-sm font-semibold text-amber-300">
+              <Lock className="h-4 w-4" />
+              {unit.isSequentialLocked
+                ? isAr
+                  ? "افتح هذه الوحدة بإتمام الوحدة السابقة أولاً (تدرج الخطة المجانية):"
+                  : "Sequential Progression: Complete the previous unit to unlock this unit:"
+                : isAr
+                  ? "المتطلبات السابقة لهذه الوحدة غير مكتملة بعد:"
+                  : "Required Prerequisites Not Yet Completed:"}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {unit.requiredPreviousUnitId && (
+                <Button asChild size="sm" variant="outline" className="border-amber-500/35 text-amber-200">
+                  <Link href={`/roadmap/unit/${unit.requiredPreviousUnitId}${pathId ? `?path=${pathId}` : ""}`}>
+                    {isAr ? `الانتقال للوحدة المطلوبة (${unit.requiredPreviousUnitId})` : `Go to Required Unit (${unit.requiredPreviousUnitId})`}
+                  </Link>
+                </Button>
+              )}
+              {unit.missingPrerequisites.map((pid) => (
+                <Button key={pid} asChild size="sm" variant="outline" className="border-amber-500/30">
+                  <Link href={`/roadmap/unit/${pid}`}>{pid}</Link>
+                </Button>
+              ))}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {unit.missingPrerequisites.map((pid) => (
-              <Button key={pid} asChild size="sm" variant="outline" className="border-amber-500/30">
-                <Link href={`/roadmap/unit/${pid}`}>{pid}</Link>
-              </Button>
-            ))}
-          </div>
+          {unit.isSequentialLocked && (
+            <Button asChild size="sm" className="bg-indigo-600 hover:bg-indigo-700 text-white shrink-0">
+              <Link href="/plans">
+                {isAr ? "أو فعّل Fast-Track للفتح المباشر" : "Or Unlock Fast-Track Plans"}
+              </Link>
+            </Button>
+          )}
         </div>
       )}
 

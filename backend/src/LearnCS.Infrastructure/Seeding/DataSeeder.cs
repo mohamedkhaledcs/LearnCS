@@ -777,105 +777,90 @@ public static class DataSeeder
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // SUBSCRIPTION PLANS
+    // SUBSCRIPTION PLANS & STARTER PROMO CODES
     // ─────────────────────────────────────────────────────────────────────────
     private static async Task SeedSubscriptionPlansAsync(AppDbContext db)
     {
-        if (await db.SubscriptionPlans.AnyAsync())
+        var specs = new[]
         {
-            var readyPlan = await db.SubscriptionPlans.FirstOrDefaultAsync(p => p.Id == "plan-ready");
-            if (readyPlan != null && readyPlan.FeaturesEnJson.Contains("All 11 CS Learning Paths", StringComparison.Ordinal))
-            {
-                readyPlan.Update(
-                    readyPlan.Name,
-                    readyPlan.Badge,
-                    readyPlan.DescriptionEn,
-                    readyPlan.DescriptionAr,
-                    readyPlan.MonthlyPrice,
-                    readyPlan.OriginalMonthlyPrice,
-                    readyPlan.AnnualPrice,
-                    readyPlan.OriginalAnnualPrice,
-                    """["Full Access to All 9 CS Learning Paths","Discrete Math & Competitive Programming Sheets","Expanded Question Bank Analytics & AI Tutor","Verified Track Completion Certificates"]""",
-                    """["وصول كامل لجميع المسارات التعليمية الـ 9","شيتات Discrete Math وCompetitive Programming","تحليلات بنك الأسئلة ومساعد AI الموسع","شهادات إتمام المسارات الموثقة"]""",
-                    """{"tier":"ready","maxPaths":9,"aiMessagesPerDay":100,"certificates":true,"cpPractice":true}""",
-                    readyPlan.IsPopular,
-                    readyPlan.IsActive,
-                    readyPlan.DisplayOrder
-                );
-                await db.SaveChangesAsync();
-            }
-            return;
-        }
-
-        var plans = new[]
-        {
-            SubscriptionPlan.Create(
-                id: "plan-free",
-                name: "Free",
-                descriptionEn: "Open access to core Computer Science foundations, visualizers, and diagnostic testing.",
-                descriptionAr: "وصول مجاني إلى الأساسيات الأولى لـ Computer Science والـ Visualizers والاختبار التشخيصي.",
-                monthlyPrice: 0m,
-                originalMonthlyPrice: null,
-                annualPrice: 0m,
-                originalAnnualPrice: null,
-                featuresEnJson: """["Access to Pre-Programming & Programming Fundamentals","Interactive CS Visualizers","Skill Diagnostic Assessment","Persistent Learning Progress & Streak"]""",
-                featuresArJson: """["الوصول إلى مسار ما قبل البرمجة وأساسيات البرمجة","أدوات التمثيل المرئي التفاعلية (Visualizers)","الاختبار التشخيصي لتحديد المستوى","حفظ التقدم وسلاسل التعلم اليومية"]""",
-                entitlementsJson: """{"tier":"free","maxPaths":2,"aiMessagesPerDay":5,"certificates":false,"cpPractice":false}""",
-                displayOrder: 1,
-                badge: "Starter",
-                isPopular: false
+            (
+                Id: "plan-free", Name: "Free", Badge: "Starter", IsPopular: false, DisplayOrder: 1,
+                Monthly: 0m, OrigMonthly: (decimal?)null, Annual: 0m, OrigAnnual: (decimal?)null,
+                DescEn: "Sequential access to Computer Science foundations, visualizers, diagnostic checks, and daily revision.",
+                DescAr: "وصول مجاني متدرج لأساسيات Computer Science مع المحاكيات التفاعلية، والاختبار التشخيصي، والمراجعة اليومية.",
+                FeatEn: """["Sequential progression unit-by-unit across foundations","5 daily session & unit assessments","5 AI Mentor messages/day + 1 Daily Revision/day","Beginner practical portfolio projects"]""",
+                FeatAr: """["تعلم متدرج وحدة بوحدة (يلزم إتمام الوحدة لفتح التالية)","5 اختبارات وتقييمات يومياً","5 رسائل لمساعد AI يومياً + مراجعة ذكية يومية واحدة","المشاريع العملية المبتدئة (Beginner)"]""",
+                EntJson: """{"tier":"free","maxPaths":2,"dailyAssessments":5,"aiMessagesPerDay":5,"dailyRevisions":1,"allowIntermediateProjects":false,"allowAdvancedProjects":false,"certificates":false,"cpPractice":false}"""
             ),
-            SubscriptionPlan.Create(
-                id: "plan-mini",
-                name: "Mini",
-                descriptionEn: "For learners building strong core Software Engineering & OOP foundations.",
-                descriptionAr: "مناسب للمتعلمين لبناء أساس قوي في OOP وData Structures وAlgorithms الأساسية.",
-                monthlyPrice: 9m,
-                originalMonthlyPrice: 14m,
-                annualPrice: 84m,
-                originalAnnualPrice: 132m,
-                featuresEnJson: """["Access to Core Tracks (Pre-Programming through Algorithms)","All Interactive Lab Visualizers","Structured Section Checkpoints & Quizzes","Email Progress Digests"]""",
-                featuresArJson: """["الوصول إلى المسارات الأساسية حتى Algorithms","جميع الـ Visualizers التفاعلية","أسئلة التحقق واختبارات الدروس المنهجية","تقارير التقدم الدورية"]""",
-                entitlementsJson: """{"tier":"mini","maxPaths":6,"aiMessagesPerDay":25,"certificates":false,"cpPractice":false}""",
-                displayOrder: 2,
-                badge: "Value Start",
-                isPopular: false
+            (
+                Id: "plan-mini", Name: "Mini", Badge: "Value Start", IsPopular: false, DisplayOrder: 2,
+                Monthly: 9m, OrigMonthly: (decimal?)14m, Annual: 84m, OrigAnnual: (decimal?)132m,
+                DescEn: "Fast-track access across Core CS paths, expanded daily quiz caps, Intermediate projects, and AI tutoring.",
+                DescAr: "فتح سريع لمسارات CS الأساسية مع سعة يومية مضاعفة للاختبارات ومشاريع Intermediate ومساعد AI.",
+                FeatEn: """["Fast-track unlock for Core Paths (Pre-Programming to Algorithms)","15 daily session & unit assessments","30 AI Mentor messages/day + 1 Daily Revision/day","Beginner & Intermediate practical portfolio projects"]""",
+                FeatAr: """["فتح فوري للمسارات الأساسية دون انتظار تسلسل الوحدات","15 اختباراً وتقييماً يومياً","30 رسالة لمساعد AI يومياً + مراجعة ذكية يومية","مشاريع Beginner وIntermediate العملية"]""",
+                EntJson: """{"tier":"mini","maxPaths":6,"dailyAssessments":15,"aiMessagesPerDay":30,"dailyRevisions":1,"allowIntermediateProjects":true,"allowAdvancedProjects":false,"certificates":false,"cpPractice":false}"""
             ),
-            SubscriptionPlan.Create(
-                id: "plan-ready",
-                name: "Ready",
-                descriptionEn: "Full CS curriculum mastery across Competitive Programming, Databases, OS & Networks.",
-                descriptionAr: "خطة الإتقان الكاملة لجميع المسارات بما فيها Competitive Programming وDatabases وNetworks وOS.",
-                monthlyPrice: 19m,
-                originalMonthlyPrice: 29m,
-                annualPrice: 180m,
-                originalAnnualPrice: 288m,
-                featuresEnJson: """["Full Access to All 9 CS Learning Paths","Discrete Math & Competitive Programming Sheets","Expanded Question Bank Analytics & AI Tutor","Verified Track Completion Certificates"]""",
-                featuresArJson: """["وصول كامل لجميع المسارات التعليمية الـ 9","شيتات Discrete Math وCompetitive Programming","تحليلات بنك الأسئلة ومساعد AI الموسع","شهادات إتمام المسارات الموثقة"]""",
-                entitlementsJson: """{"tier":"ready","maxPaths":9,"aiMessagesPerDay":100,"certificates":true,"cpPractice":true}""",
-                displayOrder: 3,
-                badge: "Most Popular",
-                isPopular: true
+            (
+                Id: "plan-ready", Name: "Ready", Badge: "Most Popular", IsPopular: true, DisplayOrder: 3,
+                Monthly: 19m, OrigMonthly: (decimal?)29m, Annual: 180m, OrigAnnual: (decimal?)288m,
+                DescEn: "Full CS curriculum mastery across all 14 tracks including OS, Networks, System Design, Testing QA, and CP.",
+                DescAr: "إتقان شامل لجميع المسارات التعليمية الـ 14 بما فيها الأنظمة والشبكات وهندسة النظم وضمان الجودة وCP.",
+                FeatEn: """["Fast-track unlock for All 14 CS Learning Paths","40 daily assessments across quizzes & topic pools","120 AI Mentor messages/day + AI GitHub repo validation","All Projects (Beginner to Advanced) + Certificates"]""",
+                FeatAr: """["فتح فوري لجميع المسارات التعليمية الـ 14 دون قيود","40 تقييماً واختباراً يومياً","120 رسالة AI يومياً + تحقق الذكاء الاصطناعي للمشاريع","جميع المشاريع (المبتدئة والمتقدمة) + الشهادات الموثقة"]""",
+                EntJson: """{"tier":"ready","maxPaths":14,"dailyAssessments":40,"aiMessagesPerDay":120,"dailyRevisions":1,"allowIntermediateProjects":true,"allowAdvancedProjects":true,"certificates":true,"cpPractice":true}"""
             ),
-            SubscriptionPlan.Create(
-                id: "plan-high",
-                name: "High",
-                descriptionEn: "Intensive mastery tier with unlimited AI guidance, custom practice sets & priority feedback.",
-                descriptionAr: "المستوى الاحترافي مع إرشاد AI غير محدود ومجموعات تدريب مخصصة ومتابعة أولوية.",
-                monthlyPrice: 34m,
-                originalMonthlyPrice: 49m,
-                annualPrice: 324m,
-                originalAnnualPrice: 490m,
-                featuresEnJson: """["Everything in Ready Tier","Unlimited AI Tutor Context & Code Walkthroughs","Full System Design & Architecture Tracks","Priority Support & Portfolio Project Review"]""",
-                featuresArJson: """["كل مميزات باقة Ready","مساعد AI غير محدود ومراجعة الكود","مسارات Architecture وSystem Design الكاملة","دعم أولوية ومراجعة المشاريع العملية"]""",
-                entitlementsJson: """{"tier":"high","maxPaths":-1,"aiMessagesPerDay":-1,"certificates":true,"cpPractice":true,"priorityReview":true}""",
-                displayOrder: 4,
-                badge: "Pro Mastery",
-                isPopular: false
+            (
+                Id: "plan-high", Name: "High", Badge: "Pro Mastery", IsPopular: false, DisplayOrder: 4,
+                Monthly: 34m, OrigMonthly: (decimal?)49m, Annual: 324m, OrigAnnual: (decimal?)490m,
+                DescEn: "Unlimited AI Mentor & assessments with priority project review across all 14 Engineering & CS mastery tracks.",
+                DescAr: "الباقة الاحترافية بحدود مفتوحة تماماً لمساعد AI والاختبارات ومراجعة المشاريع عبر الـ 14 مساراً.",
+                FeatEn: """["Unrestricted Fast-track across All 14 Learning Paths","Unlimited daily unit & session assessments","Unlimited AI Mentor guidance & architecture coaching","All Advanced Projects + Priority Portfolio Review"]""",
+                FeatAr: """["وصول مفتوح وفوري لجميع المسارات الـ 14 بلا أي قيود","عدد غير محدود من الاختبارات والتقييمات يومياً","استخدام غير محدود لمساعد AI ومراجعة الكود","أولوية مراجعة المشاريع + كل المزايا الاحترافية"]""",
+                EntJson: """{"tier":"high","maxPaths":-1,"dailyAssessments":-1,"aiMessagesPerDay":-1,"dailyRevisions":1,"allowIntermediateProjects":true,"allowAdvancedProjects":true,"certificates":true,"cpPractice":true,"priorityReview":true}"""
             )
         };
 
-        db.SubscriptionPlans.AddRange(plans);
+        var existingPlans = await db.SubscriptionPlans.ToDictionaryAsync(p => p.Id);
+        foreach (var s in specs)
+        {
+            if (!existingPlans.TryGetValue(s.Id, out var plan))
+            {
+                db.SubscriptionPlans.Add(SubscriptionPlan.Create(
+                    s.Id, s.Name, s.DescEn, s.DescAr,
+                    s.Monthly, s.OrigMonthly, s.Annual, s.OrigAnnual,
+                    s.FeatEn, s.FeatAr, s.EntJson, s.DisplayOrder, s.Badge, s.IsPopular));
+            }
+            else if (!plan.EntitlementsJson.Contains("dailyAssessments", StringComparison.Ordinal) ||
+                     plan.FeaturesEnJson.Contains("All 9 CS", StringComparison.Ordinal))
+            {
+                plan.Update(
+                    plan.Name,
+                    plan.Badge ?? s.Badge,
+                    s.DescEn,
+                    s.DescAr,
+                    plan.MonthlyPrice,
+                    plan.OriginalMonthlyPrice,
+                    plan.AnnualPrice,
+                    plan.OriginalAnnualPrice,
+                    s.FeatEn,
+                    s.FeatAr,
+                    s.EntJson,
+                    s.IsPopular,
+                    plan.IsActive,
+                    s.DisplayOrder
+                );
+            }
+        }
+
+        if (!await db.PromoCodes.AnyAsync())
+        {
+            db.PromoCodes.AddRange(
+                PromoCode.Create("WELCOME20", 20, "LearnCS Community", null, 500, DateTime.UtcNow.AddYears(1)),
+                PromoCode.Create("CREATOR30", 30, "Tech Influencer Partner", "plan-ready", 100, DateTime.UtcNow.AddMonths(6))
+            );
+        }
+
         await db.SaveChangesAsync();
     }
 

@@ -1,4 +1,5 @@
 using LearnCS.Application.Common;
+using LearnCS.Application.Contracts.Subscriptions;
 using LearnCS.Application.Features.Projects.DTOs;
 using LearnCS.Application.Features.Projects.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -10,7 +11,8 @@ namespace LearnCS.API.Controllers;
 [Route("api/projects")]
 public class ProjectsController(
     IProjectService projectService,
-    IProjectLinkValidatorService? linkValidator = null) : ApiControllerBase
+    IProjectLinkValidatorService? linkValidator = null,
+    ISubscriptionQuotaService? quotaService = null) : ApiControllerBase
 {
     /// <summary>
     /// Retrieves all published practical projects for course catalogue discovery.
@@ -113,6 +115,35 @@ public class ProjectsController(
         CancellationToken cancellationToken)
     {
         var userId = GetUserId();
+        var isElevated = User.IsInRole("Admin") || User.IsInRole("SuperAdmin") || User.IsInRole("ContentManager");
+        if (userId != Guid.Empty && !isElevated && quotaService != null)
+        {
+            var projectLookup = await projectService.GetProjectByIdAsync(id, cancellationToken);
+            if (projectLookup.IsSuccess && projectLookup.Value != null)
+            {
+                var entitlements = await quotaService.GetEntitlementsAsync(userId, false, cancellationToken);
+                var diff = projectLookup.Value.Difficulty;
+                if (string.Equals(diff, "Intermediate", StringComparison.OrdinalIgnoreCase) && !entitlements.AllowIntermediateProjects)
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new
+                    {
+                        code = "SUBSCRIPTION_TIER_REQUIRED",
+                        requiredPlan = "plan-mini",
+                        message = "Intermediate practical projects require Mini, Ready, or High plan."
+                    });
+                }
+                if (string.Equals(diff, "Advanced", StringComparison.OrdinalIgnoreCase) && !entitlements.AllowAdvancedProjects)
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new
+                    {
+                        code = "SUBSCRIPTION_TIER_REQUIRED",
+                        requiredPlan = "plan-ready",
+                        message = "Advanced practical projects require Ready or High plan."
+                    });
+                }
+            }
+        }
+
         if (userId != Guid.Empty && linkValidator != null && (!string.IsNullOrWhiteSpace(request.RepositoryUrl) || !string.IsNullOrWhiteSpace(request.LiveUrl)))
         {
             var check = await linkValidator.ValidateProjectLinkAsync(

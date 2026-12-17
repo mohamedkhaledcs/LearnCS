@@ -1,4 +1,5 @@
 using System.Text.Json;
+using LearnCS.Application.Contracts.Subscriptions;
 using LearnCS.Application.Features.Progress.DTOs;
 using LearnCS.Application.Features.Progress.Services;
 using LearnCS.Domain.Assessment;
@@ -18,7 +19,10 @@ namespace LearnCS.API.Controllers;
 [ApiController]
 [Route("api/progress")]
 [Authorize]
-public class ProgressController(IProgressService progressService, AppDbContext db) : ApiControllerBase
+public class ProgressController(
+    IProgressService progressService,
+    AppDbContext db,
+    ISubscriptionQuotaService? quotaService = null) : ApiControllerBase
 {
     /// <summary>
     /// Retrieves overall progress metrics, learner level, accumulated XP, active streak, and mastered concepts summary for the current authenticated learner.
@@ -533,14 +537,34 @@ public class ProgressController(IProgressService progressService, AppDbContext d
             .ToList();
 
         var todayUtc = DateTime.UtcNow.Date;
+        var nextAvailableAt = todayUtc.AddDays(1);
         var reviewedTodayCount = await db.UserXpEvents.AsNoTracking()
-            .CountAsync(x => x.UserId == userId && x.Source == "DailyRevision" && x.CreatedAt >= todayUtc, cancellationToken);
+            .CountAsync(
+                x => x.UserId == userId &&
+                     (x.Source == "DailyRevision" || x.Source == "DailyRevisionAttempt") &&
+                     x.CreatedAt >= todayUtc,
+                cancellationToken);
+        var dailyLimitReached = reviewedTodayCount >= 1;
+
+        string? currentPlanId = null;
+        if (quotaService != null)
+        {
+            var ent = await quotaService.GetEntitlementsAsync(
+                userId,
+                User.IsInRole("Admin") || User.IsInRole("SuperAdmin") || User.IsInRole("ContentManager"),
+                cancellationToken);
+            currentPlanId = ent.PlanId;
+        }
 
         return Ok(new
         {
             DueCount = dueConcepts.Count(c => c.IsDue),
             TotalMasteredTracked = dueConcepts.Count,
             ReviewedTodayCount = reviewedTodayCount,
+            DailyLimit = 1,
+            DailyLimitReached = dailyLimitReached,
+            NextAvailableAt = nextAvailableAt,
+            PlanId = currentPlanId,
             DueConcepts = dueConcepts.Take(12).Select(c => new
             {
                 c.ConceptId,
@@ -555,22 +579,41 @@ public class ProgressController(IProgressService progressService, AppDbContext d
                 c.Reason,
                 c.SuggestedUnitId
             }).ToList(),
-            Questions = picked
+            Questions = dailyLimitReached ? [] : picked
         });
     }
 
     /// <summary>
-    /// Grades answers from a Spaced Repetition revision session, awards daily revision XP, and refreshes study streak.
+    /// Grades answers from a Spaced Repetition revision session, awards daily revision XP once per UTC day, and refreshes study streak.
     /// </summary>
     [HttpPost("revision-queue/submit")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> SubmitRevisionQueue(
         [FromBody] SubmitRevisionQueueRequest request,
         CancellationToken cancellationToken)
     {
         var userId = GetUserId();
         if (userId == Guid.Empty) return Unauthorized();
+
+        var todayUtc = DateTime.UtcNow.Date;
+        var nextAvailableAt = todayUtc.AddDays(1);
+        var alreadyDoneToday = await db.UserXpEvents.AsNoTracking()
+            .AnyAsync(
+                x => x.UserId == userId &&
+                     (x.Source == "DailyRevision" || x.Source == "DailyRevisionAttempt") &&
+                     x.CreatedAt >= todayUtc,
+                cancellationToken);
+        if (alreadyDoneToday)
+        {
+            return StatusCode(StatusCodes.Status429TooManyRequests, new
+            {
+                code = "DAILY_REVISION_LIMIT_REACHED",
+                message = "You have already completed today's Daily Revision. Come back after 00:00 UTC tomorrow for fair XP progression.",
+                nextAvailableAt
+            });
+        }
 
         var answersInput = request?.Answers ?? [];
         if (answersInput.Count == 0 || answersInput.Count > 10)
@@ -632,15 +675,15 @@ public class ProgressController(IProgressService progressService, AppDbContext d
             }
         }
 
-        var todayUtc = DateTime.UtcNow.Date;
-        var alreadyRewardedToday = await db.UserXpEvents.AsNoTracking()
-            .AnyAsync(x => x.UserId == userId && x.Source == "DailyRevision" && x.CreatedAt >= todayUtc, cancellationToken);
-
         var xpAwarded = 0;
-        if (!alreadyRewardedToday && score > 0)
+        if (score > 0)
         {
             xpAwarded = 20;
             db.UserXpEvents.Add(UserXpEvent.Create(userId, xpAwarded, "DailyRevision", null, $"Completed daily spaced revision ({pct}%)"));
+        }
+        else
+        {
+            db.UserXpEvents.Add(UserXpEvent.Create(userId, 0, "DailyRevisionAttempt", null, $"Attempted daily spaced revision ({pct}%)"));
         }
 
         var streak = await db.StudyStreaks.FirstOrDefaultAsync(s => s.UserId == userId, cancellationToken);
@@ -660,6 +703,8 @@ public class ProgressController(IProgressService progressService, AppDbContext d
             Percentage = pct,
             XpAwarded = xpAwarded,
             StreakDays = streak.CurrentStreak,
+            DailyLimitReached = true,
+            NextAvailableAt = nextAvailableAt,
             Feedback = feedback
         });
     }

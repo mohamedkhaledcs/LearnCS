@@ -58,7 +58,11 @@ export function Sidebar() {
   }, [mobileOpen]);
 
   const { logout, user } = useAuth();
-  const isAdmin = user?.roles?.some((r) => r === "Admin" || r === "SuperAdmin");
+  const isAdminPortalAllowed = user?.roles?.some(
+    (r) => r === "Admin" || r === "SuperAdmin" || r === "ContentManager"
+  );
+  const isAdminOrOwner = user?.roles?.some((r) => r === "Admin" || r === "SuperAdmin");
+  const adminPortalHref = isAdminOrOwner ? "/admin" : "/admin/curriculum";
 
   const toggleCollapse = () => {
     setIsCollapsed((prev) => {
@@ -97,7 +101,7 @@ export function Sidebar() {
         { name: t.nav.profile, href: "/profile", icon: User },
         { name: t.nav.plans, href: "/plans", icon: CreditCard },
         { name: t.nav.help, href: "/help", icon: HelpCircle },
-        ...(isAdmin ? [{ name: t.nav.adminPortal, href: "/admin", icon: Shield }] : [])
+        ...(isAdminPortalAllowed ? [{ name: t.nav.adminPortal, href: adminPortalHref, icon: Shield }] : [])
       ]
     }
   ];
