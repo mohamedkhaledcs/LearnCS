@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AiService } from "@/lib/api/ai.service";
-import { getApiErrorMessage } from "@/lib/api/client";
+import { apiClient, getApiErrorMessage } from "@/lib/api/client";
+import { useAuth } from "@/lib/auth/auth-context";
+import { AiMarkdown } from "@/components/ai/ai-markdown";
 import type {
   AiConversationDetailsDto,
   AiConversationSummaryDto,
@@ -26,13 +28,19 @@ import {
   PanelRightClose,
   PanelRightOpen,
   ArrowUp,
-  History
+  History,
+  BookOpen,
+  Copy,
+  RotateCw,
+  ShieldCheck,
+  Search,
+  ChevronDown,
+  Settings2
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils/utils";
-import ReactMarkdown from "react-markdown";
 import { useI18n } from "@/lib/i18n/i18n-context";
 
 const MENTOR_MODES: Array<{ value: AiMentorModeName; en: string; ar: string }> = [
@@ -62,24 +70,64 @@ const QUICK_PROMPTS: Array<{ en: string; ar: string }> = [
   }
 ];
 
+interface UnitOption {
+  id: string;
+  titleEn: string;
+  titleAr: string;
+  pathTitleEn: string;
+  pathTitleAr: string;
+}
+
+function extractUnitIdFromMessages(msgs: AiMessageDto[]): string | null {
+  for (const m of msgs) {
+    if (m.role !== "System") continue;
+    const match = m.content.match(/UnitId:\s*([a-zA-Z0-9_-]+)/i);
+    if (match?.[1]) return match[1];
+  }
+  return null;
+}
+
+function formatModelLabel(modelUsed?: string | null, isAr = false): string {
+  if (!modelUsed) return isAr ? "محرك المنهج L4" : "Knowledge RAG L4";
+  if (modelUsed.startsWith("L4:") || modelUsed === "guided-fallback-l3") {
+    return modelUsed.includes("failover")
+      ? isAr
+        ? "تبديل تلقائي -> L4 RAG"
+        : "Auto-Failover -> L4 RAG"
+      : isAr
+        ? "محرك المنهج L4 RAG"
+        : "L4 Knowledge RAG";
+  }
+  return modelUsed;
+}
+
 export default function AiMentorPage() {
   const { t, language, isRtl } = useI18n();
+  const { user } = useAuth();
   const isAr = language === "ar";
+  const isAdmin = Boolean(user?.roles?.some((r) => r === "Admin" || r === "SuperAdmin"));
+
   const [status, setStatus] = useState<AiProviderStatusDto | null>(null);
   const [quota, setQuota] = useState<AiQuotaDto | null>(null);
   const [selectedMode, setSelectedMode] = useState<AiMentorModeName>("Study");
+  const [unitOptions, setUnitOptions] = useState<UnitOption[]>([]);
+  const [selectedUnitId, setSelectedUnitId] = useState<string>("");
+
   const [historyList, setHistoryList] = useState<AiConversationSummaryDto[]>([]);
+  const [historySearch, setHistorySearch] = useState("");
   const [conversation, setConversation] = useState<AiConversationDetailsDto | null>(null);
   const [messages, setMessages] = useState<AiMessageDto[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isRegenerating, setIsRegenerating] = useState(false);
   const [isInitializing, setIsInitializing] = useState(true);
 
-  // Toggleable Right-Side Chat History Drawer + Rename/Delete state
   const [showHistory, setShowHistory] = useState(true);
+  const [showLayersPanel, setShowLayersPanel] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameText, setRenameText] = useState("");
   const [actingChatId, setActingChatId] = useState<string | null>(null);
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
 
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -97,26 +145,59 @@ export default function AiMentorPage() {
   useEffect(() => {
     const init = async () => {
       try {
+        const requestedChatId =
+          typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("chat") : null;
+
         const [convos, providerStatus, quotaRes] = await Promise.all([
           AiService.getMyConversations(),
-          AiService.getStatus().catch(() => ({ provider: "GuidedFallback", isLiveConfigured: false })),
+          AiService.getStatus().catch(() => ({ provider: "LearnCS-Knowledge-RAG", isLiveConfigured: false })),
           AiService.getQuota().catch(() => null)
         ]);
         setStatus(providerStatus);
         if (quotaRes) setQuota(quotaRes);
         setHistoryList(convos);
 
-        const active = convos.find((c) => c.isActive) || convos[0];
-        if (active) {
-          const details = await AiService.getConversationById(active.id);
+        const preferred =
+          (requestedChatId ? convos.find((c) => c.id === requestedChatId) : null) ||
+          convos.find((c) => c.isActive) ||
+          convos[0];
+
+        if (preferred) {
+          const details = await AiService.getConversationById(preferred.id);
           setConversation(details);
           setMessages(details.messages);
+          setSelectedMode((details.mode as AiMentorModeName) || "Study");
           prevMsgCountRef.current = details.messages.length;
         }
       } catch (err) {
         console.error("Failed to load conversations", err);
       } finally {
         setIsInitializing(false);
+      }
+
+      // Lazy load curriculum unit choices for optional grounding selector
+      try {
+        const res = await apiClient.get<any[]>("/api/curriculum/paths");
+        const opts: UnitOption[] = [];
+        const seen = new Set<string>();
+        for (const p of res.data || []) {
+          for (const m of p.modules || []) {
+            for (const u of m.units || []) {
+              if (!u?.id || seen.has(u.id)) continue;
+              seen.add(u.id);
+              opts.push({
+                id: u.id,
+                titleEn: u.title?.en || u.id,
+                titleAr: u.title?.ar || u.title?.en || u.id,
+                pathTitleEn: p.title?.en || p.id,
+                pathTitleAr: p.title?.ar || p.title?.en || p.id
+              });
+            }
+          }
+        }
+        setUnitOptions(opts);
+      } catch {
+        // Optional context list
       }
     };
     init();
@@ -129,13 +210,41 @@ export default function AiMentorPage() {
     prevMsgCountRef.current = messages.length;
   }, [messages.length]);
 
+  const selectedUnitMeta = useMemo(
+    () => unitOptions.find((u) => u.id === selectedUnitId) || null,
+    [unitOptions, selectedUnitId]
+  );
+
+  const activeConversationUnitId = useMemo(
+    () => extractUnitIdFromMessages(messages),
+    [messages]
+  );
+
+  const activeUnitLabel = useMemo(() => {
+    if (!activeConversationUnitId) return null;
+    const found = unitOptions.find((u) => u.id === activeConversationUnitId);
+    if (!found) return activeConversationUnitId;
+    return isAr ? found.titleAr : found.titleEn;
+  }, [activeConversationUnitId, unitOptions, isAr]);
+
+  const filteredHistory = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    if (!q) return historyList;
+    return historyList.filter(
+      (c) =>
+        (c.title || "").toLowerCase().includes(q) ||
+        c.mode.toLowerCase().includes(q)
+    );
+  }, [historyList, historySearch]);
+
   const handleSelectConversation = async (id: string) => {
-    if (isLoading || id === conversation?.id) return;
+    if (isLoading || isRegenerating || id === conversation?.id) return;
     setIsInitializing(true);
     try {
       const details = await AiService.getConversationById(id);
       setConversation(details);
       setMessages(details.messages);
+      setSelectedMode((details.mode as AiMentorModeName) || "Study");
       prevMsgCountRef.current = details.messages.length;
     } catch (err) {
       console.error("Failed to switch conversation", err);
@@ -144,18 +253,52 @@ export default function AiMentorPage() {
     }
   };
 
+  const handleModeChange = async (nextMode: AiMentorModeName) => {
+    setSelectedMode(nextMode);
+    if (conversation && !isLoading) {
+      try {
+        const updated = await AiService.renameConversation(
+          conversation.id,
+          conversation.title || "",
+          nextMode
+        );
+        setConversation((prev) => (prev ? { ...prev, mode: nextMode } : prev));
+        setHistoryList((prev) =>
+          prev.map((c) => (c.id === conversation.id ? { ...c, mode: updated.mode } : c))
+        );
+      } catch {
+        // Silently keep local mode selection if update failed
+      }
+    }
+  };
+
   const handleStartNew = async (modeOverride?: AiMentorModeName, initialPrompt?: string) => {
     const modeToUse = modeOverride || selectedMode;
     setIsInitializing(true);
     try {
       const modeLabel = MENTOR_MODES.find((m) => m.value === modeToUse);
+      const unitContextStr = selectedUnitMeta
+        ? `Unit Title: ${selectedUnitMeta.titleEn} | Arabic Title: ${selectedUnitMeta.titleAr} | Path: ${selectedUnitMeta.pathTitleEn}`
+        : undefined;
+
+      const defaultTitle = selectedUnitMeta
+        ? isAr
+          ? `${selectedUnitMeta.titleAr}`
+          : `${selectedUnitMeta.titleEn}`
+        : isAr
+          ? `جلسة ${modeLabel?.ar || "تعلم"}`
+          : `${modeLabel?.en || "Study"} Session`;
+
       const newConvo = await AiService.startConversation({
         mode: modeToUse,
-        title: isAr ? `جلسة ${modeLabel?.ar || "تعلم"}` : `${modeLabel?.en || "CS"} Mentor Session`,
+        title: defaultTitle,
+        unitId: selectedUnitMeta?.id,
+        unitContext: unitContextStr,
         initialMessage: initialPrompt
       });
       setConversation(newConvo);
       setMessages(newConvo.messages);
+      setSelectedMode((newConvo.mode as AiMentorModeName) || modeToUse);
       prevMsgCountRef.current = newConvo.messages.length;
       const refreshed = await AiService.getMyConversations().catch(() => null);
       if (refreshed) setHistoryList(refreshed);
@@ -179,6 +322,7 @@ export default function AiMentorPage() {
           const nextDetails = await AiService.getConversationById(updatedList[0].id);
           setConversation(nextDetails);
           setMessages(nextDetails.messages);
+          setSelectedMode((nextDetails.mode as AiMentorModeName) || "Study");
           prevMsgCountRef.current = nextDetails.messages.length;
         } else {
           setConversation(null);
@@ -214,12 +358,11 @@ export default function AiMentorPage() {
     }
   };
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!input.trim() || !conversation || isLoading) return;
+  const submitMessage = async (textOverride?: string) => {
+    const userText = (textOverride ?? input).trim();
+    if (!userText || !conversation || isLoading || isRegenerating) return;
 
-    const userText = input.trim();
-    setInput("");
+    if (!textOverride) setInput("");
     setMessages((prev) => prev.filter((m) => m.id !== "error-msg"));
 
     const tempUserMsg: AiMessageDto = {
@@ -230,19 +373,23 @@ export default function AiMentorPage() {
       createdAt: new Date().toISOString()
     };
 
+    const isFirstUserTurn = !messages.some((m) => m.role === "User");
     setMessages((prev) => [...prev, tempUserMsg]);
     setIsLoading(true);
 
     try {
       const responseMsg = await AiService.sendMessage(conversation.id, { content: userText });
       setMessages((prev) => [...prev, responseMsg]);
-      setHistoryList((prev) =>
-        prev.map((c) =>
-          c.id === conversation.id
-            ? { ...c, messagesCount: (c.messagesCount || 0) + 2, lastMessageAt: new Date().toISOString() }
-            : c
-        )
-      );
+      const refreshedList = await AiService.getMyConversations().catch(() => null);
+      if (refreshedList) {
+        setHistoryList(refreshedList);
+        if (isFirstUserTurn) {
+          const updatedMeta = refreshedList.find((c) => c.id === conversation.id);
+          if (updatedMeta?.title) {
+            setConversation((prev) => (prev ? { ...prev, title: updatedMeta.title } : prev));
+          }
+        }
+      }
       await refreshQuota();
     } catch (err: any) {
       console.error("Failed to send message", err);
@@ -270,6 +417,50 @@ export default function AiMentorPage() {
     }
   };
 
+  const handleSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitMessage();
+  };
+
+  const handleRegenerate = async () => {
+    if (!conversation || isLoading || isRegenerating) return;
+    setIsRegenerating(true);
+    try {
+      const fresh = await AiService.regenerateLastResponse(conversation.id, selectedMode);
+      setMessages((prev) => {
+        const next = [...prev];
+        while (next.length > 0 && next[next.length - 1].role === "Assistant") {
+          next.pop();
+        }
+        return [...next, fresh];
+      });
+      await refreshQuota();
+    } catch (err: any) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: "error-msg",
+          conversationId: conversation.id,
+          role: "Assistant",
+          content: getApiErrorMessage(err, t.aiPage.connectionError),
+          createdAt: new Date().toISOString()
+        }
+      ]);
+    } finally {
+      setIsRegenerating(false);
+    }
+  };
+
+  const handleCopyMessage = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedMsgId(id);
+      setTimeout(() => setCopiedMsgId(null), 1600);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
+
   if (isInitializing) {
     return (
       <div className="h-[80vh] flex items-center justify-center">
@@ -290,9 +481,10 @@ export default function AiMentorPage() {
           <Sparkles className="w-8 h-8 text-indigo-300" />
         </div>
         <h1 className="text-3xl sm:text-4xl font-black text-white mb-3">{t.aiPage.emptyTitle}</h1>
-        <p className="text-zinc-400 mb-7 text-sm sm:text-base max-w-xl">{t.aiPage.emptyDesc}</p>
+        <p className="text-zinc-400 mb-6 text-sm sm:text-base max-w-xl">{t.aiPage.emptyDesc}</p>
 
-        <div className="flex flex-wrap justify-center gap-2 mb-7">
+        {/* Modes */}
+        <div className="flex flex-wrap justify-center gap-2 mb-5">
           {MENTOR_MODES.map((m) => (
             <button
               key={m.value}
@@ -309,6 +501,29 @@ export default function AiMentorPage() {
             </button>
           ))}
         </div>
+
+        {/* Optional Unit Anchor */}
+        {unitOptions.length > 0 && (
+          <div className="w-full max-w-md mb-6 text-start">
+            <label className="text-[11px] font-medium text-zinc-400 block mb-1.5">
+              {isAr ? "ربط المحادثة بوحدة دراسية (اختياري):" : "Anchor Session to a Curriculum Unit (Optional):"}
+            </label>
+            <select
+              value={selectedUnitId}
+              onChange={(e) => setSelectedUnitId(e.target.value)}
+              className="w-full rounded-xl border border-white/10 bg-zinc-900 px-3.5 py-2.5 text-xs text-zinc-200 focus:outline-none focus:border-indigo-500"
+            >
+              <option value="">
+                {isAr ? "مسار عام (كل علوم الحاسوب + RAG التلقائي)" : "General CS Mentor (Auto RAG Across All 80 Units)"}
+              </option>
+              {unitOptions.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {isAr ? `${u.pathTitleAr} - ${u.titleAr}` : `${u.pathTitleEn} - ${u.titleEn}`}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <Button
           onClick={() => handleStartNew()}
@@ -338,52 +553,69 @@ export default function AiMentorPage() {
     );
   }
 
+  const visibleMessages = messages.filter((m) => m.role !== "System");
+  const lastAssistantIdx = visibleMessages.reduce((acc, m, i) => (m.role === "Assistant" ? i : acc), -1);
+
   const renderHistoryDrawer = () => (
     <aside
       dir={isRtl ? "rtl" : "ltr"}
       className="w-full md:w-72 lg:w-80 shrink-0 border-t md:border-t-0 md:border-l border-white/10 bg-zinc-950/95 flex flex-col min-h-0 max-h-72 md:max-h-full overflow-hidden"
     >
-      <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-3.5 border-b border-white/10">
-        <div className="flex items-center gap-2">
-          <History className="w-4 h-4 text-indigo-400" />
-          <span className="text-sm font-semibold text-white">
-            {isAr ? `سجل المحادثات (${historyList.length})` : `Chat History (${historyList.length})`}
-          </span>
+      <div className="shrink-0 px-4 py-3 border-b border-white/10 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <History className="w-4 h-4 text-indigo-400" />
+            <span className="text-sm font-semibold text-white">
+              {isAr ? `سجل المحادثات (${historyList.length})` : `Chat History (${historyList.length})`}
+            </span>
+          </div>
+          <div className="flex items-center gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => handleStartNew()}
+              title={t.aiPage.newChat}
+              className="h-7 w-7 text-indigo-300 hover:text-white hover:bg-white/10"
+            >
+              <MessageSquarePlus className="w-4 h-4" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setShowHistory(false)}
+              title={isAr ? "إخفاء الشريط" : "Hide History"}
+              className="h-7 w-7 text-zinc-400 hover:text-white hover:bg-white/10"
+            >
+              <X className="w-4 h-4" />
+            </Button>
+          </div>
         </div>
-        <div className="flex items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => handleStartNew()}
-            title={t.aiPage.newChat}
-            className="h-7 w-7 text-indigo-300 hover:text-white hover:bg-white/10"
-          >
-            <MessageSquarePlus className="w-4 h-4" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => setShowHistory(false)}
-            title={isAr ? "إخفاء الشريط" : "Hide History"}
-            className="h-7 w-7 text-zinc-400 hover:text-white hover:bg-white/10"
-          >
-            <X className="w-4 h-4" />
-          </Button>
-        </div>
+
+        {historyList.length > 3 && (
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-zinc-500 absolute start-2.5 top-1/2 -translate-y-1/2" />
+            <Input
+              value={historySearch}
+              onChange={(e) => setHistorySearch(e.target.value)}
+              placeholder={isAr ? "بحث في المحادثات..." : "Filter chats..."}
+              className="h-8 ps-8 text-xs bg-zinc-900 border-white/10"
+            />
+          </div>
+        )}
       </div>
 
       <div
         data-lenis-prevent
         className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y p-2.5 space-y-1.5 [scrollbar-width:thin] [scrollbar-color:rgba(129,140,248,0.4)_transparent]"
       >
-        {historyList.length === 0 ? (
+        {filteredHistory.length === 0 ? (
           <p className="text-xs text-zinc-500 text-center py-6">
-            {isAr ? "لا توجد محادثات محفوظة بعد." : "No saved chats yet."}
+            {isAr ? "لا توجد محادثات مطابقة." : "No matching chats."}
           </p>
         ) : (
-          historyList.map((c) => {
+          filteredHistory.map((c) => {
             const isSelected = c.id === conversation.id;
             const isEditingThis = renamingId === c.id;
             return (
@@ -484,24 +716,30 @@ export default function AiMentorPage() {
       {/* Left/Center Main Chat Pane */}
       <div dir={isRtl ? "rtl" : "ltr"} className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 md:px-6 border-b border-white/10 bg-zinc-950">
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-6 border-b border-white/10 bg-zinc-950">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 bg-indigo-500/15 rounded-xl flex items-center justify-center border border-indigo-500/30 shrink-0">
               <Bot className="w-5 h-5 text-indigo-400" />
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base sm:text-lg font-bold text-white truncate">
+                <h2 className="text-base sm:text-lg font-bold text-white truncate max-w-[240px] sm:max-w-[340px]">
                   {conversation.title || t.aiPage.headerTitle}
                 </h2>
                 {status && (
-                  <Badge variant="outline" className="text-[10px] border-indigo-500/30 text-indigo-300">
+                  <button
+                    type="button"
+                    onClick={() => setShowLayersPanel((v) => !v)}
+                    className="inline-flex items-center gap-1 rounded-full border border-indigo-500/35 bg-indigo-500/10 px-2.5 py-0.5 text-[10px] font-medium text-indigo-300 hover:bg-indigo-500/20 transition-colors"
+                  >
+                    <ShieldCheck className="w-3 h-3" />
                     {status.isLiveConfigured
                       ? `Live: ${status.provider}`
                       : isAr
-                        ? "وضع الدراسة الموجه"
-                        : "Guided Fallback L3"}
-                  </Badge>
+                        ? "محرك المنهج L4 (4 طبقات)"
+                        : "4-Layer L4 RAG Ready"}
+                    <ChevronDown className={cn("w-3 h-3 transition-transform", showLayersPanel && "rotate-180")} />
+                  </button>
                 )}
                 {quota && (
                   <Badge
@@ -518,26 +756,26 @@ export default function AiMentorPage() {
                 <span
                   className={cn(
                     "w-2 h-2 rounded-full inline-block",
-                    status?.isLiveConfigured ? "bg-emerald-500" : "bg-amber-400"
+                    status?.isLiveConfigured ? "bg-emerald-500" : "bg-indigo-400"
                   )}
                 />
                 {status?.isLiveConfigured
                   ? t.aiPage.onlineStatus
                   : isAr
-                    ? "إرشاد منهجي احتياطي جاهز دائماً (متعدد الطبقات)"
-                    : "Multi-layer resilient guidance active"}
+                    ? "توجيه تلقائي عبر 4 طبقات حتى 80 وحدة منهجية دون توقف"
+                    : "4-layer zero-downtime routing + 80-unit curriculum RAG"}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {MENTOR_MODES.slice(0, 4).map((m) => (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {MENTOR_MODES.map((m) => (
               <button
                 key={m.value}
                 type="button"
-                onClick={() => setSelectedMode(m.value)}
+                onClick={() => handleModeChange(m.value)}
                 className={cn(
-                  "px-2.5 py-1 rounded-lg text-xs border transition-colors",
+                  "px-2.5 py-1 rounded-lg text-[11px] border transition-colors",
                   selectedMode === m.value
                     ? "bg-indigo-600 border-indigo-500 text-white"
                     : "border-white/10 text-zinc-400 hover:text-white"
@@ -550,10 +788,10 @@ export default function AiMentorPage() {
               type="button"
               variant="outline"
               onClick={() => handleStartNew()}
-              className="border-white/10 text-zinc-300 hover:text-white hover:bg-white/5"
+              className="border-white/10 text-zinc-300 hover:text-white hover:bg-white/5 h-7 px-2.5 text-xs"
               size="sm"
             >
-              <MessageSquarePlus className="w-4 h-4 me-1.5" />
+              <MessageSquarePlus className="w-3.5 h-3.5 me-1" />
               {t.aiPage.newChat}
             </Button>
             <Button
@@ -561,13 +799,121 @@ export default function AiMentorPage() {
               variant="outline"
               size="sm"
               onClick={() => setShowHistory((v) => !v)}
-              className="border-white/10 text-zinc-300 hover:text-white hover:bg-white/5"
+              className="border-white/10 text-zinc-300 hover:text-white hover:bg-white/5 h-7 px-2.5 text-xs"
               title={showHistory ? (isAr ? "إخفاء سجل الشات" : "Hide History") : (isAr ? "إظهار سجل الشات" : "Show History")}
             >
-              {showHistory ? <PanelRightClose className="w-4 h-4 me-1.5" /> : <PanelRightOpen className="w-4 h-4 me-1.5" />}
-              {showHistory ? (isAr ? "إخفاء السجل" : "Hide History") : (isAr ? "السجل" : "History")}
+              {showHistory ? <PanelRightClose className="w-3.5 h-3.5 me-1" /> : <PanelRightOpen className="w-3.5 h-3.5 me-1" />}
+              {showHistory ? (isAr ? "السجل" : "Hide") : (isAr ? "السجل" : "History")}
             </Button>
           </div>
+        </div>
+
+        {/* Collapsible 4-Layer Resilience Inspector */}
+        {showLayersPanel && status && (
+          <div className="shrink-0 border-b border-white/10 bg-zinc-900/75 px-4 py-3 md:px-6 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-white">
+                {isAr ? "حالة طبقات الذكاء الاصطناعي التلقائية (Failover Chain)" : "Live 4-Layer AI Failover Pipeline"}
+              </span>
+              {isAdmin && (
+                <Link
+                  href="/admin/ai"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-300 hover:text-white"
+                >
+                  <Settings2 className="w-3.5 h-3.5" />
+                  {isAr ? "إدارة المفاتيح والاختبار" : "Configure Keys & Test Layers"}
+                </Link>
+              )}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+              {(status.layers && status.layers.length > 0
+                ? status.layers
+                : [
+                    { layerNumber: 1, layerName: "Layer 1 (Primary)", provider: "none", modelName: "-", status: "unconfigured", cooldownRemainingSeconds: 0 },
+                    { layerNumber: 2, layerName: "Layer 2 (Failover)", provider: "none", modelName: "-", status: "unconfigured", cooldownRemainingSeconds: 0 },
+                    { layerNumber: 3, layerName: "Layer 3 (Ollama/Local)", provider: "none", modelName: "-", status: "unconfigured", cooldownRemainingSeconds: 0 },
+                    { layerNumber: 4, layerName: "Layer 4 (LearnCS RAG)", provider: "learncs-rag", modelName: "80 Units / 247 Sessions", status: "always_on", cooldownRemainingSeconds: 0 }
+                  ]
+              ).map((layer) => (
+                <div
+                  key={layer.layerNumber}
+                  className="rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-[11px] space-y-0.5"
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-semibold text-zinc-200 truncate">L{layer.layerNumber} · {layer.provider}</span>
+                    <span
+                      className={cn(
+                        "px-1.5 py-0.5 rounded text-[10px] font-mono",
+                        layer.status === "ready" || layer.status === "always_on" || layer.status === "local"
+                          ? "bg-emerald-500/15 text-emerald-300"
+                          : layer.status === "cooldown"
+                            ? "bg-amber-500/15 text-amber-300"
+                            : "bg-white/5 text-zinc-500"
+                      )}
+                    >
+                      {layer.status === "cooldown" ? `${layer.cooldownRemainingSeconds}s` : layer.status}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-zinc-400 truncate font-mono">{layer.modelName || "-"}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Active Context Banner (when chat is tied to a Curriculum Unit OR picker for starting next) */}
+        <div className="shrink-0 border-b border-white/5 bg-zinc-950/60 px-4 py-2 md:px-6 flex flex-wrap items-center justify-between gap-2 text-xs">
+          {activeConversationUnitId ? (
+            <div className="flex items-center gap-2 text-indigo-300">
+              <BookOpen className="w-3.5 h-3.5 shrink-0" />
+              <span>{isAr ? "مرتبط بوحدة:" : "Anchored Unit:"}</span>
+              <Link
+                href={`/roadmap/unit/${activeConversationUnitId}`}
+                className="font-semibold underline underline-offset-2 hover:text-white"
+              >
+                {activeUnitLabel}
+              </Link>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-zinc-400">
+              <BookOpen className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+              <span className="truncate">
+                {isAr ? "ربط جلسة جديدة بوحدة محددة:" : "New Chat Unit Context:"}
+              </span>
+              {unitOptions.length > 0 && (
+                <select
+                  value={selectedUnitId}
+                  onChange={(e) => setSelectedUnitId(e.target.value)}
+                  className="max-w-[230px] rounded-lg border border-white/10 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="">
+                    {isAr ? "عام (بحث ذكي بكل المنهج)" : "Auto RAG (All 80 Units)"}
+                  </option>
+                  {unitOptions.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {isAr ? u.titleAr : u.titleEn}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
+
+          {visibleMessages.length === 0 && selectedUnitMeta && (
+            <button
+              type="button"
+              onClick={() =>
+                submitMessage(
+                  isAr
+                    ? `لخص لي المفاهيم الأساسية وأشهر الأخطاء في وحدة ${selectedUnitMeta.titleAr}`
+                    : `Summarize key concepts and common pitfalls in ${selectedUnitMeta.titleEn}`
+                )
+              }
+              className="text-[11px] text-indigo-300 hover:text-white underline underline-offset-2"
+            >
+              {isAr ? "اطلب ملخص الوحدة الآن" : "Ask for unit overview"}
+            </button>
+          )}
         </div>
 
         {/* Messages Area - Properly bounded flexbox scrolling with data-lenis-prevent */}
@@ -576,7 +922,7 @@ export default function AiMentorPage() {
           data-lenis-prevent
           className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y p-4 md:p-6 space-y-5 [scrollbar-width:thin] [scrollbar-color:rgba(129,140,248,0.45)_transparent]"
         >
-          {messages.filter((m) => m.role !== "System").length > 4 && (
+          {visibleMessages.length > 4 && (
             <div className="flex justify-center">
               <button
                 type="button"
@@ -589,43 +935,103 @@ export default function AiMentorPage() {
             </div>
           )}
 
-          {messages
-            .filter((m) => m.role !== "System")
-            .map((msg, idx) => {
-              const isUser = msg.role === "User";
-              return (
+          {visibleMessages.length === 0 && (
+            <div className="h-full flex flex-col items-center justify-center text-center py-8 space-y-4">
+              <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center">
+                <Sparkles className="w-6 h-6 text-indigo-300" />
+              </div>
+              <div className="space-y-1 max-w-md">
+                <h3 className="text-base font-bold text-white">
+                  {isAr ? "ابدأ بسؤال المعلّم الذكي" : "Ask Your AI Study Mentor Anything"}
+                </h3>
+                <p className="text-xs text-zinc-400">
+                  {isAr
+                    ? "اختر نمط الإجابة بالأعلى (شرح عميق / تلميح / مراجعة) أو اضغط أحد الأسئلة السريعة بالأسفل."
+                    : "Pick a mode above (Study / Explain / Socratic Hint / Revision) or tap a quick starter below."}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {visibleMessages.map((msg, idx) => {
+            const isUser = msg.role === "User";
+            const isLastAssistant = !isUser && idx === lastAssistantIdx && msg.id !== "error-msg";
+            const totalTok = (msg.inputTokens || 0) + (msg.outputTokens || 0);
+            return (
+              <div
+                key={msg.id || idx}
+                className={cn("flex items-start gap-3 max-w-[90%]", isUser ? "ms-auto flex-row-reverse" : "me-auto")}
+              >
                 <div
-                  key={msg.id || idx}
-                  className={cn("flex items-start gap-3 max-w-[88%]", isUser ? "ms-auto flex-row-reverse" : "me-auto")}
+                  className={cn(
+                    "w-8 h-8 rounded-full flex items-center justify-center shrink-0 border",
+                    isUser ? "bg-indigo-600 border-indigo-500" : "bg-zinc-800 border-zinc-700"
+                  )}
                 >
-                  <div
-                    className={cn(
-                      "w-8 h-8 rounded-full flex items-center justify-center shrink-0 border",
-                      isUser ? "bg-indigo-600 border-indigo-500" : "bg-zinc-800 border-zinc-700"
-                    )}
-                  >
-                    {isUser ? <User className="w-4 h-4 text-white" /> : <Bot className="w-4 h-4 text-white" />}
-                  </div>
-                  <div
-                    className={cn(
-                      "p-4 rounded-2xl shadow-sm",
-                      isUser
-                        ? "bg-indigo-600 text-white rounded-be-sm"
-                        : "bg-zinc-900 border border-white/10 text-neutral-200 rounded-bs-sm"
-                    )}
-                  >
-                    <div className={cn("prose prose-invert max-w-none text-sm md:text-base leading-relaxed", isUser ? "prose-p:text-white" : "")}>
-                      {msg.role === "Assistant" ? (
-                        <ReactMarkdown>{msg.content}</ReactMarkdown>
-                      ) : (
-                        <p className="m-0 whitespace-pre-wrap">{msg.content}</p>
-                      )}
-                    </div>
-                  </div>
+                  {isUser ? <User className="w-4 h-4 text-white" /> : <Bot className="w-4 h-4 text-white" />}
                 </div>
-              );
-            })}
-          {isLoading && (
+                <div
+                  className={cn(
+                    "p-4 rounded-2xl shadow-sm",
+                    isUser
+                      ? "bg-indigo-600 text-white rounded-be-sm"
+                      : "bg-zinc-900 border border-white/10 text-neutral-200 rounded-bs-sm space-y-2.5"
+                  )}
+                >
+                  {isUser ? (
+                    <p className="m-0 text-sm md:text-base whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                  ) : (
+                    <>
+                      <AiMarkdown content={msg.content} />
+                      {msg.id !== "error-msg" && (
+                        <div className="pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-[11px] text-zinc-400">
+                          <div className="flex items-center gap-2 font-mono">
+                            <span className="text-indigo-300">{formatModelLabel(msg.modelUsed, isAr)}</span>
+                            {totalTok > 0 && <span className="text-zinc-500">• {totalTok} tok</span>}
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyMessage(msg.id, msg.content)}
+                              className="inline-flex items-center gap-1 hover:text-white transition-colors"
+                            >
+                              {copiedMsgId === msg.id ? (
+                                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
+                              <span>
+                                {copiedMsgId === msg.id
+                                  ? isAr
+                                    ? "تم النسخ"
+                                    : "Copied"
+                                  : isAr
+                                    ? "نسخ الرد"
+                                    : "Copy"}
+                              </span>
+                            </button>
+                            {isLastAssistant && (
+                              <button
+                                type="button"
+                                disabled={isRegenerating || isLoading}
+                                onClick={handleRegenerate}
+                                className="inline-flex items-center gap-1 hover:text-indigo-300 transition-colors disabled:opacity-40"
+                              >
+                                <RotateCw className={cn("w-3.5 h-3.5", isRegenerating && "animate-spin")} />
+                                <span>{isAr ? "إعادة صياغة" : "Regenerate"}</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
+          {(isLoading || isRegenerating) && (
             <div className="flex items-start gap-3 max-w-[85%] me-auto animate-pulse">
               <div className="w-8 h-8 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center shrink-0">
                 <Bot className="w-4 h-4 text-neutral-500" />
@@ -655,7 +1061,7 @@ export default function AiMentorPage() {
             </div>
           )}
 
-          {messages.filter((m) => m.role !== "System").length <= 2 && (
+          {visibleMessages.length <= 2 && (
             <div className="flex items-center gap-2 overflow-x-auto pb-1">
               {QUICK_PROMPTS.map((q, idx) => {
                 const text = isAr ? q.ar : q.en;
@@ -673,19 +1079,30 @@ export default function AiMentorPage() {
             </div>
           )}
 
-          <form onSubmit={handleSend} className="relative flex items-center">
-            <input
-              type="text"
+          <form onSubmit={handleSend} className="relative flex items-end gap-2">
+            <textarea
+              rows={2}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={t.aiPage.placeholder}
-              disabled={isLoading || quotaLimitReached}
-              className="w-full bg-zinc-900 border border-white/10 rounded-full ps-5 pe-14 py-3.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/50 transition-all disabled:opacity-50"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  submitMessage();
+                }
+              }}
+              placeholder={
+                isAr
+                  ? `${t.aiPage.placeholder} (Enter للإرسال، Shift+Enter لسطر جديد)`
+                  : `${t.aiPage.placeholder} (Enter to send, Shift+Enter for newline)`
+              }
+              disabled={isLoading || isRegenerating || quotaLimitReached}
+              maxLength={4000}
+              className="flex-1 resize-none bg-zinc-900 border border-white/10 rounded-2xl ps-4 pe-14 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/50 transition-all disabled:opacity-50 max-h-36"
             />
             <Button
               type="submit"
-              disabled={!input.trim() || isLoading || quotaLimitReached}
-              className="absolute end-1.5 w-9 h-9 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white p-0 flex items-center justify-center disabled:bg-zinc-800 disabled:text-zinc-500 transition-colors"
+              disabled={!input.trim() || isLoading || isRegenerating || quotaLimitReached}
+              className="absolute end-2.5 bottom-2.5 w-9 h-9 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white p-0 flex items-center justify-center disabled:bg-zinc-800 disabled:text-zinc-500 transition-colors"
             >
               <Send className={cn("w-4 h-4", language === "ar" && "rotate-180")} />
             </Button>

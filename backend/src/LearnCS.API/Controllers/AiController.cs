@@ -2,6 +2,7 @@ using LearnCS.Application.Contracts.AI;
 using LearnCS.Application.Contracts.Subscriptions;
 using LearnCS.Application.Features.AI.DTOs;
 using LearnCS.Application.Features.AI.Services;
+using LearnCS.Domain.Platform;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -13,27 +14,56 @@ namespace LearnCS.API.Controllers;
 public class AiController(
     IAiConversationService aiConversationService,
     ILlmProvider? llmProvider = null,
-    ISubscriptionQuotaService? quotaService = null) : ApiControllerBase
+    ISubscriptionQuotaService? quotaService = null,
+    IAiRuntimeManager? aiRuntimeManager = null) : ApiControllerBase
 {
     private bool IsElevated() =>
         User.IsInRole("Admin") || User.IsInRole("SuperAdmin") || User.IsInRole("ContentManager");
 
     /// <summary>
-    /// Returns the active AI provider mode (live LLM vs guided study fallback).
+    /// Returns the active AI provider mode and non-secret layer resilience diagnostics.
     /// </summary>
     [HttpGet("status")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public IActionResult GetProviderStatus()
+    public async Task<IActionResult> GetProviderStatus(CancellationToken cancellationToken)
     {
+        if (aiRuntimeManager != null)
+        {
+            var snap = await aiRuntimeManager.GetSnapshotAsync(cancellationToken);
+            return Ok(new
+            {
+                Provider = snap.IsAnyExternalLayerConfigured ? snap.ActivePipelineSummary : "LearnCS-Knowledge-RAG",
+                IsLiveConfigured = snap.IsAnyExternalLayerConfigured,
+                snap.ActivePipelineSummary,
+                snap.EnableGuidedFallback,
+                Layers = snap.Layers.Select(l => new
+                {
+                    l.LayerNumber,
+                    l.LayerName,
+                    l.Provider,
+                    l.ModelName,
+                    l.Enabled,
+                    l.IsConfigured,
+                    l.Status,
+                    l.CooldownRemainingSeconds,
+                    l.LastLatencyMs
+                })
+            });
+        }
+
         var provider = llmProvider?.ProviderName ?? "GuidedFallback";
         var isLiveConfigured =
             !string.Equals(provider, "NoOp", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(provider, "GuidedFallback", StringComparison.OrdinalIgnoreCase);
+            !string.Equals(provider, "GuidedFallback", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(provider, "LearnCS-Knowledge-RAG", StringComparison.OrdinalIgnoreCase);
 
         return Ok(new
         {
             Provider = provider,
-            IsLiveConfigured = isLiveConfigured
+            IsLiveConfigured = isLiveConfigured,
+            ActivePipelineSummary = provider,
+            EnableGuidedFallback = true,
+            Layers = Array.Empty<object>()
         });
     }
 
@@ -207,7 +237,7 @@ public class AiController(
     }
 
     /// <summary>
-    /// Renames an AI conversation belonging to the authenticated learner.
+    /// Renames or switches mode on an AI conversation belonging to the authenticated learner.
     /// </summary>
     [HttpPatch("conversations/{conversationId:guid}")]
     [ProducesResponseType(typeof(AiConversationSummaryDto), StatusCodes.Status200OK)]
@@ -219,9 +249,53 @@ public class AiController(
         [FromBody] RenameAiConversationRequest request,
         CancellationToken cancellationToken)
     {
-        var result = await aiConversationService.RenameConversationAsync(GetUserId(), conversationId, request?.Title ?? string.Empty, cancellationToken);
+        var result = await aiConversationService.RenameConversationAsync(
+            GetUserId(),
+            conversationId,
+            request?.Title ?? string.Empty,
+            cancellationToken,
+            request?.Mode
+        );
+        return HandleResult(result);
+    }
+
+    /// <summary>
+    /// Regenerates the assistant's latest reply cleanly in an active AI conversation.
+    /// </summary>
+    [HttpPost("conversations/{conversationId:guid}/regenerate")]
+    [ProducesResponseType(typeof(AiMessageDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> RegenerateLastResponse(
+        [FromRoute] Guid conversationId,
+        [FromBody] RegenerateAiMessageRequest? request,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        if (userId != Guid.Empty && quotaService != null)
+        {
+            var quota = await quotaService.GetQuotaStatusAsync(userId, IsElevated(), cancellationToken);
+            var limit = quota.Entitlements.DailyAiMessageLimit;
+            if (limit > 0 && quota.AiMessagesUsedToday >= limit)
+            {
+                return StatusCode(StatusCodes.Status429TooManyRequests, new
+                {
+                    code = "DAILY_AI_QUOTA_REACHED",
+                    message = $"You reached your daily limit of {limit} AI Mentor messages on the {quota.Entitlements.PlanName} plan.",
+                    limit,
+                    used = quota.AiMessagesUsedToday,
+                    planId = quota.Entitlements.PlanId,
+                    nextResetUtc = quota.NextResetUtc
+                });
+            }
+        }
+
+        var result = await aiConversationService.RegenerateLastResponseAsync(userId, conversationId, request?.Mode, cancellationToken);
         return HandleResult(result);
     }
 }
 
-public record RenameAiConversationRequest(string Title);
+public record RenameAiConversationRequest(string? Title, AiMentorMode? Mode = null);
+public record RegenerateAiMessageRequest(AiMentorMode? Mode = null);

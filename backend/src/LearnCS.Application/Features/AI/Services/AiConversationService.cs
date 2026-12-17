@@ -10,9 +10,27 @@ public class AiConversationService(
     IAiConversationRepository aiConversationRepository,
     IUserRepository userRepository,
     ILlmProvider llmProvider,
-    IUnitOfWork unitOfWork) : IAiConversationService
+    IUnitOfWork unitOfWork,
+    ICurriculumKnowledgeService? curriculumKnowledge = null) : IAiConversationService
 {
     private const int MaxMessageLength = 4000;
+
+    private static bool IsGenericSessionTitle(string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return true;
+        var t = title.Trim();
+        return t.EndsWith(" Session", StringComparison.OrdinalIgnoreCase)
+            || t.StartsWith("جلسة ", StringComparison.Ordinal);
+    }
+
+    private static string BuildSmartTitle(string message)
+    {
+        var singleLine = message.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (singleLine.Length <= 52) return singleLine;
+        var cut = singleLine.LastIndexOf(' ', 52);
+        if (cut < 20) cut = 52;
+        return singleLine[..cut].TrimEnd() + "...";
+    }
 
     public async Task<Result<AiConversationDetailsDto>> StartConversationAsync(
         Guid userId,
@@ -30,9 +48,20 @@ public class AiConversationService(
             return Result<AiConversationDetailsDto>.Failure("User account not found.", "USER_NOT_FOUND");
         }
 
-        var title = string.IsNullOrWhiteSpace(request.Title)
-            ? $"{request.Mode} Session"
-            : request.Title.Trim();
+        var initialContent = request.InitialMessage?.Trim();
+        if (!string.IsNullOrWhiteSpace(initialContent) && initialContent.Length > MaxMessageLength)
+        {
+            return Result<AiConversationDetailsDto>.Failure(
+                $"Initial message exceeds maximum allowed length of {MaxMessageLength} characters.",
+                "INVALID_INPUT"
+            );
+        }
+
+        var title = !string.IsNullOrWhiteSpace(initialContent) && IsGenericSessionTitle(request.Title)
+            ? BuildSmartTitle(initialContent)
+            : string.IsNullOrWhiteSpace(request.Title)
+                ? $"{request.Mode} Session"
+                : request.Title.Trim();
 
         var conversation = AiConversation.Create(
             userId,
@@ -54,23 +83,20 @@ public class AiConversationService(
         }
 
         // Process optional initial prompt if supplied
-        if (!string.IsNullOrWhiteSpace(request.InitialMessage))
+        if (!string.IsNullOrWhiteSpace(initialContent))
         {
-            var initialContent = request.InitialMessage.Trim();
-
-            if (initialContent.Length > MaxMessageLength)
-            {
-                return Result<AiConversationDetailsDto>.Failure(
-                    $"Initial message exceeds maximum allowed length of {MaxMessageLength} characters.",
-                    "INVALID_INPUT"
-                );
-            }
-
             var userMsg = AiMessage.Create(conversation.Id, AiMessageRole.User, initialContent);
             aiConversationRepository.AddMessage(userMsg);
             conversation.Messages.Add(userMsg);
 
-            var systemPrompt = BuildSystemPrompt(conversation.Mode, contextNote);
+            var systemPrompt = await BuildGroundedSystemPromptAsync(
+                conversation.Mode,
+                initialContent,
+                contextNote,
+                request.UnitId,
+                request.SessionId,
+                cancellationToken);
+
             var llmMessages = new List<LlmChatMessage>
             {
                 new(LlmRole.User, initialContent)
@@ -79,7 +105,12 @@ public class AiConversationService(
             try
             {
                 var completion = await llmProvider.CompleteAsync(
-                    new LlmCompletionRequest(llmMessages, SystemPrompt: systemPrompt),
+                    new LlmCompletionRequest(
+                        llmMessages,
+                        SystemPrompt: systemPrompt,
+                        MentorMode: conversation.Mode.ToString(),
+                        ActiveUnitId: request.UnitId,
+                        ActiveSessionId: request.SessionId),
                     cancellationToken
                 );
 
@@ -145,19 +176,39 @@ public class AiConversationService(
             return Result<AiMessageDto>.Failure("AI conversation is closed.", "CONVERSATION_CLOSED");
         }
 
-        // Extract persisted curriculum context from any System messages and pass non-System history cleanly
+        // Upgrade default generic title automatically on the first real user prompt
+        if (IsGenericSessionTitle(conversation.Title) && conversation.Messages.All(m => m.Role != AiMessageRole.User))
+        {
+            conversation.UpdateTitle(BuildSmartTitle(content));
+        }
+
+        // Extract persisted curriculum context from System messages and keep sliding window of recent conversation turns
         var orderedMsgs = conversation.Messages.OrderBy(m => m.CreatedAt).ToList();
         var contextNotes = string.Join("\n", orderedMsgs.Where(m => m.Role == AiMessageRole.System).Select(m => m.Content));
+        var (unitId, sessionId) = ExtractUnitAndSessionIds(contextNotes);
 
         var llmMessages = orderedMsgs
             .Where(m => m.Role != AiMessageRole.System)
+            .TakeLast(16)
             .Select(m => new LlmChatMessage(MapToLlmRole(m.Role), m.Content))
             .ToList();
 
         llmMessages.Add(new LlmChatMessage(LlmRole.User, content));
 
-        var systemPrompt = BuildSystemPrompt(conversation.Mode, contextNotes);
-        var llmRequest = new LlmCompletionRequest(llmMessages, SystemPrompt: systemPrompt);
+        var systemPrompt = await BuildGroundedSystemPromptAsync(
+            conversation.Mode,
+            content,
+            contextNotes,
+            unitId,
+            sessionId,
+            cancellationToken);
+
+        var llmRequest = new LlmCompletionRequest(
+            llmMessages,
+            SystemPrompt: systemPrompt,
+            MentorMode: conversation.Mode.ToString(),
+            ActiveUnitId: unitId,
+            ActiveSessionId: sessionId);
 
         LlmCompletionResponse completion;
         try
@@ -281,16 +332,18 @@ public class AiConversationService(
         Guid userId,
         Guid conversationId,
         string title,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        AiMentorMode? mode = null)
     {
         if (userId == Guid.Empty)
         {
             return Result<AiConversationSummaryDto>.Failure("Invalid user identifier context.", "UNAUTHORIZED");
         }
 
-        if (string.IsNullOrWhiteSpace(title))
+        var hasTitle = !string.IsNullOrWhiteSpace(title);
+        if (!hasTitle && !mode.HasValue)
         {
-            return Result<AiConversationSummaryDto>.Failure("Conversation title cannot be empty.", "INVALID_INPUT");
+            return Result<AiConversationSummaryDto>.Failure("Conversation title or mode must be provided.", "INVALID_INPUT");
         }
 
         var conversation = await aiConversationRepository.FindByIdWithMessagesAsync(conversationId, cancellationToken);
@@ -299,10 +352,165 @@ public class AiConversationService(
             return Result<AiConversationSummaryDto>.Failure("AI conversation not found or access denied.", "NOT_FOUND");
         }
 
-        conversation.UpdateTitle(title.Trim().Length > 120 ? title.Trim()[..120] : title.Trim());
+        if (hasTitle)
+        {
+            conversation.UpdateTitle(title.Trim().Length > 120 ? title.Trim()[..120] : title.Trim());
+        }
+        if (mode.HasValue)
+        {
+            conversation.UpdateMode(mode.Value);
+        }
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<AiConversationSummaryDto>.Success(MapToSummaryDto(conversation));
+    }
+
+    public async Task<Result<AiMessageDto>> RegenerateLastResponseAsync(
+        Guid userId,
+        Guid conversationId,
+        AiMentorMode? modeOverride = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (userId == Guid.Empty)
+        {
+            return Result<AiMessageDto>.Failure("Invalid user identifier context.", "UNAUTHORIZED");
+        }
+
+        var conversation = await aiConversationRepository.FindByIdWithMessagesAsync(conversationId, cancellationToken);
+        if (conversation == null || conversation.UserId != userId)
+        {
+            return Result<AiMessageDto>.Failure("AI conversation not found or access denied.", "NOT_FOUND");
+        }
+
+        if (!conversation.IsActive)
+        {
+            return Result<AiMessageDto>.Failure("AI conversation is closed.", "CONVERSATION_CLOSED");
+        }
+
+        var orderedMsgs = conversation.Messages.OrderBy(m => m.CreatedAt).ToList();
+        var lastUserMsg = orderedMsgs.LastOrDefault(m => m.Role == AiMessageRole.User);
+        if (lastUserMsg == null)
+        {
+            return Result<AiMessageDto>.Failure("No user prompt exists in this conversation to regenerate.", "INVALID_INPUT");
+        }
+
+        if (modeOverride.HasValue)
+        {
+            conversation.UpdateMode(modeOverride.Value);
+        }
+
+        // Remove trailing assistant replies after the last user message cleanly
+        var trailingAssistant = orderedMsgs
+            .Where(m => m.Role == AiMessageRole.Assistant && m.CreatedAt >= lastUserMsg.CreatedAt)
+            .ToList();
+        foreach (var oldReply in trailingAssistant)
+        {
+            aiConversationRepository.RemoveMessage(oldReply);
+            conversation.Messages.Remove(oldReply);
+        }
+
+        var remaining = conversation.Messages.OrderBy(m => m.CreatedAt).ToList();
+        var contextNotes = string.Join("\n", remaining.Where(m => m.Role == AiMessageRole.System).Select(m => m.Content));
+        var (unitId, sessionId) = ExtractUnitAndSessionIds(contextNotes);
+
+        var llmMessages = remaining
+            .Where(m => m.Role != AiMessageRole.System)
+            .TakeLast(16)
+            .Select(m => new LlmChatMessage(MapToLlmRole(m.Role), m.Content))
+            .ToList();
+
+        var systemPrompt = await BuildGroundedSystemPromptAsync(
+            conversation.Mode,
+            lastUserMsg.Content,
+            contextNotes,
+            unitId,
+            sessionId,
+            cancellationToken);
+
+        LlmCompletionResponse completion;
+        try
+        {
+            completion = await llmProvider.CompleteAsync(
+                new LlmCompletionRequest(
+                    llmMessages,
+                    SystemPrompt: systemPrompt,
+                    MentorMode: conversation.Mode.ToString(),
+                    ActiveUnitId: unitId,
+                    ActiveSessionId: sessionId),
+                cancellationToken
+            );
+        }
+        catch (Exception ex)
+        {
+            return Result<AiMessageDto>.Failure($"AI provider service error: {ex.Message}", "AI_PROVIDER_ERROR");
+        }
+
+        if (!completion.IsSuccess)
+        {
+            return Result<AiMessageDto>.Failure(completion.ErrorMessage ?? "AI completion failed.", "AI_PROVIDER_ERROR");
+        }
+
+        var newAssistantMsg = AiMessage.Create(
+            conversation.Id,
+            AiMessageRole.Assistant,
+            completion.Content,
+            completion.InputTokens,
+            completion.OutputTokens,
+            completion.ModelUsed
+        );
+
+        aiConversationRepository.AddMessage(newAssistantMsg);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result<AiMessageDto>.Success(MapToMessageDto(newAssistantMsg));
+    }
+
+    private static (string? UnitId, string? SessionId) ExtractUnitAndSessionIds(string? contextNotes)
+    {
+        if (string.IsNullOrWhiteSpace(contextNotes)) return (null, null);
+        string? unitId = null;
+        string? sessionId = null;
+        foreach (var token in contextNotes.Split(['|', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var trimmed = token.Trim();
+            if (trimmed.StartsWith("UnitId:", StringComparison.OrdinalIgnoreCase))
+            {
+                unitId = trimmed["UnitId:".Length..].Trim();
+            }
+            else if (trimmed.StartsWith("SessionId:", StringComparison.OrdinalIgnoreCase))
+            {
+                sessionId = trimmed["SessionId:".Length..].Trim();
+            }
+        }
+        return (unitId, sessionId);
+    }
+
+    private async Task<string> BuildGroundedSystemPromptAsync(
+        AiMentorMode mode,
+        string userQuery,
+        string? contextNote,
+        string? unitId,
+        string? sessionId,
+        CancellationToken cancellationToken)
+    {
+        var basePrompt = BuildSystemPrompt(mode, contextNote);
+        if (curriculumKnowledge == null) return basePrompt;
+
+        try
+        {
+            var ragContext = await curriculumKnowledge.BuildGroundedContextAsync(userQuery, unitId, sessionId, cancellationToken);
+            if (!string.IsNullOrWhiteSpace(ragContext))
+            {
+                return $"{basePrompt}\n\n{ragContext}\nAlways align terminology with LearnCS curriculum units when relevant, and respond in the student's language (Arabic or English).";
+            }
+        }
+        catch
+        {
+            // Keep base prompt intact if RAG lookup hits a transient issue
+        }
+
+        return basePrompt;
     }
 
     private static string? BuildContextNote(string? unitId, string? sessionId, string? unitContext)

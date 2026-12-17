@@ -26,6 +26,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="LearnCS.Application.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Content Include="Seeding\*.json" Condition="Exists('Seeding\curriculum-seed.json')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

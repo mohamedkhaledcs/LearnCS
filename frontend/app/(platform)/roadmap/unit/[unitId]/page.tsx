@@ -1071,6 +1071,18 @@ function SessionBasedView({
               </div>
             </div>
 
+            {/* Context-Aware Session AI Tutor */}
+            {!unit.isSubscriptionLocked && (
+              <UnitAiTutor
+                unitId={unit.id}
+                unitTitle={pickLocalized(unit.title, lang)}
+                sessionId={currentSession.id}
+                sessionTitle={pickLocalized(currentSession.title, lang)}
+                sessionObjectives={sessObjectives}
+                isAr={isAr}
+              />
+            )}
+
             {/* Session Knowledge Check Dock */}
             {currentSession.requiresAssessment && (
               <SessionKnowledgeCheck

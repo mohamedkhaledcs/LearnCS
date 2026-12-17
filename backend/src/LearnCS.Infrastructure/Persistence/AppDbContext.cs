@@ -83,6 +83,7 @@ public class AppDbContext : DbContext
     public DbSet<AiContextSnapshot> AiContextSnapshots => Set<AiContextSnapshot>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<PlatformSetting> PlatformSettings => Set<PlatformSetting>();
 
     // ── Canonical Curriculum & Quiz Persistence ──────────────────────────────
     public DbSet<CurriculumPath> CurriculumPaths => Set<CurriculumPath>();

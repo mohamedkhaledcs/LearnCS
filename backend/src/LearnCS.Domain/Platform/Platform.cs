@@ -48,6 +48,7 @@ public class AiConversation : BaseEntity
 
     public void Close() { IsActive = false; SetUpdated(); }
     public void UpdateTitle(string title) { Title = title; SetUpdated(); }
+    public void UpdateMode(AiMentorMode mode) { Mode = mode; SetUpdated(); }
 }
 
 /// <summary>
@@ -143,4 +144,31 @@ public class AuditLog : BaseEntity
             EntityId = entityId, Details = details,
             OldValuesJson = oldValues, NewValuesJson = newValues, IpAddress = ip
         };
+}
+
+/// <summary>
+/// Runtime platform configuration persisted as JSON (e.g. Multi-layer AI provider chain, billing toggles).
+/// </summary>
+public class PlatformSetting : BaseEntity
+{
+    public string SettingKey { get; private set; } = string.Empty;
+    public string ValueJson { get; private set; } = "{}";
+    public Guid? UpdatedByUserId { get; private set; }
+
+    private PlatformSetting() { }
+
+    public static PlatformSetting Create(string key, string valueJson, Guid? updatedByUserId = null)
+        => new PlatformSetting
+        {
+            SettingKey = key.Trim().ToLowerInvariant(),
+            ValueJson = valueJson,
+            UpdatedByUserId = updatedByUserId
+        };
+
+    public void UpdateValue(string valueJson, Guid? updatedByUserId = null)
+    {
+        ValueJson = valueJson;
+        UpdatedByUserId = updatedByUserId;
+        SetUpdated();
+    }
 }

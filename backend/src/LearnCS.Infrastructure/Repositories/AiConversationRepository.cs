@@ -40,6 +40,9 @@ internal sealed class AiConversationRepository(AppDbContext db) : IAiConversatio
     public void AddMessage(AiMessage message)
         => db.AiMessages.Add(message);
 
+    public void RemoveMessage(AiMessage message)
+        => db.AiMessages.Remove(message);
+
     public void AddSnapshot(AiContextSnapshot snapshot)
         => db.AiContextSnapshots.Add(snapshot);
 }

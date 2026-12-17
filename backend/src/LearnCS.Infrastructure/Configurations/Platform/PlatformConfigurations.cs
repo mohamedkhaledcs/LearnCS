@@ -103,3 +103,19 @@ public class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
         builder.HasIndex(a => a.CreatedAt).HasDatabaseName("ix_audit_logs_created_at");
     }
 }
+
+public class PlatformSettingConfiguration : IEntityTypeConfiguration<PlatformSetting>
+{
+    public void Configure(EntityTypeBuilder<PlatformSetting> builder)
+    {
+        builder.ToTable("platform_settings", "platform");
+        builder.HasKey(s => s.Id);
+        builder.Property(s => s.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(s => s.SettingKey).HasColumnName("setting_key").HasMaxLength(120).IsRequired();
+        builder.Property(s => s.ValueJson).HasColumnName("value_json").IsRequired();
+        builder.Property(s => s.UpdatedByUserId).HasColumnName("updated_by_user_id");
+        builder.Property(s => s.CreatedAt).HasColumnName("created_at");
+        builder.Property(s => s.UpdatedAt).HasColumnName("updated_at");
+        builder.HasIndex(s => s.SettingKey).IsUnique().HasDatabaseName("ux_platform_settings_key");
+    }
+}

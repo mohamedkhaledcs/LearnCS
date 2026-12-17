@@ -264,4 +264,86 @@ public class AiConversationServiceTests
         Assert.Contains("unit-binary-search-foundations", capturedRequest.SystemPrompt);
         Assert.Equal(3, startResult.Value!.Messages.Count); // System context + User + Assistant
     }
+
+    [Fact]
+    public async Task StartConversation_GenericTitleWithInitialPrompt_GeneratesSmartTitle()
+    {
+        var userId = Guid.NewGuid();
+        var user = User.Create("learner1", "learner1@example.com", "hash");
+        _userRepoMock.Setup(r => r.FindByIdAsync(userId, It.IsAny<CancellationToken>())).ReturnsAsync(user);
+
+        _llmProviderMock
+            .Setup(l => l.CompleteAsync(It.IsAny<LlmCompletionRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LlmCompletionResponse("BFS explores level by level using a queue.", "L4:learncs-knowledge-rag", 0, 0, true));
+
+        var request = new StartAiConversationRequest(
+            AiMentorMode.Explain,
+            "Explain Session",
+            InitialMessage: "Compare BFS vs DFS shortest path behavior"
+        );
+
+        var res = await _sut.StartConversationAsync(userId, request);
+
+        Assert.True(res.IsSuccess);
+        Assert.Equal("Compare BFS vs DFS shortest path behavior", res.Value!.Title);
+    }
+
+    [Fact]
+    public async Task RegenerateLastResponse_ValidOwner_ReplacesAssistantMessageAndUpdatesMode()
+    {
+        var userId = Guid.NewGuid();
+        var conversationId = Guid.NewGuid();
+        var convo = AiConversation.Create(userId, AiMentorMode.Study, "Trees");
+        typeof(AiConversation).GetProperty("Id")!.SetValue(convo, conversationId);
+
+        var userMsg = AiMessage.Create(conversationId, AiMessageRole.User, "What is BST invariant?");
+        var oldReply = AiMessage.Create(conversationId, AiMessageRole.Assistant, "Old incomplete reply", 0, 0, "L4:learncs-knowledge-rag");
+        convo.Messages.Add(userMsg);
+        convo.Messages.Add(oldReply);
+
+        _aiRepoMock.Setup(r => r.FindByIdWithMessagesAsync(conversationId, It.IsAny<CancellationToken>())).ReturnsAsync(convo);
+        _llmProviderMock
+            .Setup(l => l.CompleteAsync(It.IsAny<LlmCompletionRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LlmCompletionResponse("Hint: check left < root < right recursively.", "L4:learncs-knowledge-rag", 0, 0, true));
+
+        var res = await _sut.RegenerateLastResponseAsync(userId, conversationId, AiMentorMode.Hint);
+
+        Assert.True(res.IsSuccess);
+        Assert.Contains("left < root < right", res.Value!.Content);
+        Assert.Equal(AiMentorMode.Hint, convo.Mode);
+        _aiRepoMock.Verify(r => r.RemoveMessage(oldReply), Times.Once);
+        _aiRepoMock.Verify(r => r.AddMessage(It.Is<AiMessage>(m => m.Role == AiMessageRole.Assistant)), Times.Once);
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task SendMessage_WithCurriculumKnowledge_InjectsRagContextBlockIntoSystemPrompt()
+    {
+        var ragMock = new Mock<ICurriculumKnowledgeService>();
+        ragMock.Setup(k => k.BuildGroundedContextAsync("Explain Deadlock", "unit-os-deadlocks", null, It.IsAny<CancellationToken>()))
+               .ReturnsAsync("[CURRICULUM_KNOWLEDGE_BASE]\n- Unit: Deadlocks & Coffman Conditions [/roadmap/unit/unit-os-deadlocks]");
+
+        var sut = new AiConversationService(_aiRepoMock.Object, _userRepoMock.Object, _llmProviderMock.Object, _unitOfWorkMock.Object, ragMock.Object);
+
+        var userId = Guid.NewGuid();
+        var conversationId = Guid.NewGuid();
+        var convo = AiConversation.Create(userId, AiMentorMode.Explain, "OS Deadlocks");
+        convo.Messages.Add(AiMessage.Create(conversationId, AiMessageRole.System, "UnitId: unit-os-deadlocks"));
+        _aiRepoMock.Setup(r => r.FindByIdWithMessagesAsync(conversationId, It.IsAny<CancellationToken>())).ReturnsAsync(convo);
+
+        LlmCompletionRequest? sent = null;
+        _llmProviderMock
+            .Setup(l => l.CompleteAsync(It.IsAny<LlmCompletionRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<LlmCompletionRequest, CancellationToken>((r, _) => sent = r)
+            .ReturnsAsync(new LlmCompletionResponse("Coffman holds 4 necessary conditions.", "L1:gemini/gemini-2.5-flash", 40, 25, true));
+
+        var res = await sut.SendMessageAsync(userId, conversationId, new SendAiMessageRequest("Explain Deadlock"));
+
+        Assert.True(res.IsSuccess);
+        Assert.NotNull(sent);
+        Assert.Contains("[CURRICULUM_KNOWLEDGE_BASE]", sent!.SystemPrompt);
+        Assert.Contains("/roadmap/unit/unit-os-deadlocks", sent.SystemPrompt);
+        Assert.Equal("Explain", sent.MentorMode);
+        Assert.Equal("unit-os-deadlocks", sent.ActiveUnitId);
+    }
 }

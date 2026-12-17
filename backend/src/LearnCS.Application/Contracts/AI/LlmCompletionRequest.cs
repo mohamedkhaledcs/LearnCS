@@ -8,5 +8,8 @@ public record LlmCompletionRequest(
     string? SystemPrompt = null,
     double Temperature = 0.7,
     int MaxTokens = 1000,
-    string? ModelOverride = null
+    string? ModelOverride = null,
+    string? MentorMode = null,
+    string? ActiveUnitId = null,
+    string? ActiveSessionId = null
 );

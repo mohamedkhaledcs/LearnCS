@@ -48,7 +48,27 @@ public class AiOptions
     public string? FallbackEndpoint { get; set; }
 
     /// <summary>
-    /// Layer 3 Curriculum-Grounded Fallback ensuring the AI Mentor never crashes if live APIs are unreachable or unconfigured.
+    /// Layer 3 Tertiary / Local Provider (e.g. "ollama", "lmstudio", "groq", "claude", "gemini").
+    /// </summary>
+    public string? TertiaryProvider { get; set; }
+
+    /// <summary>
+    /// Layer 3 Tertiary model name (e.g. "qwen2.5-coder:7b", "llama3.1").
+    /// </summary>
+    public string? TertiaryModelName { get; set; }
+
+    /// <summary>
+    /// Layer 3 API key (optional for local Ollama / LM Studio).
+    /// </summary>
+    public string? TertiaryApiKey { get; set; }
+
+    /// <summary>
+    /// Layer 3 custom HTTP endpoint.
+    /// </summary>
+    public string? TertiaryEndpoint { get; set; }
+
+    /// <summary>
+    /// Layer 4 Curriculum-Grounded RAG Knowledge Engine fallback ensuring zero downtime.
     /// </summary>
     public bool EnableGuidedFallback { get; set; } = true;
 

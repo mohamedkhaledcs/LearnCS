@@ -14,5 +14,6 @@ public interface IAiConversationRepository
     void AddConversation(AiConversation conversation);
     void RemoveConversation(AiConversation conversation);
     void AddMessage(AiMessage message);
+    void RemoveMessage(AiMessage message);
     void AddSnapshot(AiContextSnapshot snapshot);
 }

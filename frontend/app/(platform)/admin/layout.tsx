@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth/auth-context";
-import { Shield, Users, BookOpen, CreditCard, LayoutDashboard, ArrowLeft, Loader2, Lock } from "lucide-react";
+import { Shield, Users, BookOpen, CreditCard, LayoutDashboard, ArrowLeft, Loader2, Lock, Bot } from "lucide-react";
 import { cn } from "@/lib/utils/utils";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -50,6 +50,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { name: "Users & Accounts", href: "/admin/users", icon: Users, allow: isAdminOrOwner },
     { name: "Curriculum Graph", href: "/admin/curriculum", icon: BookOpen, allow: canAccessPortal },
     { name: "Subscriptions & Promos", href: "/admin/subscriptions", icon: CreditCard, allow: isAdminOrOwner },
+    { name: "AI Pipeline & Keys", href: "/admin/ai", icon: Bot, allow: isAdminOrOwner },
   ];
   const adminTabs = allTabs.filter((t) => t.allow);
 
