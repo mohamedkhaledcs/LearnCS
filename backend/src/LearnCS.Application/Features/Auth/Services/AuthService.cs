@@ -89,6 +89,10 @@ public class AuthService(
         // 8. Commit persistence unit of work
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
+        var displayName = request.FirstName is { Length: > 0 }
+            ? (request.LastName is { Length: > 0 } ? $"{request.FirstName.Trim()} {request.LastName.Trim()}" : request.FirstName.Trim())
+            : null;
+
         // 9. Build safe DTO
         var userDto = new UserDto(
             user.Id,
@@ -96,7 +100,8 @@ public class AuthService(
             user.Email,
             user.AccountStatus.ToString(),
             user.EmailVerified,
-            roles
+            roles,
+            displayName
         );
 
         return Result<AuthResponse>.Success(new AuthResponse(
@@ -178,6 +183,8 @@ public class AuthService(
         // 8. Save changes
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
+        var profile = await userProfileRepository.GetByUserIdAsync(userWithRoles.Id, trackForUpdate: false, cancellationToken);
+
         // 9. Build response payload
         var userDto = new UserDto(
             user.Id,
@@ -185,7 +192,8 @@ public class AuthService(
             user.Email,
             user.AccountStatus.ToString(),
             user.EmailVerified,
-            roleNames
+            roleNames,
+            profile?.DisplayName
         );
 
         return Result<AuthResponse>.Success(new AuthResponse(
@@ -249,13 +257,16 @@ public class AuthService(
         // 7. Save changes
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
+        var profile = await userProfileRepository.GetByUserIdAsync(userWithRoles.Id, trackForUpdate: false, cancellationToken);
+
         var userDto = new UserDto(
             userWithRoles.Id,
             userWithRoles.Username,
             userWithRoles.Email,
             userWithRoles.AccountStatus.ToString(),
             userWithRoles.EmailVerified,
-            roleNames
+            roleNames,
+            profile?.DisplayName
         );
 
         return Result<AuthResponse>.Success(new AuthResponse(

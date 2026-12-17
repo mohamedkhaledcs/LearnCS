@@ -41,13 +41,20 @@ public class UsersController(IProfileService profileService) : ApiControllerBase
         {
             roles.Add("User");
         }
+
+        var profileResult = await profileService.GetMyProfileAsync(userId, cancellationToken);
+        var displayName = profileResult is { IsSuccess: true, Value: not null }
+            ? profileResult.Value.DisplayName
+            : null;
+
         var userDto = new UserDto(
             user.Id,
             user.Username,
             user.Email,
             user.AccountStatus.ToString(),
             user.EmailVerified,
-            roles
+            roles,
+            displayName
         );
 
         return Ok(userDto);

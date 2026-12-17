@@ -297,6 +297,28 @@ export default function RoadmapPage() {
     );
   };
 
+  const filterCounts = useMemo(() => {
+    const areaObj = TRACK_AREAS.find((a) => a.id === selectedArea);
+    const seen = new Map<string, RoadmapUnitDto>();
+    for (const p of paths) {
+      if (selectedArea !== "all" && areaObj && !areaObj.pathIds.includes(p.id)) continue;
+      for (const m of p.modules) {
+        for (const u of m.units) {
+          if (!seen.has(u.id)) seen.set(u.id, u);
+        }
+      }
+    }
+    const list = Array.from(seen.values());
+    return {
+      all: list.length,
+      unlocked: list.filter((u) => u.isUnlocked).length,
+      completed: list.filter((u) => u.status === "completed").length,
+      labs: list.filter((u) => Boolean(u.interactiveModuleIds && u.interactiveModuleIds.length > 0)).length
+    };
+  }, [paths, selectedArea]);
+
+  const isFilterActive = statusFilter !== "all" || searchQuery.trim().length > 0;
+
   const filteredPaths = useMemo(() => {
     const areaObj = TRACK_AREAS.find((a) => a.id === selectedArea);
     const q = searchQuery.trim().toLowerCase();
@@ -434,10 +456,10 @@ export default function RoadmapPage() {
           <div className="flex flex-wrap items-center gap-2">
             {(
               [
-                { id: "all", en: "All Units", ar: "كل الوحدات" },
-                { id: "unlocked", en: "Unlocked", ar: "المتاحة الآن" },
-                { id: "completed", en: "Completed", ar: "المكتملة" },
-                { id: "labs", en: "Interactive Labs", ar: "بها مختبر تفاعلي" }
+                { id: "all", en: `All Units (${filterCounts.all})`, ar: `كل الوحدات (${filterCounts.all})` },
+                { id: "unlocked", en: `Unlocked (${filterCounts.unlocked})`, ar: `المتاحة الآن (${filterCounts.unlocked})` },
+                { id: "completed", en: `Completed (${filterCounts.completed})`, ar: `المكتملة (${filterCounts.completed})` },
+                { id: "labs", en: `Interactive Labs (${filterCounts.labs})`, ar: `بها مختبر تفاعلي (${filterCounts.labs})` }
               ] as const
             ).map((f) => (
               <button
@@ -478,7 +500,7 @@ export default function RoadmapPage() {
       {/* Paths Accordion List */}
       <div className="space-y-5">
         {filteredPaths.map((p) => {
-          const isExpanded = Boolean(expandedPaths[p.id]);
+          const isExpanded = isFilterActive || Boolean(expandedPaths[p.id]);
           const catLabel = CATEGORY_LABELS[p.category] || { en: p.category, ar: p.category };
           const areaBadge = getAreaForPath(p.id);
           const prereqNames = resolvePrereqNames(p.prerequisites);
@@ -718,12 +740,33 @@ export default function RoadmapPage() {
             </Card>
           );
         })}
+        {filteredPaths.length === 0 && (
+          <div className="rounded-2xl border border-white/10 bg-card/45 p-8 text-center space-y-3">
+            <p className="text-sm text-zinc-300">
+              {isAr
+                ? "لا توجد وحدات مطابقة لهذا الفلتر حالياً في هذا القسم."
+                : "No curriculum units match the selected filter in this area yet."}
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setStatusFilter("all");
+                setSearchQuery("");
+              }}
+            >
+              {isAr ? "إظهار كل الوحدات" : "Reset Filters"}
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Curriculum Architecture Tree Overview Modal */}
       {showTreeModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md overflow-y-auto p-4 sm:p-6 animate-in fade-in duration-150"
+          data-lenis-prevent
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md overflow-y-auto overscroll-contain touch-pan-y p-4 sm:p-6 animate-in fade-in duration-150"
           onClick={() => setShowTreeModal(false)}
         >
           <div className="flex min-h-full items-center justify-center">

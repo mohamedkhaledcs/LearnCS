@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { CountryCityFields } from "@/components/platform/country-city-fields";
 import { apiClient, getApiErrorMessage } from "@/lib/api/client";
+import { useAuth } from "@/lib/auth/auth-context";
 import { useI18n } from "@/lib/i18n/i18n-context";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,7 +15,8 @@ import {
   User,
   Globe,
   Shield,
-  Settings2
+  Settings2,
+  Mail
 } from "lucide-react";
 
 interface UserProfileDto {
@@ -46,12 +49,14 @@ function extractApiError(err: any, fallback: string): string {
 
 export default function SettingsPage() {
   const { language: lang, setLanguage: setLang } = useI18n();
+  const { refreshUser } = useAuth();
   const isAr = lang === "ar";
 
   // Profile fields matching backend UpdateProfileRequest exactly
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
   const [bio, setBio] = useState("");
   const [country, setCountry] = useState("");
   const [city, setCity] = useState("");
@@ -89,6 +94,7 @@ export default function SettingsPage() {
         setFirstName(p.firstName || "");
         setLastName(p.lastName || "");
         setDisplayName(p.displayName || "");
+        setEmail(p.email || "");
         setBio(p.bio || "");
         setCountry(p.country || "");
         setCity(p.city || "");
@@ -148,6 +154,7 @@ export default function SettingsPage() {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         displayName: displayName.trim() || null,
+        email: email.trim() || null,
         bio: bio.trim() || null,
         country: country.trim() || null,
         city: city.trim() || null,
@@ -157,14 +164,18 @@ export default function SettingsPage() {
       setFirstName(res.data.firstName);
       setLastName(res.data.lastName);
       setDisplayName(res.data.displayName || "");
+      setEmail(res.data.email || "");
       setBio(res.data.bio || "");
       setCountry(res.data.country || "");
       setCity(res.data.city || "");
       setTimezone(res.data.timezone || "");
       setWebsite(res.data.website || "");
+      await refreshUser();
       setStatusMsg({
         type: "success",
-        text: isAr ? "تم حفظ بيانات الملف الشخصي في قاعدة البيانات بنجاح." : "Profile details saved successfully."
+        text: isAr
+          ? "تم حفظ بيانات الملف الشخصي والبريد الإلكتروني ومزامنتها عبر المنصة بنجاح."
+          : "Profile details and email saved and synced across the platform."
       });
     } catch (err: any) {
       setStatusMsg({
@@ -329,54 +340,50 @@ export default function SettingsPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">{isAr ? "الاسم الظاهر" : "Display Name"}</label>
+                <label className="text-sm font-medium">{isAr ? "الاسم الظاهر (Display Name)" : "Display Name"}</label>
                 <Input
                   name="displayName"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder={isAr ? "الاسم المختار للعرض" : "Optional display name"}
+                  placeholder={isAr ? "يظهر في الترحيب بالداشبورد" : "Shown in Dashboard welcome greeting"}
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">{isAr ? "الموقع الإلكتروني" : "Website"}</label>
+                <label className="text-sm font-medium flex items-center gap-1.5">
+                  <Mail className="h-3.5 w-3.5 text-zinc-400" />
+                  {isAr ? "البريد الإلكتروني" : "Email Address"}
+                </label>
                 <Input
-                  name="website"
-                  value={website}
-                  onChange={(e) => setWebsite(e.target.value)}
-                  placeholder="https://github.com/username"
+                  type="email"
+                  name="email"
+                  dir="ltr"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@example.com"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium">{isAr ? "الدولة" : "Country"}</label>
-                <Input
-                  name="country"
-                  value={country}
-                  onChange={(e) => setCountry(e.target.value)}
-                  placeholder={isAr ? "مثال: مصر" : "Country"}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium">{isAr ? "المدينة" : "City"}</label>
-                <Input
-                  name="city"
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  placeholder={isAr ? "مثال: القاهرة" : "City"}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium">{isAr ? "المنطقة الزمنية" : "Timezone"}</label>
-                <Input
-                  name="timezone"
-                  value={timezone}
-                  onChange={(e) => setTimezone(e.target.value)}
-                  placeholder="Africa/Cairo"
-                />
-              </div>
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">{isAr ? "الموقع الإلكتروني" : "Website"}</label>
+              <Input
+                name="website"
+                dir="ltr"
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
+                placeholder="https://github.com/username"
+              />
             </div>
+
+            <CountryCityFields
+              country={country}
+              city={city}
+              timezone={timezone}
+              onCountryChange={setCountry}
+              onCityChange={setCity}
+              onTimezoneChange={setTimezone}
+              isAr={isAr}
+            />
 
             <div className="space-y-1.5">
               <label className="text-sm font-medium">{isAr ? "نبذة تعريفية" : "Bio"}</label>

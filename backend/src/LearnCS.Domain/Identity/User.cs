@@ -77,6 +77,12 @@ public class User : SoftDeletableEntity
         SetUpdated();
     }
 
+    public void UpdateEmail(string newEmail)
+    {
+        Email = newEmail.Trim().ToLowerInvariant();
+        SetUpdated();
+    }
+
     public void ClearLockout()
     {
         FailedLoginAttempts = 0;

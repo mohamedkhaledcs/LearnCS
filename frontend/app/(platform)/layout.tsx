@@ -3,7 +3,9 @@ import { Sidebar } from "@/components/platform/sidebar";
 import { AuthGuard } from "@/components/providers/auth-guard";
 
 export const metadata: Metadata = {
-  title: "Platform | LearnCS",
+  title: {
+    absolute: "LearnCS | Platform",
+  },
   description: "LearnCS Learning Platform",
 };
 

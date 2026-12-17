@@ -9,5 +9,6 @@ public record UserDto(
     string Email,
     string AccountStatus,
     bool EmailVerified,
-    IReadOnlyList<string> Roles
+    IReadOnlyList<string> Roles,
+    string? DisplayName = null
 );

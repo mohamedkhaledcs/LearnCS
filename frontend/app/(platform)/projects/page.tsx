@@ -415,17 +415,19 @@ export default function ProjectsPage() {
       {/* Selected Project Workspace Drawer */}
       {selectedSlug && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md overflow-y-auto p-4 sm:p-6 animate-in fade-in duration-150"
+          data-lenis-prevent
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md overflow-y-auto overscroll-contain touch-pan-y p-3 sm:p-6 animate-in fade-in duration-150"
           onClick={closeProjectWorkspace}
         >
           <div className="min-h-full flex items-center justify-center">
             <Card
+              data-lenis-prevent
               onClick={(e) => e.stopPropagation()}
               role="dialog"
               aria-modal="true"
-              className="w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden rounded-3xl border border-indigo-400/30 bg-neutral-950/95 shadow-[0_32px_90px_rgba(0,0,0,0.85)]"
+              className="w-full max-w-3xl max-h-[88dvh] flex flex-col overflow-hidden rounded-3xl border border-indigo-400/30 bg-neutral-950/95 shadow-[0_32px_90px_rgba(0,0,0,0.85)]"
             >
-              <CardHeader className="shrink-0 border-b border-white/10 bg-neutral-950/95 backdrop-blur-xl px-6 py-5">
+              <CardHeader className="shrink-0 border-b border-white/10 bg-neutral-950/95 backdrop-blur-xl px-5 py-4 sm:px-6">
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
                     <Badge variant="outline" className="mb-2 text-xs bg-indigo-500/10 border-indigo-400/25 text-indigo-300">
@@ -446,7 +448,10 @@ export default function ProjectsPage() {
                 </div>
               </CardHeader>
 
-              <CardContent className="flex-1 min-h-0 overflow-y-auto p-6 space-y-6 [scrollbar-width:thin] [scrollbar-color:rgba(99,102,241,0.35)_transparent]">
+              <CardContent
+                data-lenis-prevent
+                className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-5 sm:p-6 pb-8 space-y-6 [scrollbar-width:thin] [scrollbar-color:rgba(129,140,248,0.45)_transparent]"
+              >
                 {detailsLoading ? (
                   <div className="py-12 flex justify-center">
                     <Loader2 className="h-7 w-7 animate-spin text-indigo-400" />

@@ -33,14 +33,16 @@ export function AchievementModal({ achievement, onClose }: AchievementModalProps
 
   return (
     <div
-      className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-md overflow-y-auto p-4 sm:p-6 animate-in fade-in duration-150"
+      data-lenis-prevent
+      className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-md overflow-y-auto overscroll-contain touch-pan-y p-4 sm:p-6 animate-in fade-in duration-150"
       onClick={onClose}
     >
       <div className="flex min-h-full items-center justify-center">
         <div
+          data-lenis-prevent
           onClick={(e) => e.stopPropagation()}
           className={cn(
-            "relative w-full max-w-md max-h-[88vh] overflow-y-auto bg-neutral-950/95 border rounded-3xl shadow-2xl flex flex-col p-6 sm:p-7 animate-in fade-in zoom-in-95 duration-200",
+            "relative w-full max-w-md max-h-[88dvh] overflow-y-auto overscroll-contain touch-pan-y bg-neutral-950/95 border rounded-3xl shadow-2xl flex flex-col p-6 sm:p-7 animate-in fade-in zoom-in-95 duration-200 [scrollbar-width:thin]",
             achievement.earned
               ? "border-indigo-500/35 shadow-[0_24px_80px_rgba(99,102,241,0.2)]"
               : "border-white/10"

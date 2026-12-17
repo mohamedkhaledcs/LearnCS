@@ -13,5 +13,6 @@ public record UpdateProfileRequest(
     string? City = null,
     string? Timezone = null,
     string? Website = null,
-    DateOnly? DateOfBirth = null
+    DateOnly? DateOfBirth = null,
+    string? Email = null
 );

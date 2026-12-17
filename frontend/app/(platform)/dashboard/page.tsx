@@ -268,7 +268,9 @@ export default function DashboardPage() {
           </div>
 
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            {isAr ? `أهلاً بعودتك، ${user?.username || "متعلم"}` : `Welcome back, ${user?.username || "Learner"}`}
+            {isAr
+              ? `أهلاً بعودتك، ${user?.displayName || user?.username || "متعلم"}`
+              : `Welcome back, ${user?.displayName || user?.username || "Learner"}`}
           </h1>
         </div>
 

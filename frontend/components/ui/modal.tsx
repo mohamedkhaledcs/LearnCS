@@ -40,16 +40,18 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto p-4 sm:p-6 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150"
+      data-lenis-prevent
+      className="fixed inset-0 z-50 overflow-y-auto overscroll-contain touch-pan-y p-4 sm:p-6 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150"
       onClick={onClose}
     >
       <div className="min-h-full flex items-center justify-center">
         <div
+          data-lenis-prevent
           role="dialog"
           aria-modal="true"
           onClick={(e) => e.stopPropagation()}
           className={cn(
-            "relative z-50 flex flex-col w-full max-w-lg max-h-[88vh] overflow-hidden rounded-2xl border border-white/15 bg-neutral-950 shadow-2xl animate-in fade-in-90 zoom-in-95",
+            "relative z-50 flex flex-col w-full max-w-lg max-h-[88dvh] overflow-hidden rounded-2xl border border-white/15 bg-neutral-950 shadow-2xl animate-in fade-in-90 zoom-in-95",
             className
           )}
         >
@@ -60,7 +62,10 @@ export function Modal({
             </div>
           )}
 
-          <div className="flex-1 min-h-0 overflow-y-auto p-6">
+          <div
+            data-lenis-prevent
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-6 [scrollbar-width:thin]"
+          >
             {children}
           </div>
 

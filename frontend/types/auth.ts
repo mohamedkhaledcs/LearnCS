@@ -5,6 +5,7 @@ export interface UserDto {
   accountStatus: string;
   emailVerified: boolean;
   roles: string[];
+  displayName?: string | null;
 }
 
 export interface AuthResponse {

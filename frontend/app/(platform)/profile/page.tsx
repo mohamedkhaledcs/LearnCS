@@ -3,8 +3,12 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiClient, getApiErrorMessage } from "@/lib/api/client";
+import { useAuth } from "@/lib/auth/auth-context";
 import { useI18n } from "@/lib/i18n/i18n-context";
 import { pickLocalized } from "@/lib/i18n/platform-labels";
+import { CountryCityFields } from "@/components/platform/country-city-fields";
+import { Modal } from "@/components/ui/modal";
+import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,7 +24,11 @@ import {
   Settings,
   Loader2,
   MapPin,
-  Globe
+  Globe,
+  Pencil,
+  Mail,
+  CheckCircle2,
+  AlertCircle
 } from "lucide-react";
 
 interface UserMeDto {
@@ -87,6 +95,7 @@ interface AchievementItem {
 
 export default function ProfilePage() {
   const { language: lang } = useI18n();
+  const { refreshUser } = useAuth();
   const isAr = lang === "ar";
 
   const [me, setMe] = useState<UserMeDto | null>(null);
@@ -97,6 +106,75 @@ export default function ProfilePage() {
   const [achievements, setAchievements] = useState<AchievementItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editFeedback, setEditFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
+  const [country, setCountry] = useState("");
+  const [city, setCity] = useState("");
+  const [timezone, setTimezone] = useState("");
+  const [website, setWebsite] = useState("");
+  const [bio, setBio] = useState("");
+
+  const openEditModal = () => {
+    setFirstName(profile?.firstName || "");
+    setLastName(profile?.lastName || "");
+    setDisplayName(profile?.displayName || "");
+    setEmail(profile?.email || me?.email || "");
+    setCountry(profile?.country || "");
+    setCity(profile?.city || "");
+    setTimezone(profile?.timezone || "");
+    setWebsite(profile?.website || "");
+    setBio(profile?.bio || "");
+    setEditFeedback(null);
+    setEditOpen(true);
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingEdit) return;
+    if (!firstName.trim() || !lastName.trim()) {
+      setEditFeedback({
+        type: "err",
+        text: isAr ? "الاسم الأول واسم العائلة مطلوبان." : "First and last name are required."
+      });
+      return;
+    }
+    setSavingEdit(true);
+    setEditFeedback(null);
+    try {
+      const res = await apiClient.put<UserProfileResponse>("/api/users/me/profile", {
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        displayName: displayName.trim() || null,
+        email: email.trim() || null,
+        bio: bio.trim() || null,
+        country: country.trim() || null,
+        city: city.trim() || null,
+        timezone: timezone.trim() || null,
+        website: website.trim() || null
+      });
+      setProfile(res.data);
+      setMe((prev) => (prev ? { ...prev, email: res.data.email } : prev));
+      await refreshUser();
+      setEditFeedback({
+        type: "ok",
+        text: isAr ? "تم تحديث الملف والبريد ومزامنة الاسم في المنصة بنجاح." : "Profile and email updated & synced across the platform."
+      });
+      setTimeout(() => setEditOpen(false), 650);
+    } catch (err: any) {
+      setEditFeedback({
+        type: "err",
+        text: getApiErrorMessage(err, isAr ? "تعذر حفظ التغييرات." : "Could not save profile changes.")
+      });
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -210,12 +288,22 @@ export default function ProfilePage() {
             </div>
           </div>
 
-          <Button asChild variant="outline" className="border-white/15 bg-white/5 hover:bg-white/10 text-white shrink-0">
-            <Link href="/settings">
-              <Settings className="h-4 w-4 me-2" />
-              {isAr ? "تعديل الملف الشخصي" : "Edit Profile & Settings"}
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              onClick={openEditModal}
+              className="bg-indigo-600 hover:bg-indigo-500 text-white"
+            >
+              <Pencil className="h-4 w-4 me-2" />
+              {isAr ? "تعديل البيانات والبريد" : "Edit Name & Email"}
+            </Button>
+            <Button asChild variant="outline" className="border-white/15 bg-white/5 hover:bg-white/10 text-white">
+              <Link href="/settings">
+                <Settings className="h-4 w-4 me-2" />
+                {isAr ? "الإعدادات المتقدمة" : "Settings"}
+              </Link>
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
@@ -334,6 +422,102 @@ export default function ProfilePage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Inline Edit Profile & Email Modal */}
+      <Modal
+        isOpen={editOpen}
+        onClose={() => setEditOpen(false)}
+        title={isAr ? "تعديل بيانات الحساب والبريد" : "Edit Profile & Email"}
+        description={
+          isAr
+            ? "يتم تحديث الاسم الظاهر في الترحيب بالداشبورد والبريد الإلكتروني مباشرة عبر المنصة."
+            : "Your Display Name and Email sync immediately across Welcome back, Sidebar, and Account."
+        }
+        className="max-w-2xl"
+      >
+        <form onSubmit={handleSaveProfile} className="space-y-4" dir={isAr ? "rtl" : "ltr"}>
+          {editFeedback && (
+            <div
+              className={`flex items-center gap-2 rounded-xl border p-3 text-xs ${
+                editFeedback.type === "ok"
+                  ? "border-emerald-500/40 bg-emerald-950/25 text-emerald-200"
+                  : "border-rose-500/40 bg-rose-950/25 text-rose-200"
+              }`}
+            >
+              {editFeedback.type === "ok" ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              ) : (
+                <AlertCircle className="h-4 w-4 shrink-0" />
+              )}
+              <span>{editFeedback.text}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">{isAr ? "الاسم الأول *" : "First Name *"}</label>
+              <Input value={firstName} onChange={(e) => setFirstName(e.target.value)} required />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">{isAr ? "اسم العائلة *" : "Last Name *"}</label>
+              <Input value={lastName} onChange={(e) => setLastName(e.target.value)} required />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">{isAr ? "الاسم الظاهر (Display Name)" : "Display Name"}</label>
+              <Input
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder={isAr ? "يظهر في Welcome back" : "Shown in Dashboard greeting"}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium flex items-center gap-1.5">
+                <Mail className="h-3.5 w-3.5 text-zinc-400" />
+                {isAr ? "البريد الإلكتروني" : "Email Address"}
+              </label>
+              <Input type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </div>
+          </div>
+
+          <CountryCityFields
+            country={country}
+            city={city}
+            timezone={timezone}
+            onCountryChange={setCountry}
+            onCityChange={setCity}
+            onTimezoneChange={setTimezone}
+            isAr={isAr}
+          />
+
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium">{isAr ? "الموقع الإلكتروني" : "Website"}</label>
+            <Input dir="ltr" value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://github.com/username" />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium">{isAr ? "نبذة تعريفية" : "Bio"}</label>
+            <textarea
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+              rows={3}
+              className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>
+              {isAr ? "إلغاء" : "Cancel"}
+            </Button>
+            <Button type="submit" disabled={savingEdit} className="bg-indigo-600 hover:bg-indigo-500 text-white">
+              {savingEdit && <Loader2 className="h-4 w-4 me-2 animate-spin" />}
+              {isAr ? "حفظ التعديلات" : "Save Changes"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

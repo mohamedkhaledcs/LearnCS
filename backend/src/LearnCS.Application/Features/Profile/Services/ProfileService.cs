@@ -58,6 +58,26 @@ public class ProfileService(
             return Result<UserProfileDto>.Failure("User account not found.", "USER_NOT_FOUND");
         }
 
+        if (!string.IsNullOrWhiteSpace(request.Email))
+        {
+            var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+            if (!System.Net.Mail.MailAddress.TryCreate(normalizedEmail, out _))
+            {
+                return Result<UserProfileDto>.Failure("Please enter a valid email address.", "INVALID_EMAIL");
+            }
+
+            if (!string.Equals(normalizedEmail, user.Email, StringComparison.OrdinalIgnoreCase))
+            {
+                if (await userRepository.ExistsByEmailAsync(normalizedEmail, cancellationToken))
+                {
+                    return Result<UserProfileDto>.Failure("Email is already in use by another account.", "EMAIL_ALREADY_EXISTS");
+                }
+
+                user.UpdateEmail(normalizedEmail);
+                userRepository.Update(user);
+            }
+        }
+
         var profile = await userProfileRepository.GetByUserIdAsync(userId, trackForUpdate: true, cancellationToken);
         if (profile == null)
         {

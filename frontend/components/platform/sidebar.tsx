@@ -156,17 +156,20 @@ export function Sidebar() {
         </div>
       </div>
 
-      {/* Scrollable Middle Navigation */}
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 md:p-4 space-y-5 [scrollbar-width:thin] [scrollbar-color:rgba(99,102,241,0.35)_transparent]">
-        <nav className="space-y-5">
+      {/* Scrollable Middle Navigation (Mouse wheel + Mobile Touch friendly) */}
+      <div
+        data-lenis-prevent
+        className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y px-3 py-3 pb-6 space-y-4 [scrollbar-width:thin] [scrollbar-color:rgba(129,140,248,0.55)_rgba(255,255,255,0.03)]"
+      >
+        <nav className="space-y-4">
           {navGroups.map((group) => (
-            <div key={group.label} className="space-y-1.5">
+            <div key={group.label} className="space-y-1">
               {!collapsed && (
                 <div className="px-3 text-[10px] font-semibold uppercase tracking-widest text-neutral-500">
                   {group.label}
                 </div>
               )}
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 {group.items.map((item) => {
                   const active = isRouteActive(item.href);
                   return (
@@ -202,14 +205,14 @@ export function Sidebar() {
       </div>
 
       {/* Footer Actions */}
-      <div className="shrink-0 p-3.5 border-t border-white/10 space-y-1 bg-neutral-950/75 backdrop-blur-md">
+      <div className="shrink-0 p-3 pb-5 md:pb-3.5 border-t border-white/10 space-y-0.5 bg-neutral-950/85 backdrop-blur-md">
         {!collapsed && user && (
-          <div className="mb-2 px-3 py-2 rounded-xl bg-white/[0.03] border border-white/5 flex items-center gap-2.5">
+          <div className="mb-1.5 px-3 py-1.5 rounded-xl bg-white/[0.03] border border-white/5 flex items-center gap-2.5">
             <div className="h-7 w-7 rounded-full bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-xs font-bold text-indigo-300 shrink-0">
-              {(user.username || "L").slice(0, 1).toUpperCase()}
+              {(user.displayName || user.username || "L").slice(0, 1).toUpperCase()}
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-white truncate">{user.username}</p>
+              <p className="text-xs font-semibold text-white truncate">{user.displayName || user.username}</p>
               <p className="text-[10px] text-neutral-400 truncate">{user.roles?.[0] || "Learner"}</p>
             </div>
           </div>
@@ -219,8 +222,8 @@ export function Sidebar() {
           href="/settings"
           title={collapsed ? t.nav.settings : undefined}
           className={cn(
-            "flex w-full items-center gap-3 rounded-xl text-sm font-medium text-neutral-400 hover:bg-white/5 hover:text-white transition-all border border-transparent group",
-            collapsed ? "justify-center p-2.5" : "px-3.5 py-2",
+            "flex w-full items-center gap-3 rounded-lg text-sm font-medium text-neutral-400 hover:bg-white/5 hover:text-white transition-all border border-transparent group",
+            collapsed ? "justify-center p-2" : "px-3 py-1.5",
             pathname === "/settings" ? "bg-indigo-600/15 text-indigo-300 border-indigo-500/30" : ""
           )}
         >
@@ -233,8 +236,8 @@ export function Sidebar() {
           onClick={toggleLanguage}
           title={collapsed ? (language === "en" ? "Switch to Arabic [L]" : "Switch to English [L]") : undefined}
           className={cn(
-            "flex w-full items-center gap-3 rounded-xl text-sm font-medium text-neutral-300 hover:bg-white/5 hover:text-white transition-all border border-transparent group",
-            collapsed ? "justify-center p-2.5" : "px-3.5 py-2"
+            "flex w-full items-center gap-3 rounded-lg text-sm font-medium text-neutral-300 hover:bg-white/5 hover:text-white transition-all border border-transparent group",
+            collapsed ? "justify-center p-2" : "px-3 py-1.5"
           )}
         >
           <Languages className="w-4 h-4 shrink-0 text-indigo-400" />
@@ -251,8 +254,8 @@ export function Sidebar() {
           onClick={handleLogout}
           title={collapsed ? t.nav.logout : undefined}
           className={cn(
-            "flex w-full items-center gap-3 rounded-xl text-sm font-medium text-red-400/85 hover:bg-red-500/10 hover:text-red-300 transition-all border border-transparent",
-            collapsed ? "justify-center p-2.5" : "px-3.5 py-2"
+            "flex w-full items-center gap-3 rounded-lg text-sm font-medium text-red-400/85 hover:bg-red-500/10 hover:text-red-300 transition-all border border-transparent",
+            collapsed ? "justify-center p-2" : "px-3 py-1.5"
           )}
         >
           <LogOut className="w-4 h-4 shrink-0" />
@@ -305,7 +308,10 @@ export function Sidebar() {
             className="fixed inset-0 bg-black/75 backdrop-blur-sm"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 w-72 max-w-[85vw] h-full border-e border-white/10 bg-neutral-950 shadow-2xl">
+          <aside
+            data-lenis-prevent
+            className="relative z-10 w-72 max-w-[85vw] h-[100dvh] flex flex-col overflow-hidden border-e border-white/10 bg-neutral-950 shadow-2xl"
+          >
             {renderNavBody(false)}
           </aside>
         </div>
@@ -313,8 +319,9 @@ export function Sidebar() {
 
       {/* Desktop Sticky Glass Sidebar */}
       <aside
+        data-lenis-prevent
         className={cn(
-          "hidden md:flex flex-col flex-shrink-0 sticky top-0 h-screen border-e border-white/10 bg-neutral-950/80 backdrop-blur-xl transition-all duration-300 z-30",
+          "hidden md:flex flex-col flex-shrink-0 sticky top-0 h-screen max-h-screen overflow-hidden border-e border-white/10 bg-neutral-950/90 backdrop-blur-xl transition-all duration-300 z-30",
           isCollapsed ? "w-20" : "w-64"
         )}
       >

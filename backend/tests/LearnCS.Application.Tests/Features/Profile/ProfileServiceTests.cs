@@ -214,4 +214,57 @@ public class ProfileServiceTests
         Assert.DoesNotContain("IsActive", properties);
         Assert.DoesNotContain("IsDeleted", properties);
     }
+
+    [Fact]
+    public async Task UpdateMyProfileAsync_NewUniqueEmail_UpdatesUserEmail()
+    {
+        var userId = Guid.NewGuid();
+        var user = User.Create("john_doe", "old@example.com", "hashed_password");
+        var profile = UserProfile.Create(userId, "John", "Doe");
+
+        _userRepoMock.Setup(r => r.FindByIdAsync(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(user);
+        _userRepoMock.Setup(r => r.ExistsByEmailAsync("new@example.com", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        _profileRepoMock.Setup(r => r.GetByUserIdAsync(userId, true, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(profile);
+
+        var result = await _sut.UpdateMyProfileAsync(userId, new UpdateProfileRequest("John", "Doe", "Johnny", Email: "NEW@example.com"));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("new@example.com", result.Value!.Email);
+        _userRepoMock.Verify(r => r.Update(user), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateMyProfileAsync_DuplicateEmail_ReturnsEmailExistsFailure()
+    {
+        var userId = Guid.NewGuid();
+        var user = User.Create("john_doe", "old@example.com", "hashed_password");
+
+        _userRepoMock.Setup(r => r.FindByIdAsync(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(user);
+        _userRepoMock.Setup(r => r.ExistsByEmailAsync("taken@example.com", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var result = await _sut.UpdateMyProfileAsync(userId, new UpdateProfileRequest("John", "Doe", Email: "taken@example.com"));
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("EMAIL_ALREADY_EXISTS", result.ErrorCode);
+    }
+
+    [Fact]
+    public async Task UpdateMyProfileAsync_InvalidEmail_ReturnsInvalidEmailFailure()
+    {
+        var userId = Guid.NewGuid();
+        var user = User.Create("john_doe", "old@example.com", "hashed_password");
+
+        _userRepoMock.Setup(r => r.FindByIdAsync(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(user);
+
+        var result = await _sut.UpdateMyProfileAsync(userId, new UpdateProfileRequest("John", "Doe", Email: "not-an-email"));
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("INVALID_EMAIL", result.ErrorCode);
+    }
 }

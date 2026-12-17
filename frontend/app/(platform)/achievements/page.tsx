@@ -264,15 +264,17 @@ export default function AchievementsPage() {
       {/* Achievement Detail Modal (Scrollable + Click-Outside Dismiss) */}
       {selectedAch && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md overflow-y-auto p-4 sm:p-6 animate-in fade-in duration-150"
+          data-lenis-prevent
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md overflow-y-auto overscroll-contain touch-pan-y p-4 sm:p-6 animate-in fade-in duration-150"
           onClick={() => setSelectedAch(null)}
         >
           <div className="min-h-full flex items-center justify-center">
             <div
+              data-lenis-prevent
               role="dialog"
               aria-modal="true"
               onClick={(e) => e.stopPropagation()}
-              className={`relative w-full max-w-md max-h-[88vh] flex flex-col overflow-hidden rounded-3xl border shadow-[0_32px_90px_rgba(0,0,0,0.85)] bg-neutral-950/95 ${
+              className={`relative w-full max-w-md max-h-[88dvh] flex flex-col overflow-hidden rounded-3xl border shadow-[0_32px_90px_rgba(0,0,0,0.85)] bg-neutral-950/95 ${
                 selectedAch.unlocked ? "border-amber-400/40" : "border-white/15"
               }`}
             >
@@ -293,7 +295,10 @@ export default function AchievementsPage() {
                 </button>
               </div>
 
-              <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-5 text-center [scrollbar-width:thin]">
+              <div
+                data-lenis-prevent
+                className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-6 space-y-5 text-center [scrollbar-width:thin]"
+              >
                 <div
                   className={`mx-auto h-20 w-20 rounded-3xl flex items-center justify-center border shadow-xl ${
                     selectedAch.unlocked
