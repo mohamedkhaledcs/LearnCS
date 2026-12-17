@@ -79,7 +79,7 @@ export const CONCEPT_DOMAINS: Record<string, string> = {
   "concept-networking": "Networking",
   "concept-net-security": "Networking",
 
-  // Software Engineering, System Analysis & System Design
+  // Software Engineering, System Design & QA
   "concept-software-engineering": "Software Engineering",
   "concept-se-sdlc": "Software Engineering",
   "concept-se-requirements": "Software Engineering",
@@ -87,10 +87,10 @@ export const CONCEPT_DOMAINS: Record<string, string> = {
   "concept-se-srs": "Software Engineering",
   "concept-se-uml": "Software Engineering",
   "concept-se-architecture": "Software Engineering",
-  "concept-system-design": "Software Engineering",
-  "concept-system-design-distributed": "Software Engineering",
+  "concept-system-design": "System Design",
+  "concept-system-design-distributed": "System Design",
   "concept-se-agile": "Software Engineering",
-  "concept-se-qa": "Software Engineering",
+  "concept-se-qa": "Software Testing & QA",
   "concept-se-git": "Software Engineering",
   "concept-se-cicd": "Software Engineering",
   "concept-se-maintenance": "Software Engineering",
@@ -101,6 +101,10 @@ export const CONCEPT_DOMAINS: Record<string, string> = {
 };
 
 const existingSoftwareEngineering = EXISTING_CONCEPTS_PART2["concept-software-engineering"];
+const extractedTestingUnit = existingSoftwareEngineering.units.find(
+  (u) => u.id === "unit-se-testing-methodologies"
+);
+const existingSeQa = NEW_SE_CONCEPTS["concept-se-qa"];
 
 export const CONCEPTS: Record<string, CanonicalConcept> = {
   ...EXISTING_CONCEPTS_PART1,
@@ -108,9 +112,16 @@ export const CONCEPTS: Record<string, CanonicalConcept> = {
   ...NEW_SYSTEMS_CONCEPTS,
   "concept-software-engineering": {
     ...existingSoftwareEngineering,
-    units: [SE_FUNDAMENTALS_UNIT, ...existingSoftwareEngineering.units]
+    units: [
+      SE_FUNDAMENTALS_UNIT,
+      ...existingSoftwareEngineering.units.filter((u) => u.id !== "unit-se-testing-methodologies")
+    ]
   },
   ...NEW_SE_CONCEPTS,
+  "concept-se-qa": {
+    ...existingSeQa,
+    units: extractedTestingUnit ? [extractedTestingUnit, ...existingSeQa.units] : existingSeQa.units
+  },
   ...NEW_SD_PM_CONCEPTS
 };
 

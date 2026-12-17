@@ -12,6 +12,8 @@ export const PATH_CATEGORIES: Record<string, string> = {
   "operating-systems": "Systems & Engineering",
   "computer-networking": "Systems & Engineering",
   "software-engineering": "Systems & Engineering",
+  "system-design": "Systems & Engineering",
+  "software-testing-qa": "Systems & Engineering",
   "project-management": "Systems & Engineering"
 };
 
@@ -928,16 +930,100 @@ export const LEARNING_PATHS: Record<string, LearningPath> = {
   "software-engineering": {
     "id": "software-engineering",
     "title": {
-      "en": "Software Engineering & System Design",
-      "ar": "هندسة البرمجيات وتصميم الأنظمة"
+      "en": "Software Engineering & Clean Architecture",
+      "ar": "هندسة البرمجيات والمعمارية النظيفة"
     },
     "description": {
-      "en": "Learn disciplined software engineering: SDLC, requirements & SRS, UML modeling, clean architecture, SOLID, System Design, Agile, testing, QA, Git, CI/CD, and maintenance.",
-      "ar": "تعلّم هندسة البرمجيات الاحترافية: دورة الحياة والمتطلبات وUML والمعمارية النظيفة وتصميم الأنظمة وAgile والاختبارات وضمان الجودة وGit وCI/CD والصيانة."
+      "en": "Learn disciplined software engineering: SDLC, requirements & IEEE SRS, UML modeling, Clean/Hexagonal architecture, SOLID, Git workflows, CI/CD, and software evolution.",
+      "ar": "تعلّم هندسة البرمجيات الاحترافية: دورة الحياة والمتطلبات ووثيقة SRS، والنمذجة بـ UML، والمعمارية النظيفة، ومبادئ SOLID، وإدارة Git وCI/CD والصيانة."
     },
     "targetAudience": {
-      "en": "Full-stack engineers, tech leads, and architects delivering reliable production software",
-      "ar": "مهندسو البرمجيات وقادة الفرق ومصممو الأنظمة"
+      "en": "Full-stack engineers, tech leads, and architects building maintainable production systems",
+      "ar": "مهندسو البرمجيات وقادة الفرق التقنية لبناء تطبيقات نظيفة وقابلة للصيانة"
+    },
+    "prerequisites": [
+      {
+        "enforcement": "hard_lock",
+        "logicalOperator": "all",
+        "conditions": [
+          {
+            "type": "path",
+            "targetId": "programming-fundamentals"
+          }
+        ]
+      }
+    ],
+    "recommendedNextPaths": [
+      "system-design",
+      "software-testing-qa",
+      "project-management"
+    ],
+    "modules": [
+      {
+        "id": "module-se-lifecycle-requirements",
+        "title": {
+          "en": "SE Foundations, SDLC & Requirements Engineering",
+          "ar": "أسس هندسة البرمجيات ودورة الحياة والمتطلبات"
+        },
+        "description": {
+          "en": "Software engineering craft, Waterfall/V-Model/Iterative lifecycles, requirements elicitation, system analysis, and IEEE SRS specification.",
+          "ar": "مبادئ الهندسة البرمجية ونماذج SDLC وهندسة وتحليل المتطلبات ووثيقة SRS."
+        },
+        "units": [
+          { "unitId": "unit-se-fundamentals" },
+          { "unitId": "unit-se-sdlc" },
+          { "unitId": "unit-se-requirements" },
+          { "unitId": "unit-se-system-analysis" },
+          { "unitId": "unit-se-srs" }
+        ]
+      },
+      {
+        "id": "module-se-architecture-design",
+        "title": {
+          "en": "UML Modeling, Clean Architecture & SOLID",
+          "ar": "النمذجة بـ UML والمعمارية النظيفة ومبادئ SOLID"
+        },
+        "description": {
+          "en": "UML Class/Sequence/State diagrams, Clean/Hexagonal architectural patterns, and shared SOLID & Design Patterns.",
+          "ar": "مخططات UML وأنماط المعمارية النظيفة والسداسية ومبادئ SOLID المشتركة وأنماط التصميم."
+        },
+        "units": [
+          { "unitId": "unit-se-uml-modeling" },
+          { "unitId": "unit-se-architecture" },
+          { "unitId": "unit-se-design-principles" }
+        ]
+      },
+      {
+        "id": "module-se-delivery-evolution",
+        "title": {
+          "en": "Version Control, CI/CD & Software Evolution",
+          "ar": "التحكم بالإصدارات وCI/CD والصيانة والتطور"
+        },
+        "description": {
+          "en": "Git DAG & team branching workflows, automated CI/CD pipelines, deployment safety, refactoring, and production observability.",
+          "ar": "نظام Git والتفريع والدمج وخطوط CI/CD والنشر الآمن وصيانة البرمجيات."
+        },
+        "units": [
+          { "unitId": "unit-se-version-control" },
+          { "unitId": "unit-se-cicd-deployment" },
+          { "unitId": "unit-se-maintenance-evolution" }
+        ]
+      }
+    ]
+  },
+  "system-design": {
+    "id": "system-design",
+    "title": {
+      "en": "System Design & Distributed Architecture",
+      "ar": "تصميم الأنظمة والمعمارية الموزعة"
+    },
+    "description": {
+      "en": "Dedicated deep dive into high-throughput architecture: horizontal stateless scaling, L4/L7 load balancing, CDN/cache stampede protection, consistent hashing, database sharding, CAP/PACELC, Raft consensus, and event outbox reliability.",
+      "ar": "مسار مستقل ومتكامل لتصميم الأنظمة الكبرى: التوسع الأفقي عديم الحالة، موازنات L4/L7، الكاش وحمايته من الانهيار، التجزئة المتسقة، تقسيم قواعد البيانات، نظريات CAP/PACELC، إجماع Raft، وطوابير الأحداث."
+    },
+    "targetAudience": {
+      "en": "Backend, platform, and senior engineers designing high-scale distributed systems",
+      "ar": "مهندسو الخوادم والنظم الموزعة وبناء المنصات عالية التوسع"
     },
     "prerequisites": [
       {
@@ -956,71 +1042,92 @@ export const LEARNING_PATHS: Record<string, LearningPath> = {
     ],
     "modules": [
       {
-        "id": "module-se-lifecycle-requirements",
+        "id": "module-sd-core-scalability",
         "title": {
-          "en": "SE Foundations, SDLC & Requirements",
-          "ar": "أسس هندسة البرمجيات ودورة الحياة والمتطلبات"
+          "en": "Scalability Foundations, Load Balancing & Caching",
+          "ar": "أسس التوسع وموازنات الحمل وطبقات الكاش"
         },
         "description": {
-          "en": "Software engineering craft, Waterfall/V-Model/Iterative lifecycles, requirements elicitation, and IEEE SRS specification.",
-          "ar": "مبادئ الهندسة البرمجية ونماذج SDLC وهندسة المتطلبات ووثيقة SRS."
+          "en": "Stateless horizontal scaling, L4/L7 proxies, CDN invalidation, stampede defense, DB sharding, CAP theorem, and classic design case studies.",
+          "ar": "التوسع الأفقي وموازنات L4/L7 وCDN وحماية الكاش وتقسيم القواعد ونظرية CAP ودراسات تصميم أنظمة."
         },
         "units": [
-          { "unitId": "unit-se-fundamentals" },
-          { "unitId": "unit-se-sdlc" },
-          { "unitId": "unit-se-requirements" },
-          { "unitId": "unit-se-system-analysis" },
-          { "unitId": "unit-se-srs" }
+          { "unitId": "unit-system-design" }
         ]
       },
       {
-        "id": "module-se-architecture-design",
+        "id": "module-sd-distributed-systems",
         "title": {
-          "en": "UML, Software Architecture & System Design",
-          "ar": "النمذجة بـ UML والمعمارية وتصميم الأنظمة"
+          "en": "Distributed Consensus, Quorums & Async Reliability",
+          "ar": "الإجماع الموزع والنصاب والموثوقية غير المتزامنة"
         },
         "description": {
-          "en": "UML diagrams, architectural patterns, shared SOLID/Design Patterns, and distributed scalability case studies.",
-          "ar": "مخططات UML وأنماط المعمارية ومبادئ SOLID المشتركة وتصميم الأنظمة الموزعة."
+          "en": "Consistent vnode rings, PACELC tradeoffs, Raft split-brain prevention, quorum math R+W>N, Transactional Outbox, backpressure & SLO observability.",
+          "ar": "حلقات العقد الافتراضية، موازنة PACELC، إجماع Raft، نصاب القراءة والكتابة، نمط Outbox، والمراقبة الإنتاجية."
         },
         "units": [
-          { "unitId": "unit-se-uml-modeling" },
-          { "unitId": "unit-se-architecture" },
-          { "unitId": "unit-se-design-principles" },
-          { "unitId": "unit-system-design" },
           { "unitId": "unit-system-design-distributed" }
         ]
-      },
+      }
+    ]
+  },
+  "software-testing-qa": {
+    "id": "software-testing-qa",
+    "title": {
+      "en": "Software Testing & Quality Assurance (QA)",
+      "ar": "اختبار البرمجيات وضمان الجودة QA"
+    },
+    "description": {
+      "en": "Dedicated mastery track for automated testing and quality engineering: Testing Pyramid, Black-Box BVA & White-Box coverage, TDD & Test Doubles, peer reviews, SAST/DAST gates, and SRE Error Budgets.",
+      "ar": "مسار مستقل ومتعمق لاختبار البرمجيات وهندسة الجودة: هرم الاختبارات، اختبار الحدود والصندوق الأسود والأبيض، TDD والبدائل الوهمية، مراجعة الكود، وفحوصات الأمان وميزانية الأخطاء."
+    },
+    "targetAudience": {
+      "en": "QA engineers, SDETs, and software developers committed to rock-solid releases",
+      "ar": "مهندسو ضمان الجودة والمطورون الباحثون عن إصدارات مستقرة خالية من الأعطال"
+    },
+    "prerequisites": [
       {
-        "id": "module-se-agile-testing-qa",
+        "enforcement": "recommended",
+        "logicalOperator": "all",
+        "conditions": [
+          {
+            "type": "path",
+            "targetId": "programming-fundamentals"
+          }
+        ]
+      }
+    ],
+    "recommendedNextPaths": [
+      "software-engineering",
+      "project-management"
+    ],
+    "modules": [
+      {
+        "id": "module-qa-testing-strategies",
         "title": {
-          "en": "Agile & Scrum, Software Testing & QA",
-          "ar": "المنهجيات الرشيقة والاختبارات وضمان الجودة"
+          "en": "Testing Pyramid, Black/White-Box & TDD Craft",
+          "ar": "هرم الاختبارات، الصندوق الأسود والأبيض، ومنهجية TDD"
         },
         "description": {
-          "en": "Scrum ceremonies & Kanban flow, Testing Pyramid & TDD, code reviews, static analysis, and quality assurance.",
-          "ar": "إطار Scrum وKanban وهرم الاختبارات والتطوير الموجه بالاختبار ومراجعة الشيفرة وضمان الجودة."
+          "en": "Unit/Integration/E2E balance, Equivalence & Boundary Value Analysis, branch coverage, Red-Green-Refactor TDD, and safe Test Doubles.",
+          "ar": "توازن اختبارات الوحدة والتكامل والواجهة، تحليل الحدود وتكافؤ المدخلات، وتقنيات TDD وبدائل الاختبار."
         },
         "units": [
-          { "unitId": "unit-se-agile-scrum" },
-          { "unitId": "unit-se-testing-methodologies" },
-          { "unitId": "unit-se-quality-assurance" }
+          { "unitId": "unit-se-testing-methodologies" }
         ]
       },
       {
-        "id": "module-se-delivery-evolution",
+        "id": "module-qa-governance-metrics",
         "title": {
-          "en": "Version Control, CI/CD & Maintenance",
-          "ar": "التحكم بالإصدارات والتكامل المستمر والصيانة"
+          "en": "Quality Assurance, Code Reviews & SRE Error Budgets",
+          "ar": "ضمان الجودة الوقائي ومراجعة الشيفرة ومؤشرات الإنتاج"
         },
         "description": {
-          "en": "Git DAG & team branching workflows, automated CI/CD pipelines, deployment strategies, refactoring, and maintenance.",
-          "ar": "نظام Git والتفريع والدمج وخطوط CI/CD والنشر الآمن وصيانة البرمجيات."
+          "en": "Proactive QA vs QC, focused PR reviews, SAST/DAST static and dynamic scanning, Defect Escape Rate, MTTD/MTTR, and release readiness.",
+          "ar": "الفرق بين QA وQC، مراجعة طلبات الدمج، الفحص الساكن والحي للأمان، ونسبة تسرب الأخطاء ومؤشرات التعافي."
         },
         "units": [
-          { "unitId": "unit-se-version-control" },
-          { "unitId": "unit-se-cicd-deployment" },
-          { "unitId": "unit-se-maintenance-evolution" }
+          { "unitId": "unit-se-quality-assurance" }
         ]
       }
     ]

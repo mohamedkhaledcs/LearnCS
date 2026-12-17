@@ -90,32 +90,52 @@ type StatusFilter = "all" | "unlocked" | "completed" | "labs";
 const TRACK_AREAS: TrackAreaGroup[] = [
   {
     id: "all",
-    label: { en: "All 5 Areas (12 Paths)", ar: "جميع المجالات (12 مساراً)" },
+    label: { en: "All Areas (14 Paths)", ar: "جميع المجالات (14 مساراً)" },
     pathIds: []
   },
   {
     id: "foundations",
-    label: { en: "1. Foundations & Architecture", ar: "1. التأسيس والمعمارية" },
+    label: { en: "Foundations & Architecture", ar: "التأسيس والمعمارية" },
     pathIds: ["pre-programming", "programming-fundamentals"]
   },
   {
     id: "cs-core",
-    label: { en: "2. CS Core", ar: "2. جوهر علوم الحاسوب" },
+    label: { en: "CS Core & Math", ar: "جوهر علوم الحاسوب والرياضيات" },
     pathIds: ["object-oriented-programming", "discrete-mathematics", "data-structures"]
   },
   {
     id: "problem-solving",
-    label: { en: "3. Problem Solving & CP", ar: "3. حل المشكلات والتنافسية" },
+    label: { en: "Algorithms & CP", ar: "الخوارزميات والتنافسية" },
     pathIds: ["algorithms", "competitive-programming"]
   },
   {
-    id: "systems-se",
-    label: { en: "4. OS, Networking, SE & PM", ar: "4. النظم والشبكات وهندسة وإدارة البرمجيات" },
-    pathIds: ["operating-systems", "computer-networking", "software-engineering", "project-management"]
+    id: "systems-net",
+    label: { en: "OS & Networking", ar: "النظم والشبكات" },
+    pathIds: ["operating-systems", "computer-networking"]
+  },
+  {
+    id: "software-eng",
+    label: { en: "Software Engineering", ar: "هندسة البرمجيات" },
+    pathIds: ["software-engineering"]
+  },
+  {
+    id: "system-design",
+    label: { en: "System Design", ar: "تصميم الأنظمة" },
+    pathIds: ["system-design"]
+  },
+  {
+    id: "testing-qa",
+    label: { en: "Testing & QA", ar: "الاختبار وضمان الجودة" },
+    pathIds: ["software-testing-qa"]
+  },
+  {
+    id: "project-mgmt",
+    label: { en: "Project Management", ar: "إدارة المشاريع" },
+    pathIds: ["project-management"]
   },
   {
     id: "data-db",
-    label: { en: "5. Data & Databases", ar: "5. البيانات وقواعد البيانات" },
+    label: { en: "Data & Databases", ar: "البيانات وقواعد البيانات" },
     pathIds: ["databases"]
   }
 ];
@@ -398,7 +418,7 @@ export default function RoadmapPage() {
             <p className="text-sm text-slate-300 leading-relaxed">
               {isAr
                 ? `منهج متكامل يضم ${uniqueStats.totalConcepts} مفهوماً و${uniqueStats.totalSections} قسماً تعليمياً و${uniqueStats.sharedUnits} وحدات مشتركة باحتساب تقدم موحد تلقائياً.`
-                : `Structured across 5 thematic areas spanning ${uniqueStats.totalConcepts} concepts, ${uniqueStats.totalSections} sections, and ${uniqueStats.sharedUnits} cross-path shared units with unified mastery credit.`}
+                : `Structured across ${TRACK_AREAS.length - 1} dedicated track areas spanning ${uniqueStats.totalConcepts} concepts, ${uniqueStats.totalSections} sections, and ${uniqueStats.sharedUnits} cross-path shared units with unified mastery credit.`}
             </p>
           </div>
 

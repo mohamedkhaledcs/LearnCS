@@ -26,6 +26,8 @@ import { MemoryHeapVisualizer } from "./memory-heap-visualizer";
 import { SystemDesignVisualizer } from "./system-design-visualizer";
 import { SystemAnalysisVisualizer } from "./system-analysis-visualizer";
 import { GitWorkflowVisualizer } from "./git-workflow-visualizer";
+import { PmSchedulerVisualizer } from "./pm-scheduler-visualizer";
+import { TestingQaVisualizer } from "./testing-qa-visualizer";
 import { BrainCircuit } from "lucide-react";
 
 interface InteractiveRegistryProps {
@@ -61,7 +63,9 @@ const RECOGNIZED_MODULES = new Set([
   "memory-heap-visualizer",
   "system-design-visualizer",
   "system-analysis-visualizer",
-  "git-workflow-visualizer"
+  "git-workflow-visualizer",
+  "pm-scheduler-visualizer",
+  "testing-qa-visualizer"
 ]);
 
 const UNIT_TO_VISUALIZER: Record<string, string> = {
@@ -118,7 +122,13 @@ const UNIT_TO_VISUALIZER: Record<string, string> = {
   "unit-se-system-analysis": "system-analysis-visualizer",
   "unit-se-requirements": "system-analysis-visualizer",
   "unit-se-srs": "system-analysis-visualizer",
-  "unit-pm-initiation-scope": "system-analysis-visualizer",
+  "unit-pm-initiation-scope": "pm-scheduler-visualizer",
+  "unit-pm-estimation-scheduling": "pm-scheduler-visualizer",
+  "unit-pm-kanban-metrics": "pm-scheduler-visualizer",
+  "unit-pm-risk-stakeholders": "pm-scheduler-visualizer",
+  "unit-se-agile-scrum": "pm-scheduler-visualizer",
+  "unit-se-testing-methodologies": "testing-qa-visualizer",
+  "unit-se-quality-assurance": "testing-qa-visualizer",
   "unit-se-version-control": "git-workflow-visualizer",
   "unit-se-cicd-deployment": "git-workflow-visualizer"
 };
@@ -193,6 +203,10 @@ export function InteractiveRegistry({
       return <SystemAnalysisVisualizer />;
     case "git-workflow-visualizer":
       return <GitWorkflowVisualizer />;
+    case "pm-scheduler-visualizer":
+      return <PmSchedulerVisualizer />;
+    case "testing-qa-visualizer":
+      return <TestingQaVisualizer />;
     default:
       return (
         <div className="p-8 rounded-3xl bg-neutral-900/70 border border-white/10 text-center shadow-xl">

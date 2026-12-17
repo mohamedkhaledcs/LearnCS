@@ -296,7 +296,8 @@ export const EXTRA_REFS_BY_UNIT: Record<string, ExternalReference[]> = {
     REF("Refactoring Guru: Observer Design Pattern", "https://refactoring.guru/design-patterns/observer", "article", "Refactoring Guru", "Design Patterns", "Event-driven publish/subscribe decoupling cleanly explained.", "فصل المكونات باستخدام نمط Observer.")
   ],
   "unit-se-testing-methodologies": [
-    REF("Martin Fowler: The Practical Test Pyramid", "https://martinfowler.com/articles/practical-test-pyramid.html", "article", "Martin Fowler", "Testing Architecture", "Balancing unit, integration, and end-to-end tests cleanly.", "موازنة هرم الاختبارات من الوحدات للتكامل."),
-    REF("Learn Git Branching: Interactive Sandbox", "https://learngitbranching.js.org/", "article", "LearnGitBranching", "Interactive Git", "Visual interactive challenges mastering branches, rebase, and merges.", "مختبر تفاعلي لإتقان فروع ودمج Git.")
+    REF("Martin Fowler: The Practical Test Pyramid", "https://martinfowler.com/articles/practical-test-pyramid.html", "article", "Martin Fowler", "Testing Architecture", "Balancing unit, integration, contract, and end-to-end tests cleanly.", "موازنة هرم الاختبارات من الوحدات للتكامل."),
+    REF("Martin Fowler: Test Doubles (Mocks, Stubs, Fakes)", "https://martinfowler.com/bliki/TestDouble.html", "article", "Martin Fowler", "Testing Doubles", "Choosing stubs, fakes, spies, and strict mocks wisely without fragile tests.", "اختيار بدائل الاختبار المناسبة دون بناء اختبارات هشة."),
+    REF("Playwright Docs: Reliable End-to-End Testing", "https://playwright.dev/docs/intro", "documentation", "Playwright", "E2E Automation", "Browser locator strategies, isolation, and anti-flake synchronization.", "تجنب التذبذب في اختبارات المتصفح الشاملة.")
   ]
 };

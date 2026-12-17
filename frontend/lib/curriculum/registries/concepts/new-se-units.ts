@@ -1018,7 +1018,7 @@ export const NEW_SE_CONCEPTS: Record<string, CanonicalConcept> = {
             "ضبط التدفق في Kanban عبر حدود العمل الجارية WIP وزمن الدورة."
           ]
         },
-        interactiveModuleIds: [],
+        interactiveModuleIds: ["pm-scheduler-visualizer"],
         externalReferences: [
           { title: "The Agile Manifesto", url: "https://agilemanifesto.org/", type: "documentation", source: "Agile Alliance" },
           { title: "The Official Scrum Guide", url: "https://scrumguides.org/scrum-guide.html", type: "documentation", source: "Scrum Guides" },
@@ -1083,6 +1083,17 @@ export const NEW_SE_CONCEPTS: Record<string, CanonicalConcept> = {
                 }
               },
               {
+                id: "sec-se-kanban-viz",
+                type: "interactive",
+                isRequired: true,
+                interactiveModuleId: "pm-scheduler-visualizer",
+                title: { en: "Interactive Lab: Kanban WIP Limits & Little's Law", ar: "المختبر التفاعلي: حدود WIP وقانون ليتل في Kanban" },
+                content: {
+                  en: "Open the **Kanban & Little's Law** tab below to shrink active WIP and measure real Cycle Time speedup plus QA bottleneck checks.",
+                  ar: "افتح تبويب **قانون ليتل وWIP** أدناه لتقليص العمل المفتوح ومشاهدة تسارع زمن التسليم الفوري واكتشاف اختناق QA."
+                }
+              },
+              {
                 id: "sec-se-kanban-summary",
                 type: "summary",
                 isRequired: true,
@@ -1132,7 +1143,7 @@ export const NEW_SE_CONCEPTS: Record<string, CanonicalConcept> = {
             "توظيف أدوات التحليل الساكن والماسحات الأمنية ومقاييس التعقيد."
           ]
         },
-        interactiveModuleIds: [],
+        interactiveModuleIds: ["testing-qa-visualizer"],
         externalReferences: [
           { title: "GeeksforGeeks: Software Quality Assurance (SQA)", url: "https://www.geeksforgeeks.org/software-engineering-software-quality-assurance/", type: "article", source: "GeeksforGeeks" },
           { title: "GeeksforGeeks: Software Testing Basics", url: "https://www.geeksforgeeks.org/software-testing-basics/", type: "article", source: "GeeksforGeeks" },
@@ -1194,6 +1205,17 @@ export const NEW_SE_CONCEPTS: Record<string, CanonicalConcept> = {
                 content: {
                   en: "- **Defect Escape Rate** (`prod_bugs / total_bugs`): Directly gauges how effectively dev + QA gates intercept failures BEFORE real customers suffer!\n- **MTTD (Mean Time to Detect)**: Slashed to seconds via smart telemetry/burn-rate alerts instead of angry support tickets!\n- **MTTR (Mean Time to Recover)**: Slashed to minutes via tested rollbacks, Feature Flags, and clear Runbooks.\n- **SRE Error Budgets**: With a `99.9%` uptime SLO (`0.1%` budget over 30 days = ~43 minutes allowed downtime), teams ship features fast while budget remains; once burned by outages, teams *objectively pause new features* and invest 100% into reliability fixes!\n- **Environment Parity + Pre-Release Gate**: Never trust SQLite mocks alone (test on real Postgres!), verify tested DB backups + rollback plans, clean security scans, staging smoke checks, and live alerts BEFORE shipping!",
                   ar: "- **نسبة تسرب الأخطاء (`أخطاء الإنتاج / إجمالي الأخطاء`)**: المقياس الصادق لمدى كفاءة بوابات الفحص قبل وصول الخلل للمستخدم!\n- **MTTD و MTTR**: المراقبة والتنبيه الذكي تقلص زمن الاكتشاف MTTD لثوان، ومفاتيح الميزات والتراجع السريع تقلص زمن التعافي MTTR لدقائق.\n- **ميزانية الأخطاء (Error Budget)**: هدف `99.9%` يمنحك هامش `0.1%` (~43 دقيقة شهريا)؛ ما دام الهامش متاحا نطلق ميزات جديدة بسرعة، وإذا استهلكته الأعطال يُجمّد طرح الميزات تلقائيا وتُوجه الطاقة للاستقرار دون صراع سياسي بين الفرق!\n- **بوابة الإطلاق**: نجاح اختبارات CI، التحقق من النسخة الاحتياطية وخطة التراجع على قاعدة حقيقية مطابقة للإنتاج، وفحص الأمان."
+                }
+              },
+              {
+                id: "sec-se-qa-viz",
+                type: "interactive",
+                isRequired: true,
+                interactiveModuleId: "testing-qa-visualizer",
+                title: { en: "Interactive QA & Test Doubles Inspection Lab", ar: "المختبر التفاعلي لضمان الجودة ومقارنة البدائل" },
+                content: {
+                  en: "Switch across **Mocks vs Real DB** and **Test Pyramid Simulator** tabs to inspect why tautological mocks let SQL bugs escape.",
+                  ar: "جرّب مختبر مقارنة قاعدة البيانات الحقيقية بالبدائل الوهمية واقتصاديات هرم الاختبارات لتقليل تسرب العيوب."
                 }
               },
               {

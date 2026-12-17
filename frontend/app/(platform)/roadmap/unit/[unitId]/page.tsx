@@ -64,6 +64,7 @@ interface UnitSectionDto {
   expectedOutput?: string | null;
   interactiveModuleId?: string | null;
   inlineQuestions: SectionQuestionPublic[];
+  checkpointPool?: SectionQuestionPublic[];
   isCompleted: boolean;
   checkpointPassed: boolean;
 }
@@ -1206,8 +1207,17 @@ function SectionContentCard({
     if (onNext) onNext();
   };
 
+  const activeCheckpointQuestions =
+    section.inlineQuestions && section.inlineQuestions.length > 0
+      ? section.inlineQuestions
+      : section.checkpointPool && section.checkpointPool.length > 0
+        ? [section.checkpointPool[0]]
+        : [];
+  const hasCheckpointQuiz = !unit.isSubscriptionLocked && activeCheckpointQuestions.length > 0;
+  const nextStepBlockedByCheckpoint = hasCheckpointQuiz && !section.checkpointPassed;
+
   return (
-    <Card className={`relative ${cardSurface} shadow-2xl rounded-2xl overflow-hidden backdrop-blur-xl`}>
+    <Card className={`relative border-2 ${cardSurface} shadow-xl rounded-2xl overflow-hidden transition-colors duration-300`}>
       <div className={`pointer-events-none absolute -top-20 -end-16 h-48 w-48 rounded-full blur-3xl ${orbGlow}`} />
       <CardHeader className="relative border-b border-white/10 pb-4 bg-white/[0.02]">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1369,11 +1379,12 @@ function SectionContentCard({
               </Link>
             </Button>
           </div>
-        ) : section.inlineQuestions && section.inlineQuestions.length > 0 ? (
+        ) : hasCheckpointQuiz ? (
           <SectionQuestions
             key={section.id}
             sectionId={section.id}
-            questions={section.inlineQuestions}
+            questions={activeCheckpointQuestions}
+            checkpointPool={section.checkpointPool || []}
             lang={lang}
             alreadyPassed={section.checkpointPassed}
             onVerifyAnswers={handleCompleteSection}
@@ -1415,16 +1426,36 @@ function SectionContentCard({
         )}
 
         {/* Section Prev / Next Footer */}
-        <div className="flex items-center justify-between border-t border-white/10 pt-4">
-          <Button variant="outline" disabled={!onPrev} onClick={onPrev}>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
+          <Button variant="outline" disabled={!onPrev} onClick={onPrev} className="border-white/15 hover:bg-white/10">
             <ArrowLeft className="h-4 w-4 me-1.5 rtl:rotate-180" />
             {isAr ? "القسم السابق" : "Previous Step"}
           </Button>
 
-          <Button variant="outline" disabled={!onNext} onClick={onNext}>
-            {isAr ? "القسم التالي" : "Next Step"}
-            <ArrowRight className="h-4 w-4 ms-1.5 rtl:rotate-180" />
-          </Button>
+          <div className="flex items-center gap-2.5 ms-auto">
+            {nextStepBlockedByCheckpoint && onNext && (
+              <span className="text-[11px] font-medium text-amber-300 flex items-center gap-1 bg-amber-500/10 border border-amber-500/30 rounded-full px-2.5 py-1">
+                <Lock className="h-3 w-3 shrink-0" />
+                {isAr ? "حل السؤال أعلاه لفتح التالي" : "Solve checkpoint above to continue"}
+              </span>
+            )}
+            <Button
+              variant={!nextStepBlockedByCheckpoint && section.checkpointPassed ? "default" : "outline"}
+              disabled={!onNext || nextStepBlockedByCheckpoint}
+              onClick={onNext}
+              className={
+                nextStepBlockedByCheckpoint
+                  ? "border-white/10 opacity-45 cursor-not-allowed"
+                  : section.checkpointPassed
+                    ? "bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-400/30 shadow-md"
+                    : "border-white/15 hover:bg-white/10"
+              }
+            >
+              {nextStepBlockedByCheckpoint && <Lock className="h-3.5 w-3.5 me-1.5" />}
+              {isAr ? "القسم التالي" : "Next Step"}
+              <ArrowRight className="h-4 w-4 ms-1.5 rtl:rotate-180" />
+            </Button>
+          </div>
         </div>
       </CardContent>
     </Card>

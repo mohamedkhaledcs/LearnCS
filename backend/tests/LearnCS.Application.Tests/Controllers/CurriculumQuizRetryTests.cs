@@ -323,4 +323,51 @@ public class CurriculumQuizRetryTests : IDisposable
         Assert.DoesNotContain("Q-FOR-1", unitQuizIds);
         Assert.Equal(4, unitQuizIds.Count);
     }
+
+    [Fact]
+    public async Task CheckpointPool_GetUnitExposesSessionPool_AndCompleteSectionValidatesWithoutSpoiler()
+    {
+        var userId = Guid.NewGuid();
+        SetUser(userId);
+
+        var unit = ReusableUnit.Create("unit-cp", "concept-test", "Checkpoint Unit", "وحدة تحقق", "Desc", "وصف", "beginner", 30, "[]");
+        _db.ReusableUnits.Add(unit);
+        var sess = UnitSession.Create("sess-cp", "unit-cp", "CP Session", "جلسة تحقق", "D", "و", 1, 20, true, 1, 60);
+        _db.UnitSessions.Add(sess);
+        var sec = UnitSection.Create("sec-cp-1", "unit-cp", "theory", "Theory Step", "شرح", "Body", "محتوى", 1, true, sessionId: "sess-cp");
+        _db.UnitSections.Add(sec);
+
+        _db.QuestionBankItems.Add(QuestionBankItem.Create("Q-CP-1", "Algorithms", "T", "S", "easy", "concept", "Q1?", "س1؟", "Because X", "لأن X"));
+        _db.QuestionBankOptions.AddRange(
+            QuestionBankOption.Create("Q-CP-1", "a", "Right", "صحيح", true, 0),
+            QuestionBankOption.Create("Q-CP-1", "b", "Wrong", "خطأ", false, 1)
+        );
+        _db.UnitQuestionMappings.Add(UnitQuestionMapping.Create("unit-cp", "Q-CP-1", null, 1, "sess-cp"));
+        await _db.SaveChangesAsync();
+
+        var unitPayload = ToJsonElement(await _controller.GetUnit("unit-cp", CancellationToken.None));
+        var secDto = unitPayload.GetProperty("Sessions")[0].GetProperty("Sections")[0];
+        var pool = secDto.GetProperty("CheckpointPool").EnumerateArray().ToList();
+        Assert.NotEmpty(pool);
+        Assert.Equal("Q-CP-1", pool[0].GetProperty("Id").GetString());
+
+        // Wrong QBank submission must NOT complete section and must hide CorrectOptionId
+        var wrongRes = ToJsonElement(await _controller.CompleteSection(
+            "sec-cp-1",
+            new CompleteSectionRequest(new Dictionary<string, string> { ["Q-CP-1"] = "b" }, 10),
+            CancellationToken.None));
+        Assert.False(wrongRes.GetProperty("Completed").GetBoolean());
+        Assert.False(wrongRes.GetProperty("CheckpointPassed").GetBoolean());
+        var wrongFb = wrongRes.GetProperty("Feedback")[0];
+        Assert.False(wrongFb.GetProperty("IsCorrect").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, wrongFb.GetProperty("CorrectOptionId").ValueKind);
+
+        // Right QBank submission passes checkpoint & completes section
+        var rightRes = ToJsonElement(await _controller.CompleteSection(
+            "sec-cp-1",
+            new CompleteSectionRequest(new Dictionary<string, string> { ["Q-CP-1"] = "a" }, 15),
+            CancellationToken.None));
+        Assert.True(rightRes.GetProperty("Completed").GetBoolean());
+        Assert.True(rightRes.GetProperty("CheckpointPassed").GetBoolean());
+    }
 }

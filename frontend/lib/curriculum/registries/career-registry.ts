@@ -19,8 +19,8 @@ export const CAREER_TRACKS: Record<CareerPreferenceDimension, CareerTrack> = {
       en: "Architect robust server-side APIs, microservices, business logic, and transactional data flows.",
       ar: "تصميم واجهات برمجة التطبيقات، الخدمات المصغرة، منطق الأعمال، وتدفق البيانات."
     },
-    recommendedPathIds: ["programming-fundamentals", "data-structures", "databases", "software-engineering", "project-management"],
-    keySkills: ["C# / .NET", "Node.js", "PostgreSQL", "REST / GraphQL", "Authentication", "Caching"]
+    recommendedPathIds: ["programming-fundamentals", "data-structures", "databases", "software-engineering", "system-design", "software-testing-qa", "project-management"],
+    keySkills: ["C# / .NET", "Node.js", "PostgreSQL", "System Design", "Testing & QA", "Caching"]
   },
 
   systems_programming: {
@@ -74,8 +74,8 @@ export const CAREER_TRACKS: Record<CareerPreferenceDimension, CareerTrack> = {
       en: "Automate CI/CD pipelines, container orchestration, cloud infrastructure, and observability.",
       ar: "أتمتة خطوط التكامل والنشر، إدارة الحاويات، البنية التحتية السحابية، والمراقبة."
     },
-    recommendedPathIds: ["programming-fundamentals", "operating-systems", "computer-networking", "software-engineering", "project-management", "databases"],
-    keySkills: ["Docker", "Kubernetes", "CI/CD", "Linux", "Cloud (AWS/Azure)", "Monitoring"]
+    recommendedPathIds: ["programming-fundamentals", "operating-systems", "computer-networking", "software-engineering", "system-design", "software-testing-qa", "project-management", "databases"],
+    keySkills: ["Docker", "Kubernetes", "CI/CD", "System Design", "QA Gates", "Monitoring"]
   },
 
   mobile: {

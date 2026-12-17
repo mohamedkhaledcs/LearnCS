@@ -62,10 +62,30 @@ export const NEW_SD_PM_CONCEPTS: Record<string, CanonicalConcept> = {
                 id: "sec-sys-lb-theory",
                 type: "theory",
                 isRequired: true,
-                title: { en: "Stateless Horizontal Scaling, L4 vs L7 & Graceful Draining", ar: "التوسع الأفقي عديم الحالة، موازن L4/L7، والإطفاء الآمن" },
+                title: { en: "Stateless Horizontal Scaling vs Vertical Ceilings", ar: "التوسع الأفقي عديم الحالة مقابل قيود التوسع الرأسي" },
                 content: {
-                  en: "**Vertical Scaling (bigger box)** hits hardware RAM/CPU ceilings quickly and leaves one Single Point of Failure! **Horizontal Scaling (N stateless web servers)** adds nodes elastically and survives crashes - PROVIDED session tokens live in **JWTs or external Redis** instead of server RAM!\n\n- **L4 vs L7 Load Balancers**: **L4** forwards TCP/IP streams ultra-fast by IP:Port; **L7** decrypts TLS, reads URL paths (`/api/` -> Go, `/static/` -> S3), HTTP Host headers, cookies, and enforces per-endpoint rate limits!\n- **Routing Policies**: *Round-Robin* blindly piles heavy 4s PDF exports onto one busy server; **Least-Connections** checks free worker concurrency!\n- **Consistent Hashing Ring**: Placing `servers + vnodes + keys` onto a `0..2^32-1` ring guarantees adding/dropping 1 node moves only ~`1/N` keys instead of blowing up 90% of caches!\n- **Graceful Draining**: Deregister an instance from LB new traffic first, wait for active in-flight HTTP calls to complete cleanly, THEN exit (never `SIGKILL` live traffic!).",
-                  ar: "**التوسع الرأسي** (شراء خادم أقوى) يصطدم سريعا بسقف العتاد ويترك نقطة فشل وحيدة؛ بينما **التوسع الأفقي** يضيف عشرات الخوادم المتوازية بمرونة بشرط أن تكون **عديمة الحالة Stateless** (حفظ الجلسات في Redis أو JWT لا في ذاكرة خادم واحد!).\n\n- **موازنات L4 مقابل L7**: موازن **L4** يمرر رزم TCP/IP بسرعة عالية دون فك التشفير؛ أما **L7** فينهي TLS ويفحص مسار URL والترويسات وملفات الارتباط لتوجيه `/api` لخادم والصور لآخر.\n- **Least-Connections**: يتجنب تكديس الطلبات البطيئة على خادم مزدحم بعكس التوزيع الدائري الأعمى.\n- **الحلقة المتسقة (Consistent Hashing)**: تضمن عند سقوط أو إضافة خادم ألا ينتقل سوى `1/N` فقط من المفاتيح!\n- **التصفية السلسة (Graceful Draining)**: أوقف إرسال الطلبات الجديدة للخادم قبل إطفائه، وانتظر انتهاء الطلبات الجارية."
+                  en: "**Vertical Scaling (buying a bigger box)** hits hardware RAM, CPU core, and cost ceilings rapidly while leaving one Single Point of Failure! **Horizontal Scaling (N stateless web servers)** adds commodity nodes elastically and survives hardware crashes.\n\n- **Critical Prerequisite - Externalize State:** Store auth sessions inside **signed JWTs or external Redis clusters** rather than local in-process server RAM so any server can handle any follow-up request identically.\n- **Sticky Sessions Anti-Pattern:** Relying on cookie-pinned nodes breaks seamless failover whenever an instance scales down or restarts.",
+                  ar: "**التوسع الرأسي (شراء خادم أكبر)** يصطدم سريعاً بسقف الذاكرة والمعالجات ويُبقي نقطة فشل وحيدة! أما **التوسع الأفقي** فيضيف عدة خوادم متوازية تتحمل الأعطال وتنمو بمرونة.\n\n- **الشرط الأساسي - خوادم عديمة الحالة (Stateless):** احفظ الجلسات في **JWT أو Redis مشترك** بدلاً من ذاكرة الخادم المحلية حتى يخدم أي خادم أي طلب تالٍ فوراً.\n- **عيب Sticky Sessions:** ربط المستخدم بخادم واحد يضيع جلسته عند إعادة التشغيل أو تقليص السعة."
+                }
+              },
+              {
+                id: "sec-sys-lb-routing",
+                type: "theory",
+                isRequired: true,
+                title: { en: "L4 TCP vs L7 HTTP Load Balancers & Routing Policies", ar: "موازنات L4 مقابل L7 وخوارزميات التوجيه" },
+                content: {
+                  en: "- **L4 Load Balancer (Transport Layer):** Forwards raw TCP/UDP packets at ultra-low microsecond latency using `(IP, Port)` tuples without inspecting TLS payload bytes.\n- **L7 Load Balancer (Application Layer):** Terminates TLS, inspects HTTP methods, URL paths (`/api/` -> Go/ASP.NET cluster, `/static/` -> CDN/S3), cookies, and enforces per-endpoint rate limits.\n- **Least-Connections vs Round-Robin:** Simple Round-Robin blindly stacks heavy 4-second PDF exports onto busy nodes; **Least-Connections** checks live open requests and shields overloaded workers.",
+                  ar: "- **موازن الطبقة الرابعة (L4):** يمرر حزم TCP/UDP بسرعة خاطفة اعتماداً على عنوان IP والمنفذ دون فك التشفير.\n- **موازن الطبقة السابعة (L7):** يفك تشفير TLS ويقرأ المسارات (`/api` مقابل `/static`) والترويسات ليوجّه بذكاء ويطبق تحديد المعدل.\n- **Least-Connections مقابل Round-Robin:** التوزيع الدائري الأعمى يكدس الطلبات الثقيلة على نفس الخادم البطيء، بينما **أقل الاتصالات** يحمي العقد المزدحمة."
+                }
+              },
+              {
+                id: "sec-sys-ch-drain-theory",
+                type: "theory",
+                isRequired: true,
+                title: { en: "Consistent Hashing Rings & Graceful Connection Draining", ar: "حلقات التجزئة المتسقة والتصفية الآمنة للاتصالات" },
+                content: {
+                  en: "- **Consistent Hashing Ring**: Placing `servers + vnodes + keys` onto a `0..2^32-1` ring guarantees adding or dropping 1 node moves only ~`1/N` keys instead of blowing up ~90% of caches!\n- **Graceful Connection Draining**: During deployments, remove an instance from Load Balancer health rotation first, allow active in-flight HTTP calls to finish cleanly, and ONLY then stop the process (never `SIGKILL` live user requests!).",
+                  ar: "- **الحلقة المتسقة (Consistent Hashing)**: وضع الخوادم والمفاتيح على حلقة دائرية يضمن عند سقوط أو إضافة خادم ألا ينتقل سوى `1/N` فقط من المفاتيح بدلا من تدمير الكاش بأكمله!\n- **التصفية السلسة (Graceful Draining)**: أوقف إرسال الطلبات الجديدة للخادم أولا، وانتظر انتهاء الطلبات الجارية بسلام قبل إيقاف الحاوية."
                 }
               },
               {
@@ -98,10 +118,51 @@ export const NEW_SD_PM_CONCEPTS: Record<string, CanonicalConcept> = {
                 id: "sec-sys-cache-theory",
                 type: "theory",
                 isRequired: true,
-                title: { en: "Caching Strategies, Immutable CDN Assets & Three Cache Disasters", ar: "استراتيجيات الكاش وCDN والكوارث الثلاث في التخزين المؤقت" },
+                title: { en: "Cache Policies: Cache-Aside vs Write-Through vs Write-Back", ar: "سياسات التخزين المؤقت: Cache-Aside و Write-Through و Write-Back" },
                 content: {
-                  en: "- **Cache-Aside (Lazy Loading)**: Check Redis -> Hit returns immediately; Miss reads SQL, sets Redis + TTL, returns.\n- **Write-Back**: Fastest writes (acks Redis before flushing async to SQL), **YET loses recent acknowledged writes permanently if Redis crashes!**\n- **Content-Hashed CDN (`app.8f3c1a.js`) + `Cache-Control: max-age=31536000, immutable`**: Browsers & global edge nodes cache assets 1 full year safely with zero stale-JS bugs because any edit flips the hash filename!\n\n**Three Cache Attacks/Disasters & Cures**:\n1. **Cache Stampede (Thundering Herd)**: Hot key expires at 12:00 and 5,000 requests slam Postgres simultaneously -> fix with **Singleflight request coalescing** (1 flight fetches SQL, peers await result), randomized **TTL Jitter**, or async background refresh!\n2. **Cache Penetration**: Bots spam non-existent `userId=-999` bypassing cache straight to SQL -> block via **in-memory Bloom Filter** + short-TTL **Negative Caching (`NOT_FOUND`)**!\n3. **Eviction Policies**: **LRU** drops oldest unused keys; **LFU** tracks hot frequency.",
-                  ar: "- **Cache-Aside**: يفحص Redis أولا؛ عند الإصابة يرد فورا؛ وعند الإخفاق يقرأ من القاعدة ويحفظه بمهلة TTL.\n- **Write-Back**: أسرع كتابة (يرد فورا من الكاش ثم يفرغ بالخلفية)، **لكنه يضيع التعديلات المؤكدة لو سقط خادم الكاش قبل التفريغ**!\n- **CDN ذو البصمة (`app.8f3c1a.js`)**: نأمر المتصفح بحفظ الملف عاما كاملا بأمان لأن أي تعديل يبدل اسم الملف فيجلب الجديد فورا!\n\n**كوارث الكاش الثلاث وحلولها**:\n1. **تدافع الكاش (Stampede)**: ينتهي مفتاح شهير فينقض 5 آلاف طلب على Postgres معا؛ الحل: **Singleflight** (طلب واحد يجلب والبقية تنتظره) + **عشوائية TTL**!\n2. **اختراق الكاش (Penetration)**: طلبات لمعرفات وهمية غير موجودة تضرب القاعدة دوما؛ الحل: **مرشح بلوم (Bloom Filter)** يرفض المعرف غير الموجود في O(1) + **التخزين السلبي Negative Caching**!"
+                  en: "- **Cache-Aside (Lazy Loading):** Application checks Redis first; on a miss, reads SQL, writes the key into Redis with a finite TTL, and returns.\n- **Write-Through:** Writes synchronously to BOTH Cache and SQL before acknowledging, keeping cached reads warm yet adding dual-write latency.\n- **Write-Back (Write-Behind):** Fastest write ACK directly from Redis while flushing batches to SQL asynchronously, **YET permanently loses acknowledged writes if the cache crashes before flushing!**",
+                  ar: "- **Cache-Aside (التحميل الكسول):** يفحص التطبيق Redis أولاً؛ وعند الإخفاق يقرأ من القاعدة ويحفظ النتيجة في Redis بمهلة TTL.\n- **Write-Through:** يكتب في الكاش والقاعدة معاً قبل الرد؛ يحفظ تطابق البيانات مع زمن كتابة أعلى قليلاً.\n- **Write-Back:** أسرع تأكيد للكتابة من الذاكرة مع تفريغ لاحق للقرص، **لكنه يخسر التعديلات المؤكدة لو تعطل خادم الكاش قبل التفريغ!**"
+                }
+              },
+              {
+                id: "sec-sys-cdn-immutables",
+                type: "theory",
+                isRequired: true,
+                title: { en: "Global Edge CDNs & Content-Hashed Immutable Assets", ar: "شبكات توزيع المحتوى CDN والأصول غير القابلة للتغيير" },
+                content: {
+                  en: "- **Edge PoPs:** Push static images, JS bundles, and read-heavy public JSON closest to users worldwide, cutting origin bandwidth and TLS RTT dramatically.\n- **Content-Hashed Immutable URLs (`app.8f3c1a.js`):** Emit `Cache-Control: public, max-age=31536000, immutable` so browsers & CDNs cache assets for a full year safely with zero stale-code bugs because every build edit changes the filename hash!",
+                  ar: "- **نقاط الحافة (Edge PoPs):** تقرّب الملفات الثابتة وواجهات القراءة العامة من المستخدمين جغرافياً فتخفض الضغط عن الخادم الأصلي وزمن الشبكة.\n- **بصمة المحتوى (`app.8f3c1a.js`):** عند ضبط `immutable, max-age=31536000` يخزن المتصفح وCDN الملف سنة كاملة دون خوف من كود قديم لأن أي تعديل يغيّر البصمة واسم الملف فوراً!"
+                }
+              },
+              {
+                id: "sec-sys-cache-disasters",
+                type: "theory",
+                isRequired: true,
+                title: { en: "Defending Against Cache Stampede (Singleflight + Jitter)", ar: "منع تدافع الكاش عبر Singleflight وعشوائية TTL" },
+                content: {
+                  en: "1. **Thundering Herd / Stampede:** A hot homepage key expires at 12:00:00 and 5,000 concurrent users simultaneously miss Redis and slam Postgres at once!\n2. **Singleflight Coalescing:** Coalesce identical in-flight misses on the app server so strictly **ONE request queries SQL** while peers await its shared promise.\n3. **TTL Jitter & Eviction:** Randomize expiration (`baseTTL + rand(0..15%)`) so batched keys expire smoothly; choose **LRU** (recency) vs **LFU** (hot access frequency) eviction policies thoughtfully.",
+                  ar: "1. **تدافع الكاش (Stampede):** ينتهي مفتاح شهير لحظة الذروة فينقض 5,000 طلب متزامن على قاعدة البيانات معاً!\n2. **توحيد الطلبات (Singleflight):** يذهب **طلب واحد فقط** لجلب القيمة من Postgres وتنتظر بقية الطلبات المتطابقة نتيجته المشتركة.\n3. **عشوائية TTL والاستبدال:** إضافة `rand(+-10%)` لمهلة الانتهاء تمنع انتهاء المفاتيح في الثانية ذاتها مع الموازنة بين LRU و LFU."
+                }
+              },
+              {
+                id: "sec-sys-cache-penetration",
+                type: "theory",
+                isRequired: true,
+                title: { en: "Blocking Cache Penetration (Bloom Filters & Negative Caching)", ar: "إيقاف اختراق الكاش عبر مرشحات بلوم والكاش السلبي" },
+                content: {
+                  en: "- **Cache Penetration Attack:** Malicious or broken clients spam bogus missing IDs (`userId=-999`) that NEVER exist in cache OR SQL, forcing repeated useless database lookups.\n- **Two-Layer Shield:** Front every lookup with an in-memory **Bloom Filter** rejecting impossible keys in `O(1)` microseconds, AND cache missing IDs briefly as explicit short-TTL **`NOT_FOUND` tombstones (Negative Caching)**!",
+                  ar: "- **اختراق الكاش (Penetration):** إرسال آلاف الطلبات لمعرفات وهمية غير موجودة أصلاً يضرب قاعدة البيانات في كل مرة لعدم تخزينها في الكاش.\n- **الحصن الثنائي:** ضع **مرشح بلوم (Bloom Filter)** في الذاكرة لرفض المعرفات المستحيلة خلال ميكروثوانٍ، وخزّن المعرفات المفقودة بمهلة قصيرة كـ **كاش سلبي `NOT_FOUND`**!"
+                }
+              },
+              {
+                id: "sec-sys-cache-viz",
+                type: "interactive",
+                isRequired: true,
+                interactiveModuleId: "system-design-visualizer",
+                title: { en: "Interactive Lab: CDN Offload & Cache Hit Rate", ar: "المختبر التفاعلي: تأثير CDN ونسبة إصابة الكاش" },
+                content: {
+                  en: "Toggle CDN offload and adjust Cache Hit Rate inside the simulator to watch database read load plummet in real time.",
+                  ar: "بدّل حالة شبكة CDN واضبط نسبة إصابة الكاش في المحاكي لمشاهدة هبوط ضغط القراءة على القاعدة."
                 }
               },
               {
@@ -132,10 +193,31 @@ export const NEW_SD_PM_CONCEPTS: Record<string, CanonicalConcept> = {
                 id: "sec-sys-shard-theory",
                 type: "theory",
                 isRequired: true,
-                title: { en: "Read Replicas -> Sharding Progression + CAP Theorem Reality", ar: "التدرج من نسخ القراءة إلى Sharding + حقيقة نظرية CAP" },
+                title: { en: "Read Replicas -> Sharding Progression & Key Selection", ar: "التدرج من نسخ القراءة إلى Sharding واختيار مفتاح التقسيم" },
                 content: {
-                  en: "1. **Always Add Cache + Read Replicas BEFORE Sharding!** Read Replicas offload heavy read QPS effortlessly. Fix **Read-Your-Writes lag** after a profile edit (`t < 1s` async replication lag) by routing *that user's own fresh reads briefly* to Primary or tracking WAL LSN watermarks!\n2. **Database Sharding (Horizontal Partitioning)**: Split huge **writes/TB tables** across independent shards. Pick a high-cardinality uniform key (`hash(tenant_id)` or `user_id`)! **Never shard by `created_at` date** (100% of live inserts stampede today's single Hot Shard!) or skewed country IDs! Accept sharding pain early: cross-shard `JOIN`s, global `ORDER BY ... OFFSET`, and multi-shard transactions turn ultra-expensive!\n3. **CAP Theorem**: Network partitions (**P**) ALWAYS occur in real networks; during a split, you MUST pick either **CP** (Consistency: block/fail writes on isolated minority preserving strict ledger accuracy) OR **AP** (Availability: keep accepting reads/writes locally and reconcile conflicts later via CRDTs/LWW)!",
-                  ar: "1. **توسع بتدرج ذكي**: ابدأ بالكاش + **نسخ القراءة (Read Replicas)**؛ فهي ترفع القراءة بسهولة دون تعقيد! ولو اشتكى مستخدم أنه حدّث صورته ولم تظهر فورا بسبب تأخر النسخة (**Read-Your-Writes**)، وجّه قراءاته الخاصة لثوانٍ للقاعدة الرئيسية أو تتبع موضع LSN.\n2. **التجزئة الشظية (Sharding)**: للأحجام ومعدلات الكتابة العملاقة فقط! اختر مفتاح تجزئة متوزعاً بانتظام (`hash(user_id)`)؛ واحذر مفتاح **التاريخ** (يصب كل كتابات اليوم على شظية واحدة ساخنة!)؛ وتقبل أن عمليات `JOIN` والترتيب العام العابر للشظايا تصبح مكلفة ومعقدة.\n3. **نظرية CAP**: بما أن انقطاع الشبكة (**P**) قَدَرٌ لا مفر منه، عند الانقسام عليك الاختيار بين **CP** (الاتساق الصارم برفض المعزول كالأرصدة البنكية) أو **AP** (التوافر المستمر مع المصالحة لاحقا)."
+                  en: "1. **Always Add Cache + Read Replicas BEFORE Sharding!** Read Replicas offload heavy read QPS effortlessly. Fix **Read-Your-Writes lag** after a profile edit (`t < 1s` async replication lag) by routing *that user's own fresh reads briefly* to Primary or tracking WAL LSN watermarks!\n2. **Database Sharding (Horizontal Partitioning)**: Split huge **writes/TB tables** across independent shards. Pick a high-cardinality uniform key (`hash(tenant_id)` or `user_id`)! **Never shard by `created_at` date** (100% of live inserts stampede today's single Hot Shard!) or skewed country IDs! Accept sharding pain early: cross-shard `JOIN`s, global `ORDER BY ... OFFSET`, and multi-shard transactions turn ultra-expensive!",
+                  ar: "1. **توسع بتدرج ذكي**: ابدأ بالكاش + **نسخ القراءة (Read Replicas)**؛ فهي ترفع القراءة بسهولة دون تعقيد! ولو اشتكى مستخدم أنه حدّث صورته ولم تظهر فورا بسبب تأخر النسخة (**Read-Your-Writes**)، وجّه قراءاته الخاصة لثوانٍ للقاعدة الرئيسية أو تتبع موضع LSN.\n2. **التجزئة الشظية (Sharding)**: للأحجام ومعدلات الكتابة العملاقة فقط! اختر مفتاح تجزئة متوزعاً بانتظام (`hash(user_id)`)؛ واحذر مفتاح **التاريخ** (يصب كل كتابات اليوم على شظية واحدة ساخنة!)؛ وتقبل أن عمليات `JOIN` والترتيب العام العابر للشظايا تصبح مكلفة ومعقدة."
+                }
+              },
+              {
+                id: "sec-sys-cap-theory",
+                type: "theory",
+                isRequired: true,
+                title: { en: "CAP Theorem Reality: CP vs AP Under Network Splits", ar: "حقيقة نظرية CAP: المفاضلة بين CP و AP عند الانقطاع" },
+                content: {
+                  en: "Network partitions (**P**) ALWAYS occur in real distributed data centers; during a split between nodes, a distributed datastore MUST pick one:\n- **CP (Consistency over Availability):** Rejects writes on isolated minority partitions preserving strict ledger / inventory balance accuracy.\n- **AP (Availability over Strict Consistency):** Keeps serving reads/writes on both sides cleanly and reconciles divergent versions asynchronously via CRDTs or LWW!",
+                  ar: "بما أن انقطاع الشبكة (**P**) قَدَرٌ لا مفر منه بين الخوادم، عند وقوع الانقسام عليك الاختيار بين:\n- **CP (الاتساق الصارم):** يرفض الكتابة في الأقلية المعزولة لحماية الأرصدة البنكية والمخزون الحساس.\n- **AP (التوافر المستمر):** يقبل القراءة والكتابة باستمرار ويصالح التعارضات لاحقا عبر CRDTs."
+                }
+              },
+              {
+                id: "sec-sys-cap-viz",
+                type: "interactive",
+                isRequired: true,
+                interactiveModuleId: "system-design-visualizer",
+                title: { en: "Interactive Lab: Single DB vs Read Replicas vs Sharded DB", ar: "المختبر التفاعلي: مقارنة القاعدة المفردة ونسخ القراءة وSharding" },
+                content: {
+                  en: "Switch DB Topology between **Single Primary**, **Read Replicas**, and **Sharded** while raising traffic RPS to spot write saturation points.",
+                  ar: "بدّل بنية قاعدة البيانات في المحاكي مع رفع معدل الطلبات لمشاهدة لحظة تشبع الكتابة والقراءة."
                 }
               },
               {
@@ -166,10 +248,31 @@ export const NEW_SD_PM_CONCEPTS: Record<string, CanonicalConcept> = {
                 id: "sec-sys-cases-theory",
                 type: "theory",
                 isRequired: true,
-                title: { en: "Idempotent Queues, Token Bucket & Classic Architecture Case Studies", ar: "طوابير آمنة، محدد المعدل، ودراسات حالة واقعية متكاملة" },
+                title: { en: "Idempotent Message Queues & Token Bucket Rate Limiters", ar: "طوابير الرسائل المحايدة للتكرار ومحدد المعدل Token Bucket" },
                 content: {
-                  en: "- **At-Least-Once + Idempotency**: Real brokers (Kafka/SQS) can deliver the same payment message twice after worker crash before ACK! Protect consumers with a **unique `idempotency_key` (`event_id`) inside an ACID DB unique constraint** so retries never double-charge!\n- **Rate Limiting**: Fixed per-minute counters suffer **2x edge spikes** (`59s` + `01s`!). Use **Token Bucket** (bounds long-term rate cleanly while allowing smooth short bursts!) or Sliding Window.\n- **URL Shortener (`tiny.app/3a9X`)**: Allocate distributed unique IDs (`Snowflake` / counter ranges) -> **Base62 encode** -> serve HTTP `301/302` redirects heavily out of **Redis + CDN caches**!\n- **Social Feed (Hybrid Fanout!)**: Pre-push normal users' posts asynchronously into followers' Redis feed timelines on write (**fast reads!**), YET merge celebrities (`50M` followers!) dynamically on **read time** so one tweet doesn't stall queuing 50M Redis writes!",
-                  ar: "- **طوابير الرسائل والحياد للتكرار**: الطوابير الموزعة تضمن التسليم 'مرة على الأقل' وقد تكرر الرسالة لو تعطل العامل قبل التأكيد! احمِ القاعدة بحفظ **`idempotency_key` فريد** داخل المعاملة فلا يُخصم المبلغ مرتين.\n- **تحديد المعدل (Rate Limiting)**: النافذة الثابتة تسمح بضعف الذروة عند الحدود (`11:59:59` + `12:00:01`)؛ لذا يفضل **Token Bucket** لضبط المعدل مع سماح محسوب بالدفعات.\n- **تصميم مختصر الروابط**: ترميز **Base62** لمعرفات موزعة فريدة + كاش **Redis/CDN** لتحمل ملايين التحويلات بأقل ضغط على القاعدة.\n- **تصميم شريط الأخبار (النهج الهجين)**: ادفع منشورات العاديين فورا إلى كاش متابعيهم بالخلفية لقراءة خاطفة؛ أما **المشاهير** (50 مليون متابع) فادمج منشوراتهم **لحظة القراءة** لتفادي تضخم الكتابات المهلك!"
+                  en: "- **At-Least-Once + Idempotency**: Real brokers (Kafka/SQS) can deliver the same payment message twice after worker crash before ACK! Protect consumers with a **unique `idempotency_key` (`event_id`) inside an ACID DB unique constraint** so retries never double-charge!\n- **Rate Limiting**: Fixed per-minute counters suffer **2x edge spikes** (`59s` + `01s`!). Use **Token Bucket** (bounds long-term rate cleanly while allowing smooth short bursts!) or Sliding Window.",
+                  ar: "- **طوابير الرسائل والحياد للتكرار**: الطوابير الموزعة تضمن التسليم 'مرة على الأقل' وقد تكرر الرسالة لو تعطل العامل قبل التأكيد! احمِ القاعدة بحفظ **`idempotency_key` فريد** داخل المعاملة فلا يُخصم المبلغ مرتين.\n- **تحديد المعدل (Rate Limiting)**: النافذة الثابتة تسمح بضعف الذروة عند الحدود؛ لذا يفضل **Token Bucket** لضبط المعدل مع سماح محسوب بالدفعات."
+                }
+              },
+              {
+                id: "sec-sys-cases-url-feed",
+                type: "theory",
+                isRequired: true,
+                title: { en: "Classic Case Studies: Base62 URL Shortener & Hybrid Social Feed", ar: "دراسات تصميم الأنظمة: مختصر الروابط وشريط الأخبار الهجين" },
+                content: {
+                  en: "- **URL Shortener (`tiny.app/3a9X`)**: Allocate distributed unique IDs (`Snowflake` / counter ranges) -> **Base62 encode** -> serve HTTP `301/302` redirects heavily out of **Redis + CDN caches**!\n- **Social Feed (Hybrid Fanout!)**: Pre-push normal users' posts asynchronously into followers' Redis feed timelines on write (**fast reads!**), YET merge celebrities (`50M` followers!) dynamically on **read time** so one tweet doesn't stall queuing 50M Redis writes!",
+                  ar: "- **تصميم مختصر الروابط**: ترميز **Base62** لمعرفات موزعة فريدة + كاش **Redis/CDN** لتحمل ملايين التحويلات بأقل ضغط على القاعدة.\n- **تصميم شريط الأخبار (النهج الهجين)**: ادفع منشورات العاديين فورا إلى كاش متابعيهم بالخلفية لقراءة خاطفة؛ أما **المشاهير** (50 مليون متابع) فادمج منشوراتهم **لحظة القراءة** لتفادي تضخم الكتابات المهلك!"
+                }
+              },
+              {
+                id: "sec-sys-cases-viz",
+                type: "interactive",
+                isRequired: true,
+                interactiveModuleId: "system-design-visualizer",
+                title: { en: "Interactive Lab: Async Queue Spike Absorption", ar: "المختبر التفاعلي: دور طوابير الرسائل في امتصاص ذروة الكتابات" },
+                content: {
+                  en: "Toggle **Async Queue** on/off under heavy write traffic inside the simulator to watch DB Write saturation respond immediately.",
+                  ar: "فعّل وأوقف **الطابور غير المتزامن** في المحاكي تحت حمل كتابات مرتفع لملاحظة أثره على استقرار القاعدة."
                 }
               },
               {
@@ -299,6 +402,17 @@ export const NEW_SD_PM_CONCEPTS: Record<string, CanonicalConcept> = {
                 pitfalls: [
                   { en: "If a user updates their avatar (written to Primary) and immediately refreshes (routed to a 200ms-lagging Replica), old data appears! Route that user's short post-write reads to Primary or pass replication LSN watermarks.", ar: "عند تحديث الملف الشخصي في الأساسي ثم التحديث الفوري من نسخة قراءة متأخرة بـ 200ms، يظن المستخدم أن التعديل ضاع! وجّه قراءاته الخاصة لثوانٍ إلى الأساسي أو تتبع موضع LSN." }
                 ]
+              },
+              {
+                id: "sec-sd-cap-viz",
+                type: "interactive",
+                isRequired: true,
+                interactiveModuleId: "system-design-visualizer",
+                title: { en: "Interactive Lab: Quorum & Replication Topology", ar: "المختبر التفاعلي: بنية النسخ والتوزيع الموزع" },
+                content: {
+                  en: "Inspect Read Replica vs Sharded availability SLAs and SPOF alerts dynamically inside the System Design Visualizer.",
+                  ar: "اختبر أثر النسخ والتقسيم الموزع على مستوى الخدمة SLA ونقاط الفشل في المحاكي التفاعلي."
+                }
               }
             ]
           },
@@ -319,10 +433,31 @@ export const NEW_SD_PM_CONCEPTS: Record<string, CanonicalConcept> = {
                 id: "sec-sd-outbox-theory",
                 type: "theory",
                 isRequired: true,
-                title: { en: "Transactional Outbox, Backpressure, DLQs & Distributed Tracing", ar: "نمط Transactional Outbox، الضغط المرتد، والتتبع الموزع" },
+                title: { en: "Solving Dual-Write Atomicity With Transactional Outbox", ar: "حل معضلة الكتابة المزدوجة بنمط Transactional Outbox" },
                 content: {
-                  en: "**Dual-Write Bug**: Calling `await db.saveOrder(); await kafka.publish();` fails catastrophically whenever DB commits yet Kafka times out (lost event!) or Kafka sends yet DB rolls back!\n**Solution: Transactional Outbox Pattern**! Insert BOTH the `orders` row AND an `outbox_events` row **inside the SAME single local ACID DB transaction!** Then an async publisher tails/polls `outbox_events` forwarding to Kafka, while **Idempotent Consumers (`idempotency_key`)** discard occasional duplicates cleanly!\n\n**Reliability Under Load**:\n- **Queues + Backpressure + DLQ**: Absorb 10x sudden spikes cleanly inside Kafka/RabbitMQ, emit HTTP `429 Retry-After` when downstream pools saturate (**Backpressure** preventing OOM!), and after N capped retries with jittered exponential backoff, park poison pills cleanly into a **Dead Letter Queue (DLQ)** for human/ops inspection!\n- **Distributed Telemetry**: Thread W3C `traceparent` across HTTP & Kafka headers uniting Prometheus metrics, scrubbed structured logs, and Jaeger spans - alerting ops strictly on **SLO error-budget burn rates** rather than noisy CPU spikes!",
-                  ar: "**مأزق الكتابة المزدوجة**: حفظ الطلب في القاعدة ثم إرسال حدث إلى Kafka في خطوتين منفصلتين ينهار لو نجحت الأولى وتعطلت الثانية!\n**الحل المعماري (Transactional Outbox)**: احفظ صف الطلب وصف الحدث في جدول `outbox_events` **داخل نفس معاملة قاعدة البيانات الواحدة (ACID)**! ثم يقرأ ناشر بالخلفية جدول Outbox ويرسله إلى Kafka بأمان تام (ومع `idempotency_key` في المستهلك لا خوف من التكرار).\n\n- **المرونة تحت الضغط**: استخدم **طوابير الرسائل** لامتصاص ذروات التحميل المفاجئة؛ وإذا تشبعت الخوادم طبّق **الضغط المرتد Backpressure** (رفض `429 Retry-After`)؛ وانقل الرسائل الفاسدة المتكررة إلى **طابور الرسائل الميتة DLQ** كي لا تسد الطابور!\n- **المراقبة الموزعة**: اربط كل قفزة عبر ترويسة `traceparent` وأطلق الإنذار وفق معدل استنزاف ميزانية أخطاء SLO لا على ضوضاء عابرة."
+                  en: "**Dual-Write Bug**: Calling `await db.saveOrder(); await kafka.publish();` fails catastrophically whenever DB commits yet Kafka times out (lost event!) or Kafka sends yet DB rolls back!\n**Solution: Transactional Outbox Pattern**! Insert BOTH the `orders` row AND an `outbox_events` row **inside the SAME single local ACID DB transaction!** Then an async publisher tails/polls `outbox_events` forwarding to Kafka, while **Idempotent Consumers (`idempotency_key`)** discard occasional duplicates cleanly!",
+                  ar: "**مأزق الكتابة المزدوجة**: حفظ الطلب في القاعدة ثم إرسال حدث إلى Kafka في خطوتين منفصلتين ينهار لو نجحت الأولى وتعطلت الثانية!\n**الحل المعماري (Transactional Outbox)**: احفظ صف الطلب وصف الحدث في جدول `outbox_events` **داخل نفس معاملة قاعدة البيانات الواحدة (ACID)**! ثم يقرأ ناشر بالخلفية جدول Outbox ويرسله إلى Kafka بأمان تام (ومع `idempotency_key` في المستهلك لا خوف من التكرار)."
+                }
+              },
+              {
+                id: "sec-sd-backpressure-telemetry",
+                type: "theory",
+                isRequired: true,
+                title: { en: "Backpressure, Dead Letter Queues & Distributed SLO Telemetry", ar: "الضغط المرتد وطوابير DLQ والمراقبة الموزعة بـ SLO" },
+                content: {
+                  en: "- **Queues + Backpressure + DLQ**: Absorb 10x sudden spikes cleanly inside Kafka/RabbitMQ, emit HTTP `429 Retry-After` when downstream pools saturate (**Backpressure** preventing OOM!), and after N capped retries with jittered exponential backoff, park poison pills cleanly into a **Dead Letter Queue (DLQ)** for ops inspection!\n- **Distributed Telemetry**: Thread W3C `traceparent` across HTTP & Kafka headers uniting Prometheus metrics, scrubbed structured logs, and Jaeger spans - alerting ops strictly on **SLO error-budget burn rates** rather than noisy CPU spikes!",
+                  ar: "- **المرونة تحت الضغط**: استخدم **طوابير الرسائل** لامتصاص ذروات التحميل المفاجئة؛ وإذا تشبعت الخوادم طبّق **الضغط المرتد Backpressure** (`429 Retry-After`)؛ وانقل الرسائل الفاسدة المتكررة إلى **طابور الرسائل الميتة DLQ**!\n- **المراقبة الموزعة**: اربط كل قفزة عبر ترويسة `traceparent` وأطلق الإنذار وفق معدل استنزاف ميزانية أخطاء SLO لا على ضوضاء عابرة."
+                }
+              },
+              {
+                id: "sec-sd-outbox-viz",
+                type: "interactive",
+                isRequired: true,
+                interactiveModuleId: "system-design-visualizer",
+                title: { en: "Interactive Lab: Async Buffering & Peak Utilization", ar: "المختبر التفاعلي: امتصاص الذروة ومراقبة التشبع" },
+                content: {
+                  en: "Test enabling Async Queue buffering under sudden high RPS bursts in the simulator below.",
+                  ar: "جرّب تفعيل الطابور غير المتزامن في المحاكي تحت ضغط طلبات مرتفع وراقب زمن الاستجابة ونسبة التشبع."
                 }
               },
               {
@@ -378,7 +513,7 @@ export const NEW_SD_PM_CONCEPTS: Record<string, CanonicalConcept> = {
             "التمييز بين زحف النطاق وطلاء الذهب وإدارتهما عبر طلبات التغيير الرسمية."
           ]
         },
-        interactiveModuleIds: ["system-analysis-visualizer"],
+        interactiveModuleIds: ["pm-scheduler-visualizer"],
         externalReferences: [
           { title: "PMI / PMBOK Project Charter & WBS Concepts", url: "https://www.pmi.org/standards/pmbok", type: "documentation", source: "PMI" },
           { title: "Atlassian: Project Scope & WBS Guide", url: "https://www.atlassian.com/work-management/project-management/work-breakdown-structure", type: "article", source: "Atlassian" }
@@ -401,21 +536,31 @@ export const NEW_SD_PM_CONCEPTS: Record<string, CanonicalConcept> = {
                 id: "sec-pm-charter-theory",
                 type: "theory",
                 isRequired: true,
-                title: { en: "The Iron Triangle, Sponsor vs PM & Charter Kickoff Authority", ar: "مثلث القيود الذهبي، الراعي مقابل المدير، وسلطة ميثاق المشروع" },
+                title: { en: "The Iron Triangle (Scope, Time, Cost & Quality)", ar: "مثلث القيود الذهبي (النطاق والزمن والتكلفة والجودة)" },
                 content: {
-                  en: "Every project lives inside the **Iron Triangle (Scope, Schedule/Time, Cost/Resources)** bounding **Quality**! Trying to shove 40% more features (**Scope up**) into the same deadline (**Time fixed**) with the same budget (**Cost fixed**) silently squeezes **Quality** (dropping tests, security audits, accumulating bugs!).\n\n- **Sponsor vs Project Manager**: The **Sponsor** champions business alignment, controls corporate funding/budgets, and resolves executive cross-department escalations. The **Project Manager (PM)** owns day-to-day planning, WBS schedules, risk tracking, and team delivery!\n- **Business Case -> Project Charter**: First the **Business Case** justifies financial ROI & strategic necessity; next the approved **Project Charter** formally authorizes the project into existence, sets high-level milestones/success criteria, and grants the PM authority to allocate team resources!",
-                  ar: "كل مشروع محكوم بمثلث **النطاق (Scope)، الزمن (Time)، والتكلفة (Cost)** حول قلب **الجودة (Quality)**! توسيع الميزات مع تثبيت الوقت والميزانية لا بد أن يضرب الجودة بإلغاء الاختبارات ومراكمة الأعطال!\n\n- **الراعي (Sponsor) مقابل مدير المشروع (PM)**: يتولى **الراعي** المواءمة الاستراتيجية وتأمين التمويل وحسم التصعيدات التنفيذية الكبرى؛ بينما يقود **مدير المشروع** التخطيط اليومي والجدولة والمخاطر والتسليم.\n- **الحالة التجارية ثم الميثاق (Project Charter)**: تبرر **الحالة التجارية** جدوى الاستثمار ماليا واستراتيجيا أولا؛ ثم يصدر **الميثاق** رسميا ليمنح المشروع الشرعية ويعطي مدير المشروع صلاحية استخدام الموارد."
+                  en: "Every engineering project lives inside the **Iron Triangle (Scope, Schedule/Time, Cost/Resources)** bounding **Quality**! Trying to shove 40% more features (**Scope up**) into a locked deadline (**Time fixed**) with the same team/budget (**Cost fixed**) inevitably crushes **Quality** (skipped automated tests, unpatched security flaws, rising defect rates).\n\n- **Explicit Tradeoff Rule:** Whenever stakeholders expand Scope after baseline sign-off, teams must either extend Timeline, expand Budget/capacity, or descope lower-priority features cleanly.",
+                  ar: "كل مشروع محكوم بمثلث **النطاق (Scope)، الزمن (Time)، والتكلفة (Cost)** حول قلب **الجودة (Quality)**! توسيع الميزات بنسبة 40% مع تثبيت الوقت والميزانية لا بد أن يضرب الجودة بإلغاء الاختبارات ومراكمة الأعطال!\n\n- **قاعدة الموازنة الواعية:** أي توسع في النطاق بعد التثبيت يستوجب صراحةً إما تمديد الجدول أو زيادة الميزانية أو إسقاط ميزة أقل أولوية."
+                }
+              },
+              {
+                id: "sec-pm-sponsor-charter",
+                type: "theory",
+                isRequired: true,
+                title: { en: "Sponsor vs PM Governance & Business Case -> Charter", ar: "دور الراعي مقابل مدير المشروع وتحويل الحالة التجارية لميثاق" },
+                content: {
+                  en: "- **Sponsor vs Project Manager:** The **Sponsor** champions executive alignment, controls corporate funding/budgets, and unblocks cross-department escalations. The **Project Manager (PM)** owns day-to-day execution, WBS planning, risk logs, and delivery cadence.\n- **Business Case -> Project Charter:** First the **Business Case** justifies strategic ROI and cost/payback viability; next the signed **Project Charter** formally authorizes the project into existence, sets milestone success metrics, and grants the PM authority to assign team resources!",
+                  ar: "- **الراعي (Sponsor) مقابل مدير المشروع (PM):** يتولى **الراعي** المواءمة الاستراتيجية وتأمين التمويل وحسم التصعيدات التنفيذية الكبرى؛ بينما يقود **مدير المشروع** التخطيط اليومي والجدولة والمخاطر والتسليم.\n- **الحالة التجارية ثم الميثاق (Project Charter):** تبرر **الحالة التجارية** جدوى الاستثمار مالياً واستراتيجياً أولاً؛ ثم يصدر **الميثاق** رسمياً ليمنح المشروع الشرعية ويعطي مدير المشروع صلاحية استخدام الموارد."
                 }
               },
               {
                 id: "sec-pm-charter-viz",
                 type: "interactive",
                 isRequired: true,
-                interactiveModuleId: "system-analysis-visualizer",
-                title: { en: "Scope, Constraints & Stakeholder Sandbox", ar: "استكشاف نطاق المشروع وأصحاب المصلحة" },
+                interactiveModuleId: "pm-scheduler-visualizer",
+                title: { en: "Interactive PM Workbench: Schedule, Flow & Risk Simulator", ar: "مختبر إدارة المشاريع التفاعلي: الجدولة والتدفق والمخاطر" },
                 content: {
-                  en: "Use the System Analysis Visualizer to align high-level scope goals, boundaries, and key constraints clearly.",
-                  ar: "نظم أهداف النطاق وحدود المشروع وأصحاب المصلحة بصريا داخل المحاكي التفاعلي."
+                  en: "Launch the **PM Scheduler Visualizer** to model baseline timelines, critical slack bottlenecks, and contingency risk budgets before committing your Project Charter.",
+                  ar: "شغّل **محاكي إدارة المشاريع** لنمذجة الجداول الزمنية وحساب احتياطي المخاطر قبل اعتماد ميثاق المشروع."
                 }
               }
             ]
@@ -437,10 +582,31 @@ export const NEW_SD_PM_CONCEPTS: Record<string, CanonicalConcept> = {
                 id: "sec-pm-wbs-theory",
                 type: "theory",
                 isRequired: true,
-                title: { en: "The 100% Rule in WBS + Stopping Scope Creep & Gold Plating", ar: "قاعدة 100% في هيكل WBS + إيقاف زحف النطاق وطلاء الذهب" },
+                title: { en: "The WBS 100% Rule & Explicit Scope Exclusions", ar: "هيكل تفكيك العمل WBS وقاعدة 100% وتوثيق المستبعدات" },
                 content: {
-                  en: "A **Work Breakdown Structure (WBS)** decomposes total project **Deliverables** hierarchically (NOT random verb wishlists) down to small **Work Packages** you can estimate and verify cleanly:\n```\nLearnCS Launch (100%)\n ├── 1. Backend API (1.1 Auth, 1.2 Assessment Engine)\n ├── 2. Frontend UI (2.1 Unit Reader, 2.2 RTL Themes)\n ├── 3. QA & Security Audit (Pen-test, Playwright Suite)\n └── 4. Project Management & Release Ops\n```\n**The 100% Rule**: Every child level MUST sum to 100% of its parent's in-scope deliverables & PM/QA effort - missing nothing and adding nothing outside scope! Document explicit **Out-of-Scope Exclusions** upfront too!\n\n**Two Silent Project Killers**:\n- **Scope Creep**: Uncontrolled unplanned requests added externally by clients/execs (*'Hey VP wants an AI chatbot added before Friday without extending dates!'*).\n- **Gold Plating**: Developers adding unrequested 'cool animations / custom ORM themes' on their own bypassing specs -> burning budget/time and risking untested defects! **Cure**: Log a formal Change Request, evaluate cost/schedule/risk, and require approval BEFORE modifying the baseline!",
-                  ar: "يفكك **هيكل تفكيك العمل (WBS)** مخرجات المشروع هرميا إلى **حزم عمل (Work Packages)** قابلة للتقدير والمتابعة، ويجب أن يخضع **لقاعدة 100%**: يغطي 100% من مخرجات وأعمال النطاق المعتمد (بما في ذلك الاختبار والأمان وإدارة المشروع دون نقصان أو زيادة!) مع سرد واضح لما هو **خارج النطاق (Exclusions)**.\n\n**آفتان تدمران الجداول**:\n- **زحف النطاق (Scope Creep)**: توسع غير مضبوط بطلبات خارجية متلاحقة دون تمديد وقت أو تكلفة.\n- **طلاء الذهب (Gold Plating)**: إضافات يبتكرها المطورون من تلقاء أنفسهم دون طلب العميل، فتضيع الساعات وتُدخل عيوبا غير مختبرة!\n**العلاج الوحيد**: تسجيل طلب تغيير رسمي (Change Request)، تقييم أثره على الزمن والكلفة والمخاطر، ثم اعتماده أو ترحيله لإصدار لاحق."
+                  en: "A **Work Breakdown Structure (WBS)** decomposes total project **Deliverables** hierarchically (NOT random verb wishlists) down to small **Work Packages** you can estimate and verify cleanly:\n```\nLearnCS Launch (100%)\n ├── 1. Backend API (1.1 Auth, 1.2 Assessment Engine)\n ├── 2. Frontend UI (2.1 Unit Reader, 2.2 RTL Themes)\n ├── 3. QA & Security Audit (Pen-test, Playwright Suite)\n └── 4. Project Management & Release Ops\n```\n**The 100% Rule:** Every child level MUST sum to 100% of its parent's in-scope deliverables & PM/QA effort - missing nothing and adding nothing outside scope! Document explicit **Out-of-Scope Exclusions** upfront too.",
+                  ar: "يفكك **هيكل تفكيك العمل (WBS)** مخرجات المشروع هرمياً إلى **حزم عمل (Work Packages)** قابلة للتقدير والمتابعة، ويجب أن يخضع **لقاعدة 100%**: يغطي 100% من مخرجات وأعمال النطاق المعتمد (بما في ذلك الاختبار والأمان وإدارة المشروع دون نقصان أو زيادة!) مع سرد واضح لما هو **خارج النطاق (Exclusions)** لتفادي الخلافات لاحقاً."
+                }
+              },
+              {
+                id: "sec-pm-scope-creep",
+                type: "theory",
+                isRequired: true,
+                title: { en: "Scope Creep vs Gold Plating & Formal Change Control", ar: "زحف النطاق مقابل طلاء الذهب ونظام إدارة التغيير" },
+                content: {
+                  en: "**Two Silent Schedule Killers:**\n- **Scope Creep:** Uncontrolled unplanned requests added externally by clients/execs (*'Hey VP wants an AI chatbot added before Friday without extending dates!'*).\n- **Gold Plating:** Developers adding unrequested 'cool extra animations or custom themes' on their own bypassing specs - burning budget/time and risking untested defects!\n\n**Cure:** Log a formal **Change Request**, evaluate cost/schedule/risk impact transparently, and obtain written approval BEFORE modifying the baseline!",
+                  ar: "**آفتان تدمران الجداول:**\n- **زحف النطاق (Scope Creep):** توسع غير مضبوط بطلبات خارجية متلاحقة دون تمديد وقت أو تكلفة.\n- **طلاء الذهب (Gold Plating):** إضافات يبتكرها المطورون من تلقاء أنفسهم دون طلب العميل، فتضيع الساعات وتُدخل عيوباً غير مختبرة!\n\n**العلاج الوحيد:** تسجيل طلب تغيير رسمي (Change Request)، وتقييم أثره على الزمن والكلفة والمخاطر، ثم اعتماده كتابياً قبل تعديل خط الأساس."
+                }
+              },
+              {
+                id: "sec-pm-scope-lab",
+                type: "interactive",
+                isRequired: true,
+                interactiveModuleId: "pm-scheduler-visualizer",
+                title: { en: "Interactive Lab: Modeling WBS Work Packages in Schedule Paths", ar: "المختبر التفاعلي: نمذجة حزم عمل WBS وتأثير التغيير" },
+                content: {
+                  en: "Adjust task durations inside **PERT & Critical Path** to observe how adding unscheduled Work Packages delays total project delivery.",
+                  ar: "اختبر في **حاسبة الجدول والمسار الحرج** كيف يؤدي حقن حزم عمل غير مخططة لتمديد موعد التسليم النهائي."
                 }
               },
               {
@@ -482,7 +648,7 @@ export const NEW_SD_PM_CONCEPTS: Record<string, CanonicalConcept> = {
             "ضغط الجدول المتأخر عبر Crashing (رفع الكلفة) مقابل Fast Tracking (رفع خطر الإعادة)."
           ]
         },
-        interactiveModuleIds: [],
+        interactiveModuleIds: ["pm-scheduler-visualizer"],
         externalReferences: [
           { title: "Atlassian: Critical Path Method Explained", url: "https://www.atlassian.com/work-management/project-management/critical-path-method", type: "article", source: "Atlassian" },
           { title: "GeeksforGeeks: PERT & CPM Project Management", url: "https://www.geeksforgeeks.org/difference-between-pert-and-cpm/", type: "article", source: "GeeksforGeeks" }
@@ -505,10 +671,20 @@ export const NEW_SD_PM_CONCEPTS: Record<string, CanonicalConcept> = {
                 id: "sec-pm-est-theory",
                 type: "theory",
                 isRequired: true,
-                title: { en: "4 Estimation Tools, PERT Formula & Two Reserves", ar: "تقنيات التقدير الأربع، معادلة PERT، ونوعا الاحتياطي" },
+                title: { en: "Estimation Tools: Analogous, Parametric vs Bottom-Up", ar: "تقنيات التقدير: القياسي والمعلمي والتجميع التصاعدي" },
                 content: {
-                  en: "1. **Analogous (Top-Down)**: Fast rough analogy from a similar past app (*low accuracy, great early ballpark!*).\n2. **Parametric**: Scales statistical ratios (*e.g., 12 API endpoints x 15 hrs/endpoint = 180 hrs*).\n3. **Bottom-Up WBS Rollup**: Sums fine work-package estimates (**highest accuracy**, slowest to compute, requires full WBS).\n4. **3-Point PERT**: Handles uncertainty instead of naive single guesses (`Optimistic O, Most Likely M, Pessimistic P`):\n   - `Expected Time E = (O + 4M + P) / 6` (example: `O=4, M=7, P=16` -> `(4 + 28 + 16)/6 = 8 days`!)\n   - `Std Dev SD = (P - O) / 6` -> `(16 - 4)/6 = 2 days`.\n\n**Two Budget Buffers**:\n- **Contingency Reserve**: Covers identified **'known-unknowns'** in your Risk Register, sits *INSIDE* cost baseline under **PM authority**.\n- **Management Reserve**: Covers unforeseeable **'unknown-unknowns'**, sits *OUTSIDE* baseline requiring executive sponsor sign-off!",
-                  ar: "1. **التقدير القياسي (Analogous)**: تشبيه سريع بمشروع سابق (سريع لكنه تقريبي في البدايات).\n2. **التقدير المعلمي (Parametric)**: حساب رقمي من معدلات تاريخية (مثلا 10 ساعات لكل شاشة × 12 شاشة).\n3. **التقدير التصاعدي (Bottom-Up)**: جمع تقديرات حزم العمل الدقيقة في WBS (**أعلى دقة** لكنه يتطلب هيكلا مكتملا ويأخذ وقتا).\n4. **PERT ثلاثي النقاط**: يوازن التفاؤل بالتشاؤم عبر المتفائل `O` والمرجح `M` والمتشائم `P`:\n   `المتوقع E = (O + 4M + P) / 6`! (مثلا `O=4, M=7, P=16` -> `(4 + 28 + 16)/6 = 8 أيام`).\n\n**الفرق بين الاحتياطيين**: **احتياطي الطوارئ (Contingency)** يغطي المخاطر *المحددة مسبقا* ويقع **داخل خط الأساس وبصلاحية PM**؛ أما **احتياطي الإدارة** فللمجهول غير المتوقع ويقع **خارج خط الأساس**."
+                  en: "1. **Analogous (Top-Down):** Fast rough analogy from a similar past application (*low accuracy, great early executive ballpark before specs crystallize!*).\n2. **Parametric:** Scales verified statistical ratios (*e.g., 12 CRUD endpoints x 15 hrs/endpoint = 180 hrs*).\n3. **Bottom-Up WBS Rollup:** Sums granular Work-Package estimates (**highest accuracy**, slowest to produce, requires a complete WBS).",
+                  ar: "1. **التقدير القياسي (Analogous):** تشبيه سريع بمشروع سابق متشابه (سريع جداً في المراحل المبكرة لكنه تقريبي).\n2. **التقدير المعلمي (Parametric):** حساب رقمي من معدلات تاريخية مثبتة (مثلاً 15 ساعة لكل شاشة × 12 شاشة).\n3. **التقدير التصاعدي (Bottom-Up):** جمع تقديرات حزم العمل الدقيقة في WBS (**أعلى دقة ممكنة** لكنه يتطلب هيكلاً مكتملاً ووقتاً أطول)."
+                }
+              },
+              {
+                id: "sec-pm-pert-formula",
+                type: "theory",
+                isRequired: true,
+                title: { en: "3-Point Beta PERT `(O + 4M + P) / 6` & Confidence Spread", ar: "تقدير PERT ثلاثي النقاط والانحراف المعياري للثقة" },
+                content: {
+                  en: "Single-point guesses hide risk! **3-Point PERT** blends three honest scenarios (**Optimistic `O`**, **Most Likely `M`**, **Pessimistic `P`**):\n- **`Expected Time E = (O + 4M + P) / 6`** (example: `O=4, M=7, P=16` -> `(4 + 28 + 16)/6 = 8 days`!)\n- **`Std Dev SD = (P - O) / 6`** -> `(16 - 4)/6 = 2 days`, yielding ~`68%` confidence inside `[E - SD, E + SD]` (`6..10 days`).",
+                  ar: "التخمين برقم واحد يخفي المخاطر! يجمع **تقدير PERT** ثلاثة سيناريوهات (**المتفائل `O`، المرجح `M`، المتشائم `P`**):\n- **`المدة المتوقعة E = (O + 4M + P) / 6`** (مثال: `O=4, M=7, P=16` -> `(4 + 28 + 16)/6 = 8 أيام`).\n- **`الانحراف المعياري SD = (P - O) / 6`** يمنحك نطاق ثقة واقعياً للتسليم بدلاً من التفاؤل الأعمى."
                 },
                 questions: [
                   {
@@ -522,6 +698,27 @@ export const NEW_SD_PM_CONCEPTS: Record<string, CanonicalConcept> = {
                     explanation: { en: "Beta PERT weights the Most Likely value 4x (`(2 + 20 + 14)/6 = 6`), pulling skew realistically.", ar: "يعطي PERT وزنا مضاعفا للقيمة المرجحة 4 مرات ثم يقسم على 6." }
                   }
                 ]
+              },
+              {
+                id: "sec-pm-reserves-budget",
+                type: "theory",
+                isRequired: true,
+                title: { en: "Contingency Reserve vs Management Reserve", ar: "احتياطي الطوارئ (بيد المدير) مقابل احتياطي الإدارة" },
+                content: {
+                  en: "Not all budget buffers obey the same governance rule:\n- **Contingency Reserve:** Covers identified **'known-unknowns'** documented in the Risk Register, sits **INSIDE** the Cost Baseline, and lies under **Project Manager authority**.\n- **Management Reserve:** Covers unforeseeable **'unknown-unknowns'** (sudden regulatory bans or vendor bankruptcy), sits **OUTSIDE** the Cost Baseline, and requires **Executive Sponsor sign-off**.",
+                  ar: "لا تتساوى جميع الهوامش المالية في الصلاحية:\n- **احتياطي الطوارئ (Contingency):** يغطي مخاطر محددة معروفة مسبقاً في السجل ويقع **داخل خط الأساس تحت صلاحية مدير المشروع**.\n- **احتياطي الإدارة (Management Reserve):** للطوارئ غير المتوقعة إطلاقاً ويقع **خارج خط الأساس ويتطلب موافقة الراعي التنفيذي**."
+                }
+              },
+              {
+                id: "sec-pm-est-viz",
+                type: "interactive",
+                isRequired: true,
+                interactiveModuleId: "pm-scheduler-visualizer",
+                title: { en: "Interactive Lab: 3-Point PERT Estimator", ar: "المختبر التفاعلي: حاسبة التقدير ثلاثي النقاط PERT" },
+                content: {
+                  en: "Adjust Optimistic (O), Most Likely (M), and Pessimistic (P) estimates inside the PM Workbench to inspect Beta expected duration and spread.",
+                  ar: "عدّل القيم المتفائلة والمرجحة والمتشائمة في حاسبة PERT لمشاهدة المدة المتوقعة ونطاق الثقة."
+                }
               },
               {
                 id: "sec-pm-est-example",
@@ -561,6 +758,17 @@ export const NEW_SD_PM_CONCEPTS: Record<string, CanonicalConcept> = {
                 content: {
                   en: "**Gantt Charts** visualize calendar start/end dates & milestones cleanly for executives, **YET simple horizontal bars obscure complex multi-dependency chains and exact Float slack!** That's why schedules need the **Critical Path Method (CPM)**:\n1. **Forward Pass** (start `0`): `EF = ES + Duration`; when converging multiple predecessors, take **`MAX(predecessor EFs)`**!\n2. **Backward Pass** (from final `EF`): `LS = LF - Duration`; when branching to multiple successors, take **`MIN(successor LSs)`**!\n3. **Total Float (Slack) = `LS - ES`**: Any task with **`Float == 0`** sits on the **Critical Path** (the longest duration sequence through the DAG!) - *any 1-day delay on a critical task delays the entire launch by 1 day!*\n\n**Compressing Late Schedules (ONLY target Critical Path tasks!)**:\n- **Crashing**: Throws extra developers/overtime at a task (**raises Dollar Cost**, watch Brooks' Law!).\n- **Fast Tracking**: Runs normally sequential stages in parallel (**raises Rework Risk**, e.g., coding UI before API contract stabilizes!).",
                   ar: "يعرض **مخطط جانت (Gantt)** التواريخ والمعالم بوضوح رائع للإدارة، **لكنه يخفي تشابك الاعتماديات المعقد والفائض الزمني**! هنا يأتي **أسلوب المسار الحرج (CPM)**:\n1. **المسح الأمامي**: `النهاية المبكرة EF = ES + المدة`؛ وعند التقاء مسارين نأخذ **الأكبر MAX** (لن تبدأ المهمة قبل انتهاء أبطأ متطلباتها).\n2. **المسح الخلفي**: `البداية المتأخرة LS = LF - المدة`؛ وعند التفرع نأخذ **الأصغر MIN**.\n3. **الفائض الكلي (`Float = LS - ES`)**: المهام التي يساوي فائضها **صفرا** تشكل **المسار الحرج** (أطول مسار في الشبكة)؛ **أي تأخير ليوم واحد فيها يؤخر انتهاء المشروع كله**!\n\n**تقليص الجدول المتأخر (طبقها على المسار الحرج فقط!)**:\n- **Crashing**: إضافة موارد/ساعات إضافية -> **يرفع التكلفة المالية**.\n- **Fast Tracking**: تشغيل مراحل متتالية بالتوازي (برمجة الواجهة قبل تثبيت الـ API) -> **يرفع خطر إعادة العمل!**"
+                }
+              },
+              {
+                id: "sec-pm-cpm-viz",
+                type: "interactive",
+                isRequired: true,
+                interactiveModuleId: "pm-scheduler-visualizer",
+                title: { en: "Interactive Lab: Live CPM Critical Path & Total Float", ar: "المختبر التفاعلي: حساب المسار الحرج CPM والفائض الزمني" },
+                content: {
+                  en: "Vary task durations for parallel branches (`B` vs `C`) inside **PERT & Critical Path** to watch zero-slack Critical tasks flip dynamically!",
+                  ar: "عدّل مدد المهام المتوازية لتلاحظ تغير المهام الحرجة ذات الفائض الصفري ومجموع مدة المشروع مباشرة."
                 }
               },
               {
@@ -619,7 +827,7 @@ export const NEW_SD_PM_CONCEPTS: Record<string, CanonicalConcept> = {
             "تشخيص الاختناقات في مخطط التدفق التراكمي CFD وتفوق مخطط Burnup في كشف تغير النطاق."
           ]
         },
-        interactiveModuleIds: [],
+        interactiveModuleIds: ["pm-scheduler-visualizer"],
         externalReferences: [
           { title: "Atlassian: Five Agile Flow & Burnup Charts", url: "https://www.atlassian.com/agile/project-management/metrics", type: "article", source: "Atlassian" },
           { title: "Kanbanize: Cumulative Flow Diagrams & Little's Law", url: "https://businessmap.io/kanban-resources/getting-started/what-is-kanban", type: "article", source: "Businessmap" }
@@ -642,10 +850,31 @@ export const NEW_SD_PM_CONCEPTS: Record<string, CanonicalConcept> = {
                 id: "sec-pm-flow-theory",
                 type: "theory",
                 isRequired: true,
-                title: { en: "Little's Law Magic (`W = L / lambda`) & Swarming Blocked Columns", ar: "سحر قانون ليتل وتكاتف الفريق عند امتلاء حدود WIP" },
+                title: { en: "Little's Law Math (`Avg Cycle Time = WIP / Throughput`)", ar: "الأساس الرياضي لقانون ليتل في سرعة التسليم" },
                 content: {
-                  en: "**Little's Law** proves that for any stable delivery flow:\n`Avg WIP (L) = Throughput (lambda) x Avg Cycle Time (W)` -> so **`Cycle Time = WIP / Throughput`**!\nReal math example: Suppose your team ships `8 tickets/week` while carrying **`24` simultaneous half-finished tickets (`WIP = 24`)**. Each new ticket takes **`24 / 8 = 3 weeks`** to ship! Cut WIP cleanly from `24` down to **`8`** while keeping `8/week` throughput -> average customer delivery drops from **3 weeks to 1 week (`3x faster`)** with the SAME headcount!\n\n- **Explicit Column Policies**: Define crisp exit rules (e.g., *'May pull to QA only after unit suite green + OpenAPI docs updated'*), eliminating premature half-baked handoffs!\n- **When QA hits its WIP Limit (`3/3 full`)**: Finished dev tickets wait inside a `'Ready for QA'` queue - instead of violating WIP by pushing ticket #4, the idle developer **swarms to help write/debug QA tests** clearing the bottleneck faster!",
-                  ar: "يثبت **قانون ليتل (Little's Law)** في التدفق المستقر أن:\n`متوسط زمن الدورة = حجم العمل الجاري WIP / معدل الإنجاز`\n**مثال رقمي مذهل**: لو ينهي فريقك `8` تذاكر أسبوعيا، ولكنه يفتح **`24` تذكرة بالتوازي**، فستنتظر كل ميزة جديدة `24 / 8 = 3 أسابيع` لتصل للعميل! إذا قلّصت التوازي **WIP** إلى **`8` فقط**، سيتسلم العميل كل ميزة خلال **أسبوع واحد فقط (أسرع 3 مرات بنفس المطورين)**!\n\n- **السياسات الصريحة**: شروط موضوعية للانتقال بين الأعمدة تمنع التمرير المبكر للأكواد الناقصة.\n- **عند بلوغ حد QA (مثلا 3/3)**: لا تدفع مهمة رابعة متجاوزا الحد! بل تتعاون مع فريق الاختبار لفك الاختناق سريعا."
+                  en: "**Little's Law** proves that for any stable delivery pipeline:\n`Avg WIP (L) = Throughput (lambda) x Avg Cycle Time (W)` -> so **`Cycle Time = WIP / Throughput`**!\n\n- **Concrete Proof:** Suppose your team completes `8 tickets/week` while carrying **`24` simultaneous half-finished tickets (`WIP = 24`)**. Every new feature waits **`24 / 8 = 3 weeks`** to ship! Cut concurrent WIP from `24` down to **`8`** while keeping `8/week` throughput -> average delivery plunges from **3 weeks to 1 week (`3x faster`)** with zero extra hiring!",
+                  ar: "يثبت **قانون ليتل (Little's Law)** في التدفق المستقر أن:\n`متوسط زمن الدورة = حجم العمل الجاري WIP / معدل الإنجاز`\n\n- **البرهان بالأرقام:** إذا أنهى فريقك `8` تذاكر أسبوعياً بينما يفتح **`24` تذكرة بالتوازي**، فتنتظر كل ميزة `24 / 8 = 3 أسابيع` لتصل للعميل! إذا قلّصت التوازي إلى **`8` فقط** بنفس المطورين، ينخفض وقت التسليم إلى **أسبوع واحد فقط (أسرع 3 مرات!)**."
+                }
+              },
+              {
+                id: "sec-pm-pull-policies",
+                type: "theory",
+                isRequired: true,
+                title: { en: "Explicit Pull Policies & Swarming QA WIP Ceilings", ar: "سياسات السحب الصريحة وتكاتف الفريق عند امتلاء حد QA" },
+                content: {
+                  en: "- **Explicit Column Exit Policies:** Define crisp Definition-of-Ready rules per column (e.g., *'May enter QA only when unit suite is green + API docs updated'*), eliminating half-baked handoff bounce-backs.\n- **Swarming When QA Hits `3/3 Full`:** Finished dev tickets sit cleanly inside a `'Ready for QA'` queue - rather than ignoring WIP limits to dump ticket #4, idle engineers **swarm to help test or fix blockers** so finished items cross Done fast!",
+                  ar: "- **سياسات السحب الصريحة:** حدد شروطاً موضوعية للانتقال بين الأعمدة (مثلاً: اجتياز اختبارات الوحدة وتوثيق الـ API) لمنع تمرير مهام غير مكتملة.\n- **التكاتف (Swarming) عند امتلاء عمود الاختبار (`3/3`):** لا تتجاوز سقف WIP بدفع مهمة رابعة؛ بل يتعاون المطور المتاح مع فريق الاختبار لإنهاء المتكدس وإخراجه للإنتاج سريعاً!"
+                }
+              },
+              {
+                id: "sec-pm-flow-viz",
+                type: "interactive",
+                isRequired: true,
+                interactiveModuleId: "pm-scheduler-visualizer",
+                title: { en: "Interactive Lab: Little's Law & QA WIP Cap", ar: "المختبر التفاعلي: قانون ليتل وحدود WIP في Kanban" },
+                content: {
+                  en: "Open **Kanban & Little's Law** to cut concurrent WIP and observe average delivery Cycle Time collapse immediately.",
+                  ar: "افتح تبويب **قانون ليتل وWIP** لمحاكاة خفض التوازي ومشاهدة تسارع التسليم الفوري."
                 }
               },
               {
@@ -676,10 +905,31 @@ export const NEW_SD_PM_CONCEPTS: Record<string, CanonicalConcept> = {
                 id: "sec-pm-charts-theory",
                 type: "theory",
                 isRequired: true,
-                title: { en: "Reading CFDs Like an X-Ray + Burnup vs Burndown Clarity", ar: "قراءة مخطط CFD كأشعة إكس + Burnup مقابل Burndown" },
+                title: { en: "Cumulative Flow Diagrams (CFD): Reading Bottlenecks Early", ar: "مخططات التدفق التراكمي CFD واكتشاف الاختناقات مبكراً" },
                 content: {
-                  en: "1. **Cumulative Flow Diagram (CFD)**: Plots stacked daily card counts across columns (*Done*, *QA*, *Review*, *In Progress*):\n   - **Vertical gap** across a color band = current **WIP** sitting in that stage.\n   - **Horizontal gap** between arrival line and Done line = approx **Cycle Time**.\n   - If the **Code Review band keeps widening vertically** week after week, arrivals outpace review completions -> **Review is a severe bottleneck!**\n2. **Burnup vs Burndown**: A single **Burndown** line conflates work completed with mid-sprint scope increases (making progress look flat even if devs shipped cleanly!). A **Burnup Chart** plots *BOTH* **Completed Work** (line climbing up) AND **Total Scope** (top threshold line) separately - making sudden mid-project scope creep **visually unmistakable instantly!**\n3. **Probabilistic Forecasting**: Instead of guessing 1 exact fragile launch date, simulate historical daily throughputs via **Monte Carlo (`85%` confidence by May 14)**!",
-                  ar: "1. **مخطط التدفق التراكمي (CFD)**: يرسم تكدس البطاقات يوميا في كل عمود: المسافة العمودية داخل أي شريط = **حجم WIP** فيه؛ والمسافة الأفقية حتى خط الإنجاز Done = **زمن الدورة**. إذا رأيت **شريط المراجعة يتسع عموديا باطراد** بينما لا يرتفع خط Done بذات المعدل، فالمراجعة عنق زجاجة حتمي!\n2. **Burnup مقابل Burndown**: خط Burndown الواحد يخلط الإنجاز مع تغير النطاق؛ أما **Burnup** فيرسم خطين منفصلين (**العمل المنجز** و **إجمالي النطاق**)، فيكشف بصريا فورا أي إضافات زحفت للنطاق!\n3. **التنبؤ الاحتمالي**: محاكاة التوزيع التاريخي للإنتاجية عبر **مونت كارلو** تعطي تواريخ موثوقة بنسبة ثقة 85% بدلا من تخمين متفائل هش."
+                  en: "A **Cumulative Flow Diagram (CFD)** plots stacked daily ticket counts across board states (*Done*, *QA*, *Code Review*, *In Progress*):\n- **Vertical Distance** across one band = live **WIP** queued in that workflow column.\n- **Horizontal Distance** from arrival curve to Done curve = empirical **Cycle Time**.\n- **Bottleneck Signal:** Whenever the **Code Review band keeps widening vertically** week after week while the top Done line climbs flat, reviews are starving downstream QA and escalating lead times!",
+                  ar: "يرسم **مخطط التدفق التراكمي (CFD)** تكدس البطاقات يومياً في كل مرحلة (*Done, QA, Review, In Progress*):\n- **المسافة العمودية** لأي شريط = حجم **WIP** المتراكم داخله حالياً.\n- **المسافة الأفقية** حتى خط الإنجاز = **زمن الدورة الفعلي**.\n- **إشارة الاختناق:** إذا اتسع **شريط المراجعة عمودياً باطراد** أسبوعاً بعد أسبوع دون صعود خط Done بنفس الوتيرة، فمرحلة المراجعة تختنق وتحتاج تدخلاً فورياً!"
+                }
+              },
+              {
+                id: "sec-pm-burnup-montecarlo",
+                type: "theory",
+                isRequired: true,
+                title: { en: "Burnup vs Burndown Scope Clarity & Monte Carlo Forecasts", ar: "تفوق مخطط Burnup في كشف النطاق وتنبؤ مونت كارلو الاحتمالي" },
+                content: {
+                  en: "- **Burnup vs Burndown:** A single **Burndown** curve mixes work completed with mid-sprint scope additions (making a busy team appear stuck flat!). A **Burnup Chart** plots **Completed Work** and **Total Scope** as two distinct curves so unapproved mid-project scope creep stands out immediately.\n- **Monte Carlo Forecasting:** Rather than betting credibility on one fragile launch date, simulate historical weekly throughput distributions 10,000 times (`85%` delivery confidence by May 14).",
+                  ar: "- **Burnup مقابل Burndown:** يخلط خط Burndown الواحد بين الجهد المنجز وإضافات النطاق فيبدو الفريق وكأنه لم ينجز! أما **Burnup** فيفصل **خط العمل المنجز** عن **خط إجمالي النطاق** لفضح أي توسع طارئ بصرياً فوراً.\n- **التنبؤ الاحتمالي (Monte Carlo):** محاكاة التوزيع التاريخي للإنتاجية تعطي مواعيد تسليم بمستوى ثقة 85% بدل تخمين متفائل هش."
+                }
+              },
+              {
+                id: "sec-pm-metrics-lab",
+                type: "interactive",
+                isRequired: true,
+                interactiveModuleId: "pm-scheduler-visualizer",
+                title: { en: "Interactive Lab: WIP Scaling & Delivery Throughput Curve", ar: "المختبر التفاعلي: تأثير ضبط WIP على زمن التسليم" },
+                content: {
+                  en: "Adjust **Active WIP** and **Weekly Throughput** inside **Kanban & Little's Law** to simulate flow stability and bottleneck buildup.",
+                  ar: "حرّك شريط **WIP ومعدل الإنجاز** في محاكي Kanban لملاحظة انخفاض زمن التسليم واختفاء التكدس."
                 }
               },
               {
@@ -722,7 +972,7 @@ export const NEW_SD_PM_CONCEPTS: Record<string, CanonicalConcept> = {
             "توظيف مصفوفة القوة والاهتمام (Power/Interest Grid) لضبط التواصل مع أصحاب المصلحة."
           ]
         },
-        interactiveModuleIds: [],
+        interactiveModuleIds: ["pm-scheduler-visualizer"],
         externalReferences: [
           { title: "Atlassian: Risk Registers & Response Plans", url: "https://www.atlassian.com/work-management/project-management/risk-management", type: "article", source: "Atlassian" },
           { title: "PMI: Stakeholder Engagement & Matrix", url: "https://www.pmi.org/standards/pmbok", type: "documentation", source: "PMI" }
@@ -745,10 +995,10 @@ export const NEW_SD_PM_CONCEPTS: Record<string, CanonicalConcept> = {
                 id: "sec-pm-risk-theory",
                 type: "theory",
                 isRequired: true,
-                title: { en: "Risk vs Issue, EMV Math & The 4 Threat Responses", ar: "الخطر مقابل المشكلة، حساب EMV، واستراتيجيات المواجهة الأربع" },
+                title: { en: "Risk vs Issue + Qualitative Scoring vs Quantitative EMV", ar: "الخطر مقابل المشكلة والتحليل النوعي مقابل الكمي EMV" },
                 content: {
-                  en: "A **Risk** is an *uncertain future event* that may help (Opportunity) or hurt (Threat); an **Issue** is a *problem ALREADY happening today* (e.g., staging SSL cert expired right now)! Track risks continuously, NOT once at kickoff!\n\n- **Qualitative Analysis**: Scores relative Likelihood x Impact (`High/Med/Low`) rapidly prioritizing your Risk Register.\n- **Quantitative Analysis (EMV)**: Computes financial exposure **`EMV = Probability x Impact`** (e.g., `25%` chance of a `$40,000` regulatory delay = `$10,000` contingency budget needed!), or simulates schedule outcomes via **Monte Carlo**.\n\n**4 Threat Response Strategies**:\n1. **Avoid**: Eliminate the threat entirely (e.g., *integrate Stripe Elements instead of storing credit cards locally*, removing PCI breach exposure of PAN numbers cleanly!).\n2. **Transfer**: Shift risk impact/liability externally (cyber insurance or hosted third-party compliance processor!).\n3. **Mitigate**: Lower likelihood OR impact via early Architectural Spikes, redundancy, canary rollouts, backups.\n4. **Accept**: Consciously take minor risk (*Active*: earmark contingency budget/fallback plan; *Passive*: wait if tiny).",
-                  ar: "**الخطر (Risk)** حدث *مستقبلي محتمل*؛ أما **المشكلة (Issue)** فهي واقعة *تحدث الآن* وتحتاج حلا فوريا! ولا يُغلق سجل المخاطر بعد الأسبوع الأول، بل يُراجع في كل سبرنت!\n\n- **التحليل النوعي**: تصنيف سريع (عالٍ/متوسط/منخفض) لترتيب الأولويات.\n- **التحليل الكمي (EMV)**: **`القيمة المتوقعة = الاحتمال × الأثر المالي`** لتقدير الميزانية الاحتياطية المطلوبة ومحاكاة التواريخ عبر مونت كارلو.\n\n**استراتيجيات المواجهة الأربع**:\n1. **التجنب (Avoid)**: إزالة سبب الخطر كليا (مثل عدم حفظ أرقام البطاقات الائتمانية في قاعدة بياناتك وتمريرها لـ Stripe!).\n2. **النقل (Transfer)**: تحويل الأثر والمسؤولية لطرف خارجي كالتأمين أو المزود المختص.\n3. **التخفيف (Mitigate)**: تقليص الاحتمال أو الضرر عبر نماذج استكشافية ونسخ احتياطية وإطلاق تدريجي.\n4. **القبول (Accept)**: قبول خطر منخفض (بنشاط عبر تخصيص احتياطي وخطة طوارئ)."
+                  en: "A **Risk** is an *uncertain future event* that may hurt or help objectives; an **Issue** is a *problem ALREADY occurring today* (e.g., staging TLS cert expired right now)! Review Risk Registers continuously every sprint.\n\n- **Qualitative Risk Analysis:** Fast relative **Likelihood x Impact** tiers (`High/Med/Low`) sorting top threats inside your Risk Register.\n- **Quantitative EMV Math:** Computes expected exposure **`EMV = Probability x Impact`** (e.g., `25%` chance of a `$40,000` delay = `$10,000` Contingency Reserve allocation!).",
+                  ar: "**الخطر (Risk)** حدث *مستقبلي محتمل*؛ أما **المشكلة (Issue)** فهي واقعة *تحدث الآن* وتحتاج معالجة فورية! ويُحدَّث سجل المخاطر في كل دورة.\n\n- **التحليل النوعي:** ترتيب سريع للاحتمال والأثر (`عالٍ/متوسط/منخفض`).\n- **التحليل الكمي (`EMV`):** يحسب **`القيمة النقدية المتوقعة = الاحتمال × الأثر المالي`** لتقدير الميزانية الاحتياطية المطلوبة بدقة."
                 },
                 questions: [
                   {
@@ -762,6 +1012,27 @@ export const NEW_SD_PM_CONCEPTS: Record<string, CanonicalConcept> = {
                     explanation: { en: "EMV multiplies event Probability (`0.20`) times Monetary Impact (`$50,000`), guiding Contingency Reserve allocation.", ar: "نضرب احتمال الوقوع (`0.20`) في قيمة الأثر المالي لتقدير التعرض المالي المتوقع." }
                   }
                 ]
+              },
+              {
+                id: "sec-pm-risk-responses",
+                type: "theory",
+                isRequired: true,
+                title: { en: "The 4 Threat Response Strategies (Avoid, Transfer, Mitigate, Accept)", ar: "استراتيجيات مواجهة المخاطر الأربع (التجنب، النقل، التخفيف، القبول)" },
+                content: {
+                  en: "1. **Avoid:** Eliminate the threat source altogether (e.g., *delegate checkout to hosted Stripe Elements rather than storing raw card PANs locally*).\n2. **Transfer:** Shift financial/compliance impact externally (cyber insurance or bonded third-party processor).\n3. **Mitigate:** Lower likelihood or blast radius via architectural spikes, multi-AZ failovers, backups, and canary rollouts.\n4. **Accept:** Consciously carry minor exposure (*Active*: reserve Contingency + fallback runbook; *Passive*: monitor only).",
+                  ar: "1. **التجنب (Avoid):** إزالة سبب الخطر كلياً (مثل عدم حفظ أرقام البطاقات محلياً واعتماد بوابة Stripe).\n2. **النقل (Transfer):** تحويل الأثر المالي أو القانوني لطرف خارجي كالتأمين أو المزود المرخص.\n3. **التخفيف (Mitigate):** تقليص الاحتمال أو الضرر بالنسخ الاحتياطية والإطلاق التدريجي واختبارات التحمل.\n4. **القبول (Accept):** القبول الواعي لمخاطر طفيفة مع تخصيص خطة طوارئ احتياطية."
+                }
+              },
+              {
+                id: "sec-pm-risk-viz",
+                type: "interactive",
+                isRequired: true,
+                interactiveModuleId: "pm-scheduler-visualizer",
+                title: { en: "Interactive Lab: Quantitative Risk EMV & Response Picker", ar: "المختبر التفاعلي: حاسبة المخاطر EMV واستراتيجيات الاستجابة" },
+                content: {
+                  en: "Switch to **Risk EMV & Strategy** inside the workbench to calculate exposure budgets (`Probability x Impact`) and compare responses.",
+                  ar: "افتح تبويب **حاسبة EMV والمخاطر** لحساب احتياطي الطوارئ ومقارنة خطط الاستجابة."
+                }
               },
               {
                 id: "sec-pm-risk-pitfalls",
@@ -791,10 +1062,31 @@ export const NEW_SD_PM_CONCEPTS: Record<string, CanonicalConcept> = {
                 id: "sec-pm-stake-theory",
                 type: "theory",
                 isRequired: true,
-                title: { en: "Power/Interest Grid & RACI Ownership Rules", ar: "مصفوفة القوة/الاهتمام وضبط المسؤوليات بمصفوفة RACI" },
+                title: { en: "The 2x2 Stakeholder Power vs Interest Matrix", ar: "مصفوفة القوة والاهتمام (2×2) لأصحاب المصلحة" },
                 content: {
-                  en: "Identify ALL stakeholders on Day 1! Then map every person/group on the **2x2 Power vs Interest Grid** (because flooding executives with 50 Slack Jira alerts wastes everyone's time!):\n1. **High Power + High Interest** (*Product VP, Core Business Lead*) -> **Manage Closely**: Engage actively in key architectural reviews, demos, and scope tradeoffs!\n2. **High Power + Low Interest** (*Legal Counsel, Security CISO, CFO*) -> **Keep Satisfied**: Send crisp milestone compliance summaries without drowning them in daily tech noise!\n3. **Low Power + High Interest** (*Power-users, QA reps*) -> **Keep Informed**: Share changelogs & feedback channels.\n4. **Low Power + Low Interest** -> **Monitor** with periodic lightweight announcements.\n\n**RACI Matrix Hygiene**: *Responsible* (builds it), **Accountable** (**EXACTLY ONE decision owner per row!** If everyone is 'A', nobody owns blockers!), *Consulted* (2-way expert input), *Informed* (1-way updates).",
-                  ar: "ارصد كل أصحاب المصلحة منذ اليوم الأول، ثم صنّفهم وفق **مصفوفة القوة والاهتمام (2×2)** لاختيار إيقاع التواصل الذكي:\n1. **قوة عالية + اهتمام عالٍ** (مدير المنتج، راعي التمويل) -> **إدارة عن كثب (Manage Closely)**: إشراك نشط في القرارات والمراجعات.\n2. **قوة عالية + اهتمام يومي منخفض** (الشؤون القانونية، المدير المالي، الأمن السيبراني) -> **إبقاءه راضيا (Keep Satisfied)**: نقاط تحقق موجزة دون إغراقه بتفاصيل الكود اليومية!\n3. **قوة منخفضة + اهتمام عالٍ** (المستخدمون النهائيون، الدعم) -> **إبقاؤهم على اطلاع**.\n4. **قوة واهتمام منخفضان** -> **مراقبة خفيفة**.\n\n**مصفوفة RACI**: تحدد المنفذ (`R`)، و**المسؤول النهائي المخول بالاعتماد (`A`: شخص واحد فقط في كل صف كي لا تضيع المسؤولية!)**، والمستشار (`C`)، والمُعلَم (`I`)."
+                  en: "Identify ALL stakeholders on Day 1 and tailor communication cadence cleanly via the **Power/Interest Matrix**:\n1. **High Power + High Interest** (*Product VP, Core Business Lead*) -> **Manage Closely:** Involve continuously in demos, architecture reviews, and scope tradeoffs.\n2. **High Power + Low Daily Interest** (*Legal Counsel, InfoSec CISO, CFO*) -> **Keep Satisfied:** Send crisp milestone compliance briefs without flooding them in Jira noise!\n3. **Low Power + High Interest** (*Power Users, Support Leads*) -> **Keep Informed:** Share changelogs and UX feedback channels.\n4. **Low Power + Low Interest** -> **Monitor** with lightweight release notes.",
+                  ar: "احصر أصحاب المصلحة منذ اليوم الأول واضبط إيقاع التواصل وفق **مصفوفة القوة والاهتمام (2×2)**:\n1. **قوة عالية + اهتمام عالٍ** (قائد المنتج، راعي التمويل) -> **إدارة عن كثب (Manage Closely):** مشاركة مستمرة في المراجعات والقرارات.\n2. **قوة عالية + اهتمام يومي منخفض** (القانونية، المدير المالي، الأمن السيبراني) -> **إبقاؤهم راضين (Keep Satisfied):** تقارير معالم موجزة دون إغراقهم بتفاصيل المهام اليومية!\n3. **قوة منخفضة + اهتمام عالٍ** (المستخدمون، الدعم) -> **إبقاؤهم على اطلاع**.\n4. **قوة واهتمام منخفضان** -> **مراقبة خفيفة**."
+                }
+              },
+              {
+                id: "sec-pm-raci-escalation",
+                type: "theory",
+                isRequired: true,
+                title: { en: "RACI Ownership Matrix & Clear Escalation Protocols", ar: "مصفوفة المسؤوليات RACI وقواعد التصعيد القيادي" },
+                content: {
+                  en: "Every critical deliverable row in a **RACI Matrix** separates four crystal-clear roles:\n- **R (Responsible):** Engineers/designers executing the actual build.\n- **A (Accountable):** **STRICTLY ONE single final decision owner per deliverable!** If two managers hold `'A'`, blockers die in ambiguity.\n- **C (Consulted):** Two-way technical/domain advisers (*DBA, Security Architect*).\n- **I (Informed):** One-way recipients notified after milestones ship.",
+                  ar: "تفصل **مصفوفة RACI** الصلاحيات بوضوح لكل مخرج:\n- **R (المنفذ):** من يكتب الكود أو يصمم المخرج فعلياً.\n- **A (المسؤول النهائي):** **شخص واحد فقط في كل صف يملك قرار الاعتماد والمساءلة!** توزيع `A` على عدة أشخاص يضيع المسؤولية.\n- **C (المستشار):** خبراء تواصل ثنائي الاتجاه مثل أمن المعلومات.\n- **I (المُعلَم):** من يَصِلهم إشعار التقدم أو الإطلاق."
+                }
+              },
+              {
+                id: "sec-pm-stake-lab",
+                type: "interactive",
+                isRequired: true,
+                interactiveModuleId: "pm-scheduler-visualizer",
+                title: { en: "Interactive Lab: Aligning Schedule & Risk Buffers for Stakeholders", ar: "المختبر التفاعلي: تجهيز بيانات الجدول والمخاطر لأصحاب المصلحة" },
+                content: {
+                  en: "Use the **PM Scheduler Workbench** to simulate realistic PERT/CPM delivery bounds and EMV reserve asks before presenting to high-power sponsors.",
+                  ar: "استخدم **محاكي إدارة المشاريع** لحساب مدى التسليم الواقعي وميزانية احتياطي المخاطر EMV قبل عرضها على الراعي التنفيذي."
                 }
               },
               {

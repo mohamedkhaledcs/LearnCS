@@ -11396,21 +11396,21 @@ defineUnit({
   "version": 1,
   "isFreeTier": false,
   "title": {
-    "en": "SDLC, Git Branching & The Testing Pyramid",
-    "ar": "دورة تطوير البرمجيات و Git وهرم الاختبارات"
+    "en": "Testing Pyramid, Boundary Analysis & Test Doubles",
+    "ar": "هرم الاختبارات وتحليل الحدود وبدائل الاختبار"
   },
   "description": {
-    "en": "Functional/NFR requirements, Agile Scrum vs Kanban vs Waterfall, Git commit/rebase discipline, and Unit/Integration/E2E testing.",
-    "ar": "المتطلبات الوظيفية وغير الوظيفية، Scrum و Kanban، فروع Git، وهرم الاختبارات."
+    "en": "Master the Unit/Integration/E2E testing pyramid, Equivalence Partitioning & Boundary Value Analysis, white-box branch coverage, TDD cycles, and honest Test Doubles.",
+    "ar": "إتقان هرم الاختبارات Unit/Integration/E2E وتقسيم التكافؤ وتحليل القيم الحدية وتغطية الفروع ودورة TDD وبدائل الاختبار."
   },
   "difficulty": "intermediate",
   "estimatedMinutes": 50,
   "tags": [
     "testing",
     "qa",
-    "git",
-    "sdlc",
-    "agile"
+    "pyramid",
+    "tdd",
+    "mocks"
   ],
   "prerequisites": [
     {
@@ -11426,34 +11426,24 @@ defineUnit({
   ],
   "objectives": {
     "en": [
-      "Write verifiable Functional & Non-Functional requirements.",
-      "Choose Agile Scrum/Kanban vs Waterfall wisely and maintain clean Git commit/branch history.",
-      "Balance fast isolated Unit Tests, API Integration Tests, and critical-path System E2E Tests."
+      "Balance fast isolated Unit Tests, API Integration Tests, and critical-path System E2E Tests.",
+      "Derive boundary and equivalence partition test cases that expose off-by-one bugs early.",
+      "Practice Red-Green-Refactor TDD cycles while avoiding tautological mocks and flaky shared state."
     ],
     "ar": [
-      "التفريق بين المتطلبات الوظيفية ومتطلبات الجودة غير الوظيفية.",
-      "إدارة الفروع والتاريخ في Git والاختيار بين Scrum و Kanban.",
-      "توزيع الاختبارات وفق هرم الاختبارات: Unit و Integration و E2E."
+      "توزيع الاختبارات وفق هرم الاختبارات: Unit و Integration و E2E.",
+      "استخراج حالات الاختبار عبر تقسيم التكافؤ وتحليل القيم الحدية لكشف أخطاء الحدود مبكراً.",
+      "تطبيق دورة TDD مع تجنب اختبارات الـ Mocks المزيفة والحالة المشتركة المتقلبة."
     ]
   },
   "quizConfig": {
     "passPercentage": 60,
     "questionCount": 5
   },
-  "interactiveModuleIds": [],
+  "interactiveModuleIds": [
+    "testing-qa-visualizer"
+  ],
   "externalReferences": [
-    {
-      "title": "Pro Git Book: Branching & Merging Cleanly",
-      "url": "https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging",
-      "type": "documentation",
-      "source": "Pro Git",
-      "category": "Version Control",
-      "language": "en",
-      "description": {
-        "en": "Official Pro Git guide to clean branching, rebasing, and merging.",
-        "ar": "الكتاب الرسمي لتعلم فروع Git والدمج بأمان."
-      }
-    },
     {
       "title": "Martin Fowler: The Practical Test Pyramid",
       "url": "https://martinfowler.com/articles/practical-test-pyramid.html",
@@ -11467,15 +11457,27 @@ defineUnit({
       }
     },
     {
-      "title": "Learn Git Branching: Interactive Sandbox",
-      "url": "https://learngitbranching.js.org/",
+      "title": "Martin Fowler: Mocks Aren't Stubs",
+      "url": "https://martinfowler.com/articles/mocksArentStubs.html",
       "type": "article",
-      "source": "LearnGitBranching",
-      "category": "Interactive Git",
+      "source": "Martin Fowler",
+      "category": "Test Doubles",
       "language": "en",
       "description": {
-        "en": "Visual interactive challenges mastering branches, rebase, and merges.",
-        "ar": "مختبر تفاعلي لإتقان فروع ودمج Git."
+        "en": "Distinguishing dummies, fakes, stubs, spies, and mocks cleanly.",
+        "ar": "التفريق العملي بين Stub و Fake و Spy و Mock."
+      }
+    },
+    {
+      "title": "Playwright Best Practices: Test Isolation",
+      "url": "https://playwright.dev/docs/best-practices",
+      "type": "documentation",
+      "source": "Playwright",
+      "category": "E2E Verification",
+      "language": "en",
+      "description": {
+        "en": "Keeping end-to-end tests deterministic, isolated, and resilient.",
+        "ar": "بناء اختبارات واجهة شاملة مستقرة ومعزولة."
       }
     }
   ],
@@ -11488,8 +11490,8 @@ defineUnit({
         "ar": "هرم الاختبارات: اختبارات الوحدة والتكامل والواجهة الشاملة"
       },
       "description": {
-        "en": "Focused session covering Testing Pyramid: Unit, Integration & E2E Scope inside SDLC, Git Branching & The Testing Pyramid.",
-        "ar": "جلسة مركزة تغطي هرم الاختبارات: اختبارات الوحدة والتكامل والواجهة الشاملة ضمن وحدة دورة تطوير البرمجيات و Git وهرم الاختبارات."
+        "en": "Understand why wide fast unit suites, targeted integration suites, and lean E2E suites beat brittle UI-heavy pyramids.",
+        "ar": "فهم لماذا تتفوق قاعدة اختبارات الوحدات السريعة مع تكامل دقيق و E2E مركز على الهرم المقلوب."
       },
       "estimatedMinutes": 17,
       "requiresAssessment": true,
@@ -11497,25 +11499,15 @@ defineUnit({
       "passPercentage": 60,
       "objectives": {
         "en": [
-          "Write verifiable Functional & Non-Functional requirements."
+          "Allocate coverage intentionally across Unit, Integration, and E2E tiers.",
+          "Isolate pure business rules cleanly using Arrange-Act-Assert."
         ],
         "ar": [
-          "التفريق بين المتطلبات الوظيفية ومتطلبات الجودة غير الوظيفية."
+          "توزيع تغطية الاختبارات بين مستويات الوحدة والتكامل والواجهة الشاملة.",
+          "عزل قواعد المنطق بهيكل Arrange-Act-Assert بوضوح."
         ]
       },
       "externalReferences": [
-        {
-          "title": "Pro Git Book: Branching & Merging Cleanly",
-          "url": "https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging",
-          "type": "documentation",
-          "source": "Pro Git",
-          "category": "Version Control",
-          "language": "en",
-          "description": {
-            "en": "Official Pro Git guide to clean branching, rebasing, and merging.",
-            "ar": "الكتاب الرسمي لتعلم فروع Git والدمج بأمان."
-          }
-        },
         {
           "title": "Martin Fowler: The Practical Test Pyramid",
           "url": "https://martinfowler.com/articles/practical-test-pyramid.html",
@@ -11526,18 +11518,6 @@ defineUnit({
           "description": {
             "en": "Balancing unit, integration, and end-to-end tests cleanly.",
             "ar": "موازنة هرم الاختبارات من الوحدات للتكامل."
-          }
-        },
-        {
-          "title": "Learn Git Branching: Interactive Sandbox",
-          "url": "https://learngitbranching.js.org/",
-          "type": "article",
-          "source": "LearnGitBranching",
-          "category": "Interactive Git",
-          "language": "en",
-          "description": {
-            "en": "Visual interactive challenges mastering branches, rebase, and merges.",
-            "ar": "مختبر تفاعلي لإتقان فروع ودمج Git."
           }
         }
       ],
@@ -11554,13 +11534,13 @@ defineUnit({
           "id": "sec-test-theory",
           "type": "theory",
           "title": {
-            "en": "Testing Pyramid, Git Branch Discipline & Agile Flow",
-            "ar": "هرم الاختبارات وإدارة Git ومنهجيات التطوير"
+            "en": "The Testing Pyramid: Unit Base vs Integration vs E2E",
+            "ar": "هرم الاختبارات: قاعدة الوحدات مقابل التكامل والـ E2E"
           },
           "isRequired": true,
           "content": {
-            "en": "• Testing Pyramid: Large fast base of isolated Unit Tests -> Integration Tests verifying DB/service collaboration -> concise apex of End-to-End tests over critical user flows.\n• Git Hygiene: Small atomic commits (`git add` -> `git commit`), feature branches, and NEVER rebasing shared `main`!\n• Agile Methodologies: Scrum uses time-boxed Sprints + Retrospectives; Kanban enforces continuous pull flow with WIP limits.\n\n### The Testing Pyramid & Clean Git Workflow\n- **Unit Tests (Fastest & Widest Base):** Pure domain rules & edge cases in isolation using **Arrange -> Act -> Assert**.\n- **Integration Tests:** Real EF Core / DB constraints, controller routing, HTTP status codes, and security gates (`401/403`) running cleanly together.\n- **E2E Verification:** Full browser flows verifying auth cookies, RTL layout alignment, interactive widgets, and network persistence.\n- **Git Discipline:** Feature branches -> atomic commits -> code review -> CI green tests -> merge cleanly without secrets!",
-            "ar": "• هرم الاختبارات: قاعدة عريضة من اختبارات الوحدات السريعة المعزولة، ثم اختبارات التكامل للخدمات وقاعدة البيانات، ثم اختبارات شاملة لأهم المسارات.\n• في Git: لا تُعد كتابة تاريخ فرع عام مشترك بـ rebase.\n• Scrum تعتمد على Sprints محددة المدة، بينما تعتمد Kanban على حدود WIP والتدفق المستمر.\n\n### هرم الاختبارات وسير عمل Git الاحترافي\n- **اختبارات الوحدات:** سريعة ومستقلة تتحقق من القواعد والحالات الحدية بهيكل `Arrange -> Act -> Assert`.\n- **اختبارات التكامل:** تختبر تفاعل المتحكمات وقواعد البيانات وقيود الأمان `401/403` فعلياً.\n- **الاختبارات الشاملة E2E:** تتحقق من رحلة المستخدم كاملةً في المتصفح.\n- **Git المنضبط:** فروع ميزات، التزامات نظيفة خالية من الأسرار، ومراجعة آلية."
+            "en": "A healthy software test portfolio mirrors the **Testing Pyramid** rather than an inverted 'Ice Cream Cone':\n\n- **Unit Tests (Wide Fast Base):** Exercise pure domain functions, calculators, validators, and state transitions in memory within milliseconds with zero network or disk overhead.\n- **Integration Tests (Middle Tier):** Verify component boundaries against real SQL schemas, EF Core constraints, DI wiring, middleware auth gates (`401/403`), and serialization contracts.\n- **End-to-End Tests (Lean Apex):** Walk real browser journeys across login, form submission, persistence reload, and critical payment/checkout paths.\n\n### Cost vs Confidence Tradeoff\nMoving up the pyramid increases integration realism, yet slows execution speed, raises flakiness risk, and blurs defect localization.",
+            "ar": "تعتمد منظومة الاختبار السليمة على **هرم الاختبارات** بدلاً من الهرم المقلوب:\n\n- **اختبارات الوحدات (القاعدة السريعة العريضة):** تختبر الدوال النقية والقواعد الحسابية في الذاكرة خلال أجزاء من الثانية.\n- **اختبارات التكامل (الطبقة الوسطى):** تتحقق من العقود مع قاعدة البيانات وقيود EF Core وبوابات الصلاحيات `401/403`.\n- **اختبارات E2E الشاملة (القمة المركزة):** تتحقق من رحلة المستخدم الحقيقية في المتصفح للمسارات الحرجة فقط.\n\n### الموازنة بين السرعة والواقعية\nكلما صعدت في الهرم زادت واقعية الاختبار، لكن تبطؤ السرعة وتزداد احتمالية التذبذب وصعوبة تحديد موضع العطل بدقة."
           },
           "questions": [
             {
@@ -11574,20 +11554,20 @@ defineUnit({
                   "id": "ui",
                   "text": {
                     "en": "Because E2E tests always skip assertions",
-                    "ar": "لأنها تتخطى التحقق"
+                    "ar": "لأنها تتخطى التحقق دائماً"
                   }
                 },
                 {
                   "id": "db",
                   "text": {
                     "en": "Because databases forbid integration tests",
-                    "ar": "قواعد البيانات تمنعها"
+                    "ar": "لأن قواعد البيانات تمنع اختبارات التكامل"
                   }
                 },
                 {
                   "id": "inv",
                   "text": {
-                    "en": "An 'Ice Cream Cone' anti-pattern slows CI builds to a crawl, breaks flakily on small UI shifts, and hides exact failure root causes",
+                    "en": "An 'Ice Cream Cone' anti-pattern slows CI builds, flakes on small UI shifts, and hides exact failure root causes",
                     "ar": "لأنه يبطئ الاختبارات جداً ويجعلها هشة أمام تغييرات التصميم البسيطة ويصعّب تحديد سبب الخطأ الدقيق"
                   }
                 }
@@ -11604,13 +11584,13 @@ defineUnit({
           "id": "sec-test-mechanics",
           "type": "theory",
           "title": {
-            "en": "The Testing Pyramid, Arrange-Act-Assert & Clean Git Workflows",
-            "ar": "هرم الاختبارات ومنهجية AAA وتدفق عمل Git السليم"
+            "en": "Arrange-Act-Assert Structure & Test Independence",
+            "ar": "هيكل Arrange-Act-Assert واستقلالية الاختبار"
           },
           "isRequired": true,
           "content": {
-            "en": "Reliable continuous delivery combines layered automated verification with disciplined version control:\n\n1. The Testing Pyramid: Fast **Unit Tests** isolate core logic at the wide base -> **Integration Tests** verify DB transactions, migrations, and HTTP contracts -> lean **E2E Verification** exercises critical full user journeys live.\n2. Test Independence: Every test must set up clean isolated state (unique DB/InMemory database per run) with zero cross-test order reliance.\n3. Trunk / Feature-Branch Git Discipline: Branch cleanly (`feat/...`, `fix/...`), review focused diffs, avoid `--force` rewriting shared public branches (`main`), and gate merges on zero lint/build/test failures.\n\n### The Testing Pyramid & Clean Git Workflow\n- **Unit Tests (Fastest & Widest Base):** Pure domain rules & edge cases in isolation using **Arrange -> Act -> Assert**.\n- **Integration Tests:** Real EF Core / DB constraints, controller routing, HTTP status codes, and security gates (`401/403`) running cleanly together.\n- **E2E Verification:** Full browser flows verifying auth cookies, RTL layout alignment, interactive widgets, and network persistence.\n- **Git Discipline:** Feature branches -> atomic commits -> code review -> CI green tests -> merge cleanly without secrets!",
-            "ar": "يعتمد التسليم البرمجي الموثوق على هرم اختبارات متكامل وإدارة شفرة منضبطة:\n\n1. هرم الاختبارات: اختبارات الوحدات السريعة في القاعدة، ثم اختبارات التكامل للتحقق من القاعدة والـ API، ثم التحقق الشامل End-to-End.\n2. استقلالية الاختبار: كل اختبار يجهز بيئته النظيفة ولا يعتمد على ترتيب اختبارات أخرى.\n3. انضباط Git: تطوير الميزات في فروع مستقلة، ومراجعة الفروقات النظيفة، ومنع force push على الفروع المشتركة مثل main.\n\n### هرم الاختبارات وسير عمل Git الاحترافي\n- **اختبارات الوحدات:** سريعة ومستقلة تتحقق من القواعد والحالات الحدية بهيكل `Arrange -> Act -> Assert`.\n- **اختبارات التكامل:** تختبر تفاعل المتحكمات وقواعد البيانات وقيود الأمان `401/403` فعلياً.\n- **الاختبارات الشاملة E2E:** تتحقق من رحلة المستخدم كاملةً في المتصفح.\n- **Git المنضبط:** فروع ميزات، التزامات نظيفة خالية من الأسرار، ومراجعة آلية."
+            "en": "Every reliable automated test follows two non-negotiable invariants:\n\n1. **Arrange -> Act -> Assert (AAA):** Clearly separate input setup (**Arrange**), single behavior invocation (**Act**), and observable outcome check (**Assert**).\n2. **Strict Test Independence:** Each test creates fresh isolated inputs or a unique database instance so execution order never alters pass/fail outcomes.\n\n### Regression Prevention\nWhenever a production bug escapes, write a failing unit or integration test reproducing that exact input **before** writing the patch.",
+            "ar": "يلتزم كل اختبار موثوق بقاعدتين أساسيتين:\n\n1. **هيكل Arrange -> Act -> Assert:** فصل تجهيز المدخلات بوضوح، ثم استدعاء السلوك المطلوب، ثم التحقق الصارم من النتيجة المتوقعة.\n2. **الاستقلالية التامة:** يبدأ كل اختبار بحالة نظيفة ومعزولة حتى لا يؤثر ترتيب تشغيل الاختبارات على نجاحها.\n\n### منع عودة الأعطال\nعند ظهور أي خطأ برمجي، اكتب اختباراً يفشل بإعادة إنتاجه **قبل** تطبيق الإصلاح."
           },
           "questions": [
             {
@@ -11638,7 +11618,7 @@ defineUnit({
                   "id": "a",
                   "text": {
                     "en": "Unit tests form the wide fast base; Integration tests sit in the middle; E2E browser journeys sit thinly on top",
-                    "ar": "اختبارات الوحدات (Unit Tests) في القاعدة السريعة الواسعة، تليها اختبارات التكامل، وفي القمة اختبارات E2E الشاملة"
+                    "ar": "اختبارات الوحدات في القاعدة السريعة الواسعة، تليها اختبارات التكامل، وفي القمة اختبارات E2E الشاملة"
                   }
                 }
               ],
@@ -11649,6 +11629,20 @@ defineUnit({
               }
             }
           ]
+        },
+        {
+          "id": "sec-test-pyramid-lab",
+          "type": "interactive",
+          "title": {
+            "en": "Interactive Lab: Test Pyramid & CI Feedback Budget",
+            "ar": "المختبر التفاعلي: هرم الاختبارات وميزانية زمن الـ CI"
+          },
+          "isRequired": true,
+          "interactiveModuleId": "testing-qa-visualizer",
+          "content": {
+            "en": "Switch test distributions inside the **Testing & QA Lab** below between a balanced pyramid and an E2E-heavy inverted cone to observe total CI runtime, flakiness rate, and bug isolation precision.",
+            "ar": "جرّب توزيع الاختبارات داخل **مختبر الاختبارات والجودة** أدناه وقارن بين الهرم المتوازن والهرم المقلوب لترى تأثير ذلك على زمن البناء ومعدل التذبذب."
+          }
         }
       ]
     },
@@ -11660,8 +11654,8 @@ defineUnit({
         "ar": "اختبار الصندوق الأسود والحدود والصندوق الأبيض والتغطية"
       },
       "description": {
-        "en": "Focused session covering Black-Box Equivalence/Boundary & White-Box Coverage inside SDLC, Git Branching & The Testing Pyramid.",
-        "ar": "جلسة مركزة تغطي اختبار الصندوق الأسود والحدود والصندوق الأبيض والتغطية ضمن وحدة دورة تطوير البرمجيات و Git وهرم الاختبارات."
+        "en": "Design compact high-yield suites using Equivalence Partitioning, Boundary Value Analysis (BVA), and branch/statement coverage.",
+        "ar": "تصميم حالات اختبار مركزة باستخدام تقسيم التكافؤ وتحليل القيم الحدية وتغطية الفروع."
       },
       "estimatedMinutes": 17,
       "requiresAssessment": true,
@@ -11669,69 +11663,143 @@ defineUnit({
       "passPercentage": 60,
       "objectives": {
         "en": [
-          "Choose Agile Scrum/Kanban vs Waterfall wisely and maintain clean Git commit/branch history."
+          "Partition continuous domains into valid and invalid equivalence classes.",
+          "Probe exact inclusive bounds `[min, max]` and `min - 1` / `max + 1` off-by-one edges."
         ],
         "ar": [
-          "إدارة الفروع والتاريخ في Git والاختيار بين Scrum و Kanban."
+          "تقسيم نطاقات المدخلات إلى فئات تكافؤ صالحة وغير صالحة.",
+          "فحص القيم الحدية الدقيقة لاكتشاف أخطاء `<` مقابل `<=` مبكراً."
         ]
       },
       "assessmentQuestionIds": [],
       "sections": [
         {
-          "id": "sec-test-code",
-          "type": "code",
+          "id": "sec-test-bva-theory",
+          "type": "theory",
           "title": {
-            "en": "AAA Unit Test Pattern & Git Branch Safety",
-            "ar": "نمط اختبارات AAA وسلامة فروع Git"
+            "en": "Equivalence Partitioning & Boundary Value Analysis (BVA)",
+            "ar": "تقسيم التكافؤ وتحليل القيم الحدية (BVA)"
           },
           "isRequired": true,
           "content": {
-            "en": "### Writing Honest Assertions & Git Safety\n- Assertions must fail loudly whenever real invariants break  -  NEVER relax tests just to force green CI!\n- Practice structuring a crisp Arrange-Act-Assert unit test inside **Live JS Sandbox** testing edge cases like empty arrays and zero bounds.",
-            "ar": "### كتابة اختبارات صادقة وحماية الفروع\n- يجب أن يفشل الاختبار بوضوح إذا انكسر الشرط الحقيقي دون تخفيف التوقعات.\n- جرب كتابة اختبار منظم بهيكل Arrange-Act-Assert في **Live JS Sandbox**."
+            "en": "Brute-forcing every integer from `1` to `10,000` wastes time when defects cluster around domain transitions:\n\n- **Equivalence Partitioning (EP):** Group inputs expected to trigger the exact same code path into partitions (e.g., `< 100` invalid, `100..500` valid, `> 500` invalid) and pick one representative per partition.\n- **Boundary Value Analysis (BVA):** Most off-by-one mistakes (`<` instead of `<=`) fail at boundaries! Test `min - 1`, `min`, an interior sample, `max`, and `max + 1`.\n- **White-Box Branch Coverage:** Inspect conditional branches (`if / else / switch`) inside source code to ensure 100% of error paths and edge branches execute cleanly.",
+            "ar": "بدلاً من اختبار آلاف المدخلات العشوائية، تتركز معظم الأعطال البرمجية عند حدود الشروط:\n\n- **تقسيم التكافؤ EP:** قسّم المدخلات إلى فئات يتوقع أن تسلك نفس المسار مثل أقل من `100` مرفوض، ومن `100` إلى `500` مقبول، وأكبر من `500` مرفوض.\n- **تحليل القيم الحدية BVA:** اختبر القيم عند الحافة تماماً (`99`, `100`, قيمة داخلية, `500`, `501`) لكشف أخطاء `<` و `<=`.\n- **تغطية الصندوق الأبيض:** فحص تفرعات الشروط داخل الكود لضمان تغطية مسارات الأخطاء أيضاً."
           },
-          "codeLanguage": "ts",
-          "codeExplanation": {
-            "en": "Structuring every unit test as Arrange -> Act -> Assert keeps assertions clear and fast, while committing small changes on isolated feature branches protects `main`.",
-            "ar": "تقسيم اختبار الوحدة إلى تهيئة وتنفيذ وتحقق (Arrange-Act-Assert) يجعله واضحاً وسريعاً، مع استخدام فروع مخصصة للحفاظ على استقرار الفرع الرئيسي."
-          },
-          "expectedOutput": "PASS testBinarySearchTargetFound (1ms)",
           "questions": [
             {
-              "id": "q-se-git-rebase",
+              "id": "q-test-bva-core",
               "question": {
-                "en": "Why should you avoid running `git push --force` after rebasing a shared public branch like `main`?",
-                "ar": "لماذا يُمنع تشغيل `git rebase` متبوعاً بـ Force Push على فرع عام مشترك مثل `main`؟"
+                "en": "An API accepts coupon quantities in the inclusive range `[100, 500]`. Which minimal BVA set catches `<` vs `<=` off-by-one bugs?",
+                "ar": "تقبل واجهة برمجية كميات كوبونات في النطاق `[100, 500]`. أي مجموعة قيم حدية دنيا تكشف أخطاء `<` مقابل `<=`؟"
               },
               "options": [
                 {
+                  "id": "a",
+                  "text": {
+                    "en": "150, 200, 300 only",
+                    "ar": "150 و 200 و 300 فقط"
+                  }
+                },
+                {
+                  "id": "b",
+                  "text": {
+                    "en": "99, 100, 300, 500, 501",
+                    "ar": "99 و 100 و 300 و 500 و 501"
+                  }
+                },
+                {
                   "id": "c",
                   "text": {
-                    "en": "It automatically deletes source files locally",
-                    "ar": "لأنه يحذف الكود المصدري تلقائياً"
-                  }
-                },
-                {
-                  "id": "s",
-                  "text": {
-                    "en": "Git only works without branches",
-                    "ar": "لأن Git لا يدعم الفروع"
-                  }
-                },
-                {
-                  "id": "h",
-                  "text": {
-                    "en": "It rewrites commit hashes that teammates depend on, causing severe history divergence",
-                    "ar": "لأنه يعيد كتابة معرّفات الالتزامات (Commit Hashes) ويُربك تاريخ العمل المشترك لبقية الفريق"
+                    "en": "100 and 500 with zero invalid boundaries",
+                    "ar": "100 و 500 فقط دون اختبار الحدود غير الصالحة"
                   }
                 }
               ],
-              "correctAnswerId": "h",
+              "correctAnswerId": "b",
               "explanation": {
-                "en": "Rebase creates new commit SHAs; rewriting shared history breaks downstream clones and pull requests.",
-                "ar": "عملية Rebase تغيّر معرّفات Commit، وتغيير التاريخ المشترك يكسر تزامن نسخ المطورين الآخرين."
+                "en": "Testing min-1 (99), min (100), interior (300), max (500), and max+1 (501) verifies both valid boundaries and exact rejection cutoffs.",
+                "ar": "اختبار القيم أسفل الحد وأعلاه مباشرةً مع الحدين الدنيا والعليا يضمن صحة شرط النطاق بدقة."
               }
             }
           ]
+        },
+        {
+          "id": "sec-test-code",
+          "type": "code",
+          "title": {
+            "en": "AAA Unit Test Pattern & Boundary Assertions",
+            "ar": "نمط اختبارات AAA وتحقق القيم الحدية"
+          },
+          "isRequired": true,
+          "content": {
+            "en": "Run this **Arrange -> Act -> Assert** Boundary Value test suite in **Live JS Sandbox** to verify every boundary of `isValidOrderQty(qty)` across invalid lower/upper edges and valid bounds.",
+            "ar": "نفّذ حزمة اختبارات الحدود التالية بنمط Arrange-Act-Assert داخل **Live JS Sandbox** للتحقق من سلوك الدالة عند جميع الحدود."
+          },
+          "codeLanguage": "js",
+          "codeSnippet": "function isValidOrderQty(qty) {\n  return Number.isInteger(qty) && qty >= 100 && qty <= 500;\n}\n\nconst cases = [\n  [99, false],\n  [100, true],\n  [250, true],\n  [500, true],\n  [501, false],\n];\n\nfor (const [qty, expected] of cases) {\n  const actual = isValidOrderQty(qty);\n  if (actual !== expected) {\n    throw new Error(`Failed for ${qty}: expected ${expected}, got ${actual}`);\n  }\n}\n\nconsole.log(`PASS BVA suite (${cases.length} boundary checks)`);",
+          "codeExplanation": {
+            "en": "Structuring every unit test as Arrange -> Act -> Assert keeps assertions honest and catches off-by-one boundary regressions immediately.",
+            "ar": "كتابة الاختبار وفق Arrange -> Act -> Assert تجعل التحقق صارماً وتكشف أخطاء الحدود فور ظهورها."
+          },
+          "expectedOutput": "PASS BVA suite (5 boundary checks)"
+        },
+        {
+          "id": "sec-test-bva-lab",
+          "type": "interactive",
+          "title": {
+            "en": "Interactive Lab: Boundary Value Input Prober",
+            "ar": "المختبر التفاعلي: فاحص القيم الحدية التفاعلي"
+          },
+          "isRequired": true,
+          "interactiveModuleId": "testing-qa-visualizer",
+          "content": {
+            "en": "Use the **Boundary Value Tester** tab below to step through invalid lower, valid min, interior, valid max, and invalid upper partitions (`99, 100, 500, 501`) interactively.",
+            "ar": "استخدم تبويب **فاحص القيم الحدية** أدناه لتمرير القيم على حدود النطاق ومراقبة نجاح أو فشل الحارس البرمجي."
+          }
+        }
+      ]
+    },
+    {
+      "id": "sess-se-tst-tdd-doubles",
+      "displayOrder": 3,
+      "title": {
+        "en": "TDD Cycle, Test Doubles (Mocks/Stubs) & Flakiness",
+        "ar": "دورة TDD وبدائل الاختبار Mocks/Stubs وتقليل التذبذب"
+      },
+      "description": {
+        "en": "Apply Red-Green-Refactor TDD, pick the right Test Double (Stub, Fake, Spy, Mock), and eliminate flaky or tautological test suites.",
+        "ar": "تطبيق دورة TDD، والتمييز بين Stub و Fake و Mock، وإزالة أسباب تذبذب الاختبارات."
+      },
+      "estimatedMinutes": 17,
+      "requiresAssessment": true,
+      "assessmentQuestionCount": 5,
+      "passPercentage": 60,
+      "objectives": {
+        "en": [
+          "Execute Red -> Green -> Refactor incrementally without gold-plating.",
+          "Spot tautological mock assertions and replace brittle mocks with real DB integration checks."
+        ],
+        "ar": [
+          "تنفيذ دورة Red -> Green -> Refactor خطوة بخطوة.",
+          "اكتشاف اختبارات الـ Mocks المفرطة واستبدالها باختبارات تكامل واقعية."
+        ]
+      },
+      "assessmentQuestionIds": [
+        "SE-TST-E-006"
+      ],
+      "sections": [
+        {
+          "id": "sec-test-tdd-cycle",
+          "type": "theory",
+          "title": {
+            "en": "Red -> Green -> Refactor Cycle & Test Doubles Taxonomy",
+            "ar": "دورة TDD وتصنيف بدائل الاختبار Stub و Fake و Mock"
+          },
+          "isRequired": true,
+          "content": {
+            "en": "Test-Driven Development turns specifications into executable safety nets before implementation:\n\n1. **Red:** Write a minimal failing test for one concrete requirement.\n2. **Green:** Write the simplest production code that turns that assertion green.\n3. **Refactor:** Clean duplication and improve clarity while tests remain strictly green.\n\n### Choosing the Right Test Double\n- **Stub:** Returns canned data to drive a test scenario.\n- **Fake:** Lightweight working implementation (e.g., EF Core InMemory/SQLite test DB).\n- **Mock / Spy:** Verifies interaction counts/arguments on external side effects (email sender, payment gateway).",
+            "ar": "يحوّل التطوير الموجه بالاختبارات (TDD) المتطلبات إلى اختبارات أمان قبل كتابة الكود النهائي:\n\n1. **Red:** اكتب اختباراً صغيراً يفشل لأنه يصف سلوكاً غير منفّذ بعد.\n2. **Green:** اكتب أبسط شفرة تمرر الاختبار بنجاح.\n3. **Refactor:** حسّن البنية وأزل التكرار مع بقاء جميع الاختبارات خضراء.\n\n### اختيار بديل الاختبار المناسب\n- **Stub:** يرجع بيانات ثابتة مسبقاً.\n- **Fake:** بديل عملي خفيف مثل قاعدة بيانات في الذاكرة.\n- **Mock / Spy:** يتحقق من استدعاء خدمة خارجية مثل البريد أو الدفع."
+          }
         },
         {
           "id": "sec-test-pitfalls",
@@ -11742,8 +11810,8 @@ defineUnit({
           },
           "isRequired": true,
           "content": {
-            "en": "Mocking out the exact function under test proves nothing! Always test real business behavior and edge cases cleanly: concurrent double clicks, empty results, rejection state preservation, and invalid permissions (`401/403`).\n\n### Weak Test Patterns to Avoid\n- Testing only mocks returning fixed dummy values hides real SQL/serialization/status contract bugs!\n- Sharing mutable global state across tests creates flaky ordering failures; isolate fresh DB/inputs per test.",
-            "ar": "لا تُفقد الاختبار معناه بمزج بيانات وهمية تُنجح النتيجة حتماً؛ اختبر القواعد الفعلية مثل الحفظ الحقيقي والرفض وحماية الصلاحيات وتعدد الطلبات.\n\n### أخطاء اختبارات يجب تجنبها\n- الاكتفاء بـ Mocks صماء يخفي أعطال الـ SQL وعقود JSON والرموز الحقيقية.\n- مشاركة حالة متغيرة بين الاختبارات تسبب نتائج متقلبة؛ اعزل بيانات كل اختبار."
+            "en": "Mocking out the exact function under test proves nothing! Always verify real business invariants, failure/rejection preservation, and strict security checks (`401/403`).\n\n### Weak Test Patterns to Avoid\n- **Tautological Mocks:** Asserting that a mock returns the exact dummy value you just programmed hides real SQL, JSON contract, and validation bugs!\n- **Shared Mutable State:** Sharing global static state or fixed DB rows across tests introduces flaky execution-order failures.",
+            "ar": "لا تُفقد الاختبار معناه بوضع بيانات وهمية تُنجح النتيجة حتماً؛ اختبر القواعد الفعلية مثل الحفظ الحقيقي وحماية الصلاحيات وتعدد الطلبات.\n\n### أخطاء اختبارات يجب تجنبها\n- **اختبارات الـ Mock الدائرية:** التحقق فقط من قيمة وهمية قمت ببرمجتها يخفي أعطال SQL وعقود البيانات.\n- **مشاركة حالة متغيرة:** مشاركة بيانات عامة بين الاختبارات تجعل نجاحها متقلباً حسب الترتيب."
           },
           "questions": [
             {
@@ -11782,73 +11850,38 @@ defineUnit({
               }
             }
           ]
-        }
-      ]
-    },
-    {
-      "id": "sess-se-tst-tdd-doubles",
-      "displayOrder": 3,
-      "title": {
-        "en": "TDD Cycle, Test Doubles (Mocks/Stubs) & Flakiness",
-        "ar": "دورة TDD وبدائل الاختبار Mocks/Stubs وتقليل التذبذب"
-      },
-      "description": {
-        "en": "Focused session covering TDD Cycle, Test Doubles (Mocks/Stubs) & Flakiness inside SDLC, Git Branching & The Testing Pyramid.",
-        "ar": "جلسة مركزة تغطي دورة TDD وبدائل الاختبار Mocks/Stubs وتقليل التذبذب ضمن وحدة دورة تطوير البرمجيات و Git وهرم الاختبارات."
-      },
-      "estimatedMinutes": 17,
-      "requiresAssessment": true,
-      "assessmentQuestionCount": 3,
-      "passPercentage": 60,
-      "objectives": {
-        "en": [
-          "Balance fast isolated Unit Tests, API Integration Tests, and critical-path System E2E Tests."
-        ],
-        "ar": [
-          "توزيع الاختبارات وفق هرم الاختبارات: Unit و Integration و E2E."
-        ]
-      },
-      "assessmentQuestionIds": [
-        "SE-TST-E-006"
-      ],
-      "sections": [
+        },
+        {
+          "id": "sec-test-doubles-lab",
+          "type": "interactive",
+          "title": {
+            "en": "Interactive Lab: Real DB vs Fake vs Tautological Mock",
+            "ar": "المختبر التفاعلي: قاعدة حقيقية مقابل Fake و Mock المفرط"
+          },
+          "isRequired": true,
+          "interactiveModuleId": "testing-qa-visualizer",
+          "content": {
+            "en": "Open the **Test Doubles & DB Realism** tab below to see why tautological mocks pass even when real SQL constraint bugs slip straight into production.",
+            "ar": "افتح تبويب **بدائل الاختبار وواقعية القاعدة** أدناه لمقارنة قدرة كل نوع على كشف أعطال قيود قاعدة البيانات."
+          }
+        },
         {
           "id": "sec-test-summary",
           "type": "summary",
           "title": {
-            "en": "Testing & SDLC Checklist",
+            "en": "Testing & QA Verification Checklist",
             "ar": "ملخص الاختبارات وهندسة الجودة"
           },
           "isRequired": true,
           "content": {
-            "en": "Key Takeaways:\n- Structure every unit test cleanly as Arrange -> Act -> Assert.\n- Protect critical database invariants with integration tests AND database constraints.\n- Verify full build + automated tests + live smoke journeys before shipping changes.\n\n### Verification Habit Drill\nBefore finalizing any code fix, run unit tests + typecheck + punctuation check + clean `git status` diff check scanning strictly for accidentally staged `.env` or secret values.",
-            "ar": "الخلاصة:\n- هيكل Arrange-Act-Assert، اختبارات تكامل لقاعدة البيانات، وفحص عملي بعد البناء.\n\n### تدريب التحقق النهائي\nقبل أي نشر، نفّذ الاختبارات الفردية والتكاملية وفحص الأنواع وراجع الفروقات عبر `git diff` للتأكد من خلوها من أي أسرار."
-          }
-        },
-        {
-          "id": "sec-sess-se-tst-tdd-doubles-recap",
-          "type": "summary",
-          "isRequired": true,
-          "title": {
-            "en": "Key Synthesis & Check: TDD Cycle, Test Doubles (Mocks/Stubs) & Flakiness",
-            "ar": "ملخص وتثبيت: دورة TDD وبدائل الاختبار Mocks/Stubs وتقليل التذبذب"
-          },
-          "content": {
-            "en": "Core Focus - TDD Cycle, Test Doubles (Mocks/Stubs) & Flakiness:\n\nFunctional/NFR requirements, Agile Scrum vs Kanban vs Waterfall, Git commit/rebase discipline, and Unit/Integration/E2E testing.\n\nAs you master this session (TDD Cycle, Test Doubles (Mocks/Stubs) & Flakiness), verify that you can explain the underlying mechanism clearly, predict edge-case behavior under non-trivial inputs, and spot why naive shortcuts fail in practice before starting the Session Knowledge Check below.",
-            "ar": "التركيز الأساسي - دورة TDD وبدائل الاختبار Mocks/Stubs وتقليل التذبذب:\n\nالمتطلبات الوظيفية وغير الوظيفية، Scrum و Kanban، فروع Git، وهرم الاختبارات.\n\nلإتقان هذه الجلسة (دورة TDD وبدائل الاختبار Mocks/Stubs وتقليل التذبذب) تأكد من قدرتك على شرح الآلية الأساسية خطوة بخطوة، وتوقع السلوك عند الحالات الحدية، وفهم سبب فشل الحلول المتسرعة قبل خوض اختبار الجلسة."
+            "en": "Key Takeaways:\n- Follow the Testing Pyramid: broad fast AAA unit tests, solid EF/API integration tests, focused critical-path E2E journeys.\n- Use Equivalence Partitioning and Boundary Value Analysis (`min - 1`, `min`, `max`, `max + 1`) to catch subtle fencepost errors.\n- Never relax assertions or over-mock away real DB and security behavior just to get a green test run.",
+            "ar": "الخلاصة:\n- اتبع هرم الاختبارات: قاعدة عريضة من اختبارات الوحدة السريعة، تكامل حقيقي مع القاعدة والـ API، واختبارات E2E للمسارات الأساسية.\n- استخدم تقسيم التكافؤ وتحليل القيم الحدية لاكتشاف أخطاء الحدود الدقيقة.\n- لا تخفف التوقعات أو تفرط في الـ Mock على حساب اختبار المنطق والقيود الحقيقية."
           }
         }
       ]
     }
   ],
   "extraAssessmentQuestionIds": [
-    "SE-REQ-E-001",
-    "SE-AGILE-E-001",
-    "SE-SCRUM-E-001",
-    "SE-KAN-E-001",
-    "SE-WF-E-001",
-    "SE-GIT-E-001",
-    "SE-BR-M-001",
     "SE-TST-M-004"
   ]
 })

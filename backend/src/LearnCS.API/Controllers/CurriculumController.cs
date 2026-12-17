@@ -237,17 +237,34 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
             ? null
             : await db.UserUnitProgresses.AsNoTracking()
                 .FirstOrDefaultAsync(p => p.UserId == userId && p.UnitId == normalizedId, cancellationToken);
-        var anyMappedCount = await db.UnitQuestionMappings
-            .Where(m => m.UnitId == normalizedId)
-            .Select(m => m.QuestionId)
-            .Distinct()
-            .CountAsync(cancellationToken);
-        var sessionQuestionCounts = await db.UnitQuestionMappings
+        var unitMappings = await db.UnitQuestionMappings
             .AsNoTracking()
-            .Where(m => m.UnitId == normalizedId && m.SessionId != null)
-            .GroupBy(m => m.SessionId!)
-            .Select(g => new { SessionId = g.Key, Count = g.Select(x => x.QuestionId).Distinct().Count() })
-            .ToDictionaryAsync(x => x.SessionId, x => x.Count, StringComparer.OrdinalIgnoreCase, cancellationToken);
+            .Where(m => m.UnitId == normalizedId)
+            .ToListAsync(cancellationToken);
+
+        var anyMappedCount = unitMappings
+            .Select(m => m.QuestionId)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+        var sessionQuestionCounts = unitMappings
+            .Where(m => !string.IsNullOrWhiteSpace(m.SessionId))
+            .GroupBy(m => m.SessionId!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(x => x.QuestionId).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
+                StringComparer.OrdinalIgnoreCase);
+
+        var mappedQIds = unitMappings
+            .Select(m => m.QuestionId)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var mappedQBank = mappedQIds.Count == 0
+            ? new Dictionary<string, QuestionBankItem>(StringComparer.OrdinalIgnoreCase)
+            : await db.QuestionBankItems
+                .AsNoTracking()
+                .Include(q => q.Options.OrderBy(o => o.DisplayOrder))
+                .Where(q => mappedQIds.Contains(q.Id) && (isElevated || q.PublishStatus == ContentPublishStatus.Published))
+                .ToDictionaryAsync(q => q.Id, StringComparer.OrdinalIgnoreCase, cancellationToken);
 
         var recentAttempts = userId == Guid.Empty
             ? []
@@ -305,16 +322,76 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
             prevPassedChain = prevPassedChain && passedCurrent;
         }
 
+        var rng = Random.Shared;
+        Dictionary<string, List<object>> sessionCheckpointPools = new(StringComparer.OrdinalIgnoreCase);
+        if (hasSubscriptionAccess || isElevated)
+        {
+            foreach (var grp in unitMappings
+                .Where(m => !string.IsNullOrWhiteSpace(m.SessionId))
+                .GroupBy(m => m.SessionId!, StringComparer.OrdinalIgnoreCase))
+            {
+                if (!sessionUnlockMap.GetValueOrDefault(grp.Key, false)) continue;
+
+                var poolItems = grp
+                    .Select(m => mappedQBank.GetValueOrDefault(m.QuestionId))
+                    .Where(q => q != null && q.Options.Count >= 2)
+                    .DistinctBy(q => q!.Id)
+                    .OrderBy(_ => rng.Next())
+                    .Select(q => (object)new
+                    {
+                        q!.Id,
+                        Question = new { en = q.QuestionEn, ar = q.QuestionAr },
+                        q.CodeSnippet,
+                        q.CodeLanguage,
+                        Options = q.Options.OrderBy(o => o.DisplayOrder).Select(o => new
+                        {
+                            Id = o.OptionKey,
+                            Text = new { en = o.TextEn, ar = o.TextAr }
+                        }).ToList()
+                    })
+                    .ToList();
+
+                sessionCheckpointPools[grp.Key] = poolItems;
+            }
+        }
+
         object SanitizeSection(UnitSection s, bool unlocked)
         {
             sectionProgresses.TryGetValue(s.Id, out var sp);
             var rawInline = unlocked ? (TryDeserialize<List<InlineQuestionFullDto>>(s.InlineQuestionsJson) ?? []) : [];
-            var publicQuestions = rawInline.Select(q => new
+            var publicQuestions = rawInline.Select(q => (object)new
             {
                 q.Id,
                 q.Question,
+                CodeSnippet = (string?)null,
+                CodeLanguage = (string?)null,
                 Options = q.Options.Select(o => new { o.Id, o.Text }).ToList()
             }).ToList();
+
+            var checkpointPool = new List<object>();
+            var hasCheckpointTopicPool = unlocked &&
+                (hasSubscriptionAccess || isElevated) &&
+                !string.IsNullOrWhiteSpace(s.SessionId) &&
+                sessionCheckpointPools.TryGetValue(s.SessionId, out var sessPool) &&
+                sessPool.Count > 0;
+
+            if (hasCheckpointTopicPool && sessionCheckpointPools.TryGetValue(s.SessionId!, out var topicPool))
+            {
+                var shouldAttachPool = publicQuestions.Count > 0 ||
+                    string.Equals(s.Type, "theory", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(s.Type, "pitfalls", StringComparison.OrdinalIgnoreCase);
+
+                if (shouldAttachPool)
+                {
+                    if (publicQuestions.Count == 0 && topicPool.Count > 0)
+                    {
+                        var seedIdx = Math.Abs(s.DisplayOrder) % topicPool.Count;
+                        publicQuestions.Add(topicPool[seedIdx]);
+                    }
+                    checkpointPool.AddRange(publicQuestions);
+                    checkpointPool.AddRange(topicPool);
+                }
+            }
 
             return new
             {
@@ -333,6 +410,7 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
                 ExpectedOutput = unlocked ? s.ExpectedOutput : null,
                 s.InteractiveModuleId,
                 InlineQuestions = publicQuestions,
+                CheckpointPool = checkpointPool,
                 IsLocked = !unlocked,
                 IsCompleted = sp?.IsCompleted ?? false,
                 CheckpointPassed = sp?.CheckpointPassed ?? false
@@ -718,38 +796,131 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
         }
 
         var inlineQuestions = TryDeserialize<List<InlineQuestionFullDto>>(section.InlineQuestionsJson) ?? [];
+        var inlineById = inlineQuestions.ToDictionary(q => q.Id, StringComparer.OrdinalIgnoreCase);
+        var answers = request.Answers != null
+            ? new Dictionary<string, string>(request.Answers, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         var feedback = new List<object>();
         var passedCheckpoint = true;
         decimal checkpointScore = 100m;
 
-        if (inlineQuestions.Count > 0)
+        var hasInlineQuestions = inlineQuestions.Count > 0;
+        var hasSubmittedPoolAnswers = answers.Count > 0;
+
+        if (hasInlineQuestions || hasSubmittedPoolAnswers)
         {
-            var answers = request.Answers ?? new Dictionary<string, string>();
-            var correctCount = 0;
-
-            foreach (var q in inlineQuestions)
+            if (hasInlineQuestions && answers.Count == 0)
             {
-                answers.TryGetValue(q.Id, out var selectedId);
-                var expectedAnswerId = !string.IsNullOrWhiteSpace(q.CorrectAnswerId)
-                    ? q.CorrectAnswerId
-                    : q.CorrectOptionId;
-                var isCorrect = !string.IsNullOrWhiteSpace(selectedId) &&
-                    !string.IsNullOrWhiteSpace(expectedAnswerId) &&
-                    string.Equals(selectedId.Trim(), expectedAnswerId.Trim(), StringComparison.OrdinalIgnoreCase);
-                if (isCorrect) correctCount++;
-
-                feedback.Add(new
+                foreach (var q in inlineQuestions)
                 {
-                    QuestionId = q.Id,
-                    SelectedOptionId = selectedId,
-                    CorrectOptionId = expectedAnswerId,
-                    IsCorrect = isCorrect,
-                    q.Explanation
+                    feedback.Add(new
+                    {
+                        QuestionId = q.Id,
+                        SelectedOptionId = (string?)null,
+                        CorrectOptionId = (string?)null,
+                        IsCorrect = false,
+                        q.Explanation
+                    });
+                }
+
+                return Ok(new
+                {
+                    SectionId = section.Id,
+                    section.UnitId,
+                    Completed = false,
+                    CheckpointPassed = false,
+                    ScorePercentage = 0m,
+                    Message = "Solve the checkpoint question correctly to complete this step and unlock Next Step.",
+                    Feedback = feedback
                 });
             }
 
-            checkpointScore = Math.Round((decimal)correctCount / inlineQuestions.Count * 100m, 1);
-            passedCheckpoint = correctCount == inlineQuestions.Count;
+            // Determine scoped QBank IDs allowed for this section
+            var nonInlineKeys = answers.Keys.Where(k => !inlineById.ContainsKey(k)).ToList();
+            Dictionary<string, QuestionBankItem> scopedQBankMap = new(StringComparer.OrdinalIgnoreCase);
+            if (nonInlineKeys.Count > 0)
+            {
+                var allowedQIds = await db.UnitQuestionMappings.AsNoTracking()
+                    .Where(m => m.UnitId == section.UnitId &&
+                        (string.IsNullOrWhiteSpace(section.SessionId) || m.SessionId == section.SessionId) &&
+                        nonInlineKeys.Contains(m.QuestionId))
+                    .Select(m => m.QuestionId)
+                    .Distinct()
+                    .ToHashSetAsync(cancellationToken);
+
+                foreach (var k in nonInlineKeys)
+                {
+                    if (!allowedQIds.Contains(k))
+                    {
+                        return BadRequest(new
+                        {
+                            code = "INVALID_QUESTION_SCOPE",
+                            message = $"Checkpoint question '{k}' does not belong to this lesson session."
+                        });
+                    }
+                }
+
+                scopedQBankMap = await db.QuestionBankItems
+                    .AsNoTracking()
+                    .Include(q => q.Options)
+                    .Where(q => allowedQIds.Contains(q.Id))
+                    .ToDictionaryAsync(q => q.Id, StringComparer.OrdinalIgnoreCase, cancellationToken);
+            }
+
+            var useInlineSet = inlineQuestions.Count > 0 && inlineQuestions.All(q => answers.ContainsKey(q.Id));
+            var targetIds = nonInlineKeys.Count > 0 && !useInlineSet
+                ? answers.Keys.ToList()
+                : inlineQuestions.Select(q => q.Id).ToList();
+
+            var correctCount = 0;
+            foreach (var qId in targetIds)
+            {
+                answers.TryGetValue(qId, out var selectedId);
+                if (inlineById.TryGetValue(qId, out var iq))
+                {
+                    var expectedAnswerId = !string.IsNullOrWhiteSpace(iq.CorrectAnswerId)
+                        ? iq.CorrectAnswerId
+                        : iq.CorrectOptionId;
+                    var isCorrect = !string.IsNullOrWhiteSpace(selectedId) &&
+                        !string.IsNullOrWhiteSpace(expectedAnswerId) &&
+                        string.Equals(selectedId.Trim(), expectedAnswerId.Trim(), StringComparison.OrdinalIgnoreCase);
+                    if (isCorrect) correctCount++;
+
+                    feedback.Add(new
+                    {
+                        QuestionId = qId,
+                        SelectedOptionId = selectedId,
+                        CorrectOptionId = isCorrect ? expectedAnswerId : null,
+                        IsCorrect = isCorrect,
+                        iq.Explanation
+                    });
+                }
+                else if (scopedQBankMap.TryGetValue(qId, out var qb))
+                {
+                    var correctOpt = qb.Options.FirstOrDefault(o => o.IsCorrect);
+                    var expectedAnswerId = correctOpt?.OptionKey ?? "";
+                    var isCorrect = !string.IsNullOrWhiteSpace(selectedId) &&
+                        !string.IsNullOrWhiteSpace(expectedAnswerId) &&
+                        string.Equals(selectedId.Trim(), expectedAnswerId.Trim(), StringComparison.OrdinalIgnoreCase);
+                    if (isCorrect) correctCount++;
+
+                    feedback.Add(new
+                    {
+                        QuestionId = qId,
+                        SelectedOptionId = selectedId,
+                        CorrectOptionId = isCorrect ? expectedAnswerId : null,
+                        IsCorrect = isCorrect,
+                        Explanation = new { en = qb.ExplanationEn ?? "", ar = qb.ExplanationAr ?? qb.ExplanationEn ?? "" }
+                    });
+                }
+            }
+
+            var minRequired = nonInlineKeys.Count > 0 && !useInlineSet
+                ? targetIds.Count
+                : inlineQuestions.Count;
+            checkpointScore = targetIds.Count > 0 ? Math.Round((decimal)correctCount / targetIds.Count * 100m, 1) : 0m;
+            passedCheckpoint = targetIds.Count > 0 && correctCount >= minRequired && correctCount == targetIds.Count;
 
             if (!passedCheckpoint)
             {
@@ -760,7 +931,7 @@ public class CurriculumController(AppDbContext db) : ApiControllerBase
                     Completed = false,
                     CheckpointPassed = false,
                     ScorePercentage = checkpointScore,
-                    Message = "Review the feedback and answer all checkpoint questions correctly to mark this section complete.",
+                    Message = "Incorrect choice. Review the hint or refresh to try another question on this topic.",
                     Feedback = feedback
                 });
             }

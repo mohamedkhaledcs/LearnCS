@@ -17,6 +17,12 @@ import { SESSION_DEPTH_TOPUP_PART2_BUNDLE } from "./session-depth-topup-part2";
 import { SESSION_DEPTH_TOPUP_PART3_BUNDLE } from "./session-depth-topup-part3";
 import { SESSION_DEPTH_TOPUP_PART4_BUNDLE } from "./session-depth-topup-part4";
 import { SESSION_DEPTH_TOPUP_PART5_BUNDLE } from "./session-depth-topup-part5";
+import { SESSION_DEPTH10_PART1_BUNDLE } from "./session-depth10-part1";
+import { SESSION_DEPTH10_PART2_BUNDLE } from "./session-depth10-part2";
+import { SESSION_DEPTH10_PART3_BUNDLE } from "./session-depth10-part3";
+import { SESSION_DEPTH10_PART4_BUNDLE } from "./session-depth10-part4";
+import { SESSION_DEPTH10_PART5_BUNDLE } from "./session-depth10-part5";
+import { SESSION_DEPTH10_PART6_BUNDLE } from "./session-depth10-part6";
 
 export const EXPANDED_V2_QUESTIONS: AssessmentQuestion[] = [
   ...OS_V2_BUNDLE.questions,
@@ -36,7 +42,13 @@ export const EXPANDED_V2_QUESTIONS: AssessmentQuestion[] = [
   ...SESSION_DEPTH_TOPUP_PART2_BUNDLE.questions,
   ...SESSION_DEPTH_TOPUP_PART3_BUNDLE.questions,
   ...SESSION_DEPTH_TOPUP_PART4_BUNDLE.questions,
-  ...SESSION_DEPTH_TOPUP_PART5_BUNDLE.questions
+  ...SESSION_DEPTH_TOPUP_PART5_BUNDLE.questions,
+  ...SESSION_DEPTH10_PART1_BUNDLE.questions,
+  ...SESSION_DEPTH10_PART2_BUNDLE.questions,
+  ...SESSION_DEPTH10_PART3_BUNDLE.questions,
+  ...SESSION_DEPTH10_PART4_BUNDLE.questions,
+  ...SESSION_DEPTH10_PART5_BUNDLE.questions,
+  ...SESSION_DEPTH10_PART6_BUNDLE.questions
 ];
 
 export const QUESTION_SESSION_MAP_V2: Record<string, { unitId: string; sessionId: string }> = {
@@ -57,5 +69,11 @@ export const QUESTION_SESSION_MAP_V2: Record<string, { unitId: string; sessionId
   ...SESSION_DEPTH_TOPUP_PART2_BUNDLE.sessionMap,
   ...SESSION_DEPTH_TOPUP_PART3_BUNDLE.sessionMap,
   ...SESSION_DEPTH_TOPUP_PART4_BUNDLE.sessionMap,
-  ...SESSION_DEPTH_TOPUP_PART5_BUNDLE.sessionMap
+  ...SESSION_DEPTH_TOPUP_PART5_BUNDLE.sessionMap,
+  ...SESSION_DEPTH10_PART1_BUNDLE.sessionMap,
+  ...SESSION_DEPTH10_PART2_BUNDLE.sessionMap,
+  ...SESSION_DEPTH10_PART3_BUNDLE.sessionMap,
+  ...SESSION_DEPTH10_PART4_BUNDLE.sessionMap,
+  ...SESSION_DEPTH10_PART5_BUNDLE.sessionMap,
+  ...SESSION_DEPTH10_PART6_BUNDLE.sessionMap
 };
