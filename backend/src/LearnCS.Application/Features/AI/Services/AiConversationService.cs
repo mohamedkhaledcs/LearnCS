@@ -1,3 +1,4 @@
+using System.Text;
 using LearnCS.Application.Common;
 using LearnCS.Application.Contracts.AI;
 using LearnCS.Application.Contracts.Persistence;
@@ -11,7 +12,9 @@ public class AiConversationService(
     IUserRepository userRepository,
     ILlmProvider llmProvider,
     IUnitOfWork unitOfWork,
-    ICurriculumKnowledgeService? curriculumKnowledge = null) : IAiConversationService
+    ICurriculumKnowledgeService? curriculumKnowledge = null,
+    ICodeIntelligenceService? codeIntelligence = null,
+    ILearnerTwinService? learnerTwinService = null) : IAiConversationService
 {
     private const int MaxMessageLength = 4000;
 
@@ -89,30 +92,19 @@ public class AiConversationService(
             aiConversationRepository.AddMessage(userMsg);
             conversation.Messages.Add(userMsg);
 
-            var systemPrompt = await BuildGroundedSystemPromptAsync(
+            var llmReq = await BuildEnrichedCompletionRequestAsync(
+                userId,
                 conversation.Mode,
                 initialContent,
+                [new(LlmRole.User, initialContent)],
                 contextNote,
                 request.UnitId,
                 request.SessionId,
                 cancellationToken);
 
-            var llmMessages = new List<LlmChatMessage>
-            {
-                new(LlmRole.User, initialContent)
-            };
-
             try
             {
-                var completion = await llmProvider.CompleteAsync(
-                    new LlmCompletionRequest(
-                        llmMessages,
-                        SystemPrompt: systemPrompt,
-                        MentorMode: conversation.Mode.ToString(),
-                        ActiveUnitId: request.UnitId,
-                        ActiveSessionId: request.SessionId),
-                    cancellationToken
-                );
+                var completion = await llmProvider.CompleteAsync(llmReq, cancellationToken);
 
                 if (completion.IsSuccess)
                 {
@@ -195,20 +187,15 @@ public class AiConversationService(
 
         llmMessages.Add(new LlmChatMessage(LlmRole.User, content));
 
-        var systemPrompt = await BuildGroundedSystemPromptAsync(
+        var llmRequest = await BuildEnrichedCompletionRequestAsync(
+            userId,
             conversation.Mode,
             content,
+            llmMessages,
             contextNotes,
             unitId,
             sessionId,
             cancellationToken);
-
-        var llmRequest = new LlmCompletionRequest(
-            llmMessages,
-            SystemPrompt: systemPrompt,
-            MentorMode: conversation.Mode.ToString(),
-            ActiveUnitId: unitId,
-            ActiveSessionId: sessionId);
 
         LlmCompletionResponse completion;
         try
@@ -242,6 +229,140 @@ public class AiConversationService(
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<AiMessageDto>.Success(MapToMessageDto(assistantMsg));
+    }
+
+    public async Task<Result<AiStreamCompletionDto>> StreamMessageAsync(
+        Guid userId,
+        Guid conversationId,
+        SendAiMessageRequest request,
+        Func<LlmStreamChunk, Task> onChunk,
+        CancellationToken cancellationToken = default)
+    {
+        if (userId == Guid.Empty)
+        {
+            return Result<AiStreamCompletionDto>.Failure("Invalid user identifier context.", "UNAUTHORIZED");
+        }
+
+        if (string.IsNullOrWhiteSpace(request?.Content))
+        {
+            return Result<AiStreamCompletionDto>.Failure("Message content cannot be empty.", "INVALID_INPUT");
+        }
+
+        var content = request.Content.Trim();
+        if (content.Length > MaxMessageLength)
+        {
+            return Result<AiStreamCompletionDto>.Failure(
+                $"Message content exceeds maximum allowed length of {MaxMessageLength} characters.",
+                "INVALID_INPUT"
+            );
+        }
+
+        var conversation = await aiConversationRepository.FindByIdWithMessagesAsync(conversationId, cancellationToken);
+        if (conversation == null || conversation.UserId != userId)
+        {
+            return Result<AiStreamCompletionDto>.Failure("AI conversation not found or access denied.", "NOT_FOUND");
+        }
+
+        if (!conversation.IsActive)
+        {
+            return Result<AiStreamCompletionDto>.Failure("AI conversation is closed.", "CONVERSATION_CLOSED");
+        }
+
+        if (IsGenericSessionTitle(conversation.Title) && conversation.Messages.All(m => m.Role != AiMessageRole.User))
+        {
+            conversation.UpdateTitle(BuildSmartTitle(content));
+        }
+
+        var orderedMsgs = conversation.Messages.OrderBy(m => m.CreatedAt).ToList();
+        var contextNotes = string.Join("\n", orderedMsgs.Where(m => m.Role == AiMessageRole.System).Select(m => m.Content));
+        var (unitId, sessionId) = ExtractUnitAndSessionIds(contextNotes);
+
+        var llmMessages = orderedMsgs
+            .Where(m => m.Role != AiMessageRole.System)
+            .TakeLast(16)
+            .Select(m => new LlmChatMessage(MapToLlmRole(m.Role), m.Content))
+            .ToList();
+        llmMessages.Add(new LlmChatMessage(LlmRole.User, content));
+
+        var llmRequest = await BuildEnrichedCompletionRequestAsync(
+            userId,
+            conversation.Mode,
+            content,
+            llmMessages,
+            contextNotes,
+            unitId,
+            sessionId,
+            cancellationToken);
+
+        var fullContent = new StringBuilder();
+        var finalModel = llmProvider.ProviderName;
+        var inTok = 0;
+        var outTok = 0;
+        var intent = (llmRequest.DetectedIntent ?? AiIntentType.ConceptExplanation).ToString();
+        IReadOnlyList<AiGroundedSourceDto> sources = Array.Empty<AiGroundedSourceDto>();
+        IReadOnlyList<string> followUps = Array.Empty<string>();
+        CodeAnalysisReport? codeAnalysis = llmRequest.CodeAnalysis;
+
+        if (llmProvider is IStreamingLlmProvider streamingProvider)
+        {
+            await foreach (var chunk in streamingProvider.StreamCompleteAsync(llmRequest, cancellationToken))
+            {
+                if (!string.IsNullOrEmpty(chunk.ErrorMessage) && fullContent.Length == 0)
+                {
+                    return Result<AiStreamCompletionDto>.Failure(chunk.ErrorMessage, "AI_PROVIDER_ERROR");
+                }
+
+                if (!string.IsNullOrEmpty(chunk.Intent)) intent = chunk.Intent;
+                if (chunk.Sources != null) sources = chunk.Sources;
+                if (chunk.FollowUpSuggestions != null) followUps = chunk.FollowUpSuggestions;
+                if (chunk.CodeAnalysis != null) codeAnalysis = chunk.CodeAnalysis;
+                if (!string.IsNullOrWhiteSpace(chunk.ModelUsed)) finalModel = chunk.ModelUsed!;
+                if (chunk.InputTokens > 0) inTok = chunk.InputTokens;
+                if (chunk.OutputTokens > 0) outTok = chunk.OutputTokens;
+
+                if (!string.IsNullOrEmpty(chunk.TextDelta))
+                {
+                    fullContent.Append(chunk.TextDelta);
+                }
+
+                await onChunk(chunk);
+            }
+        }
+        else
+        {
+            var completion = await llmProvider.CompleteAsync(llmRequest, cancellationToken);
+            if (!completion.IsSuccess)
+            {
+                return Result<AiStreamCompletionDto>.Failure(completion.ErrorMessage ?? "AI completion failed.", "AI_PROVIDER_ERROR");
+            }
+            fullContent.Append(completion.Content);
+            finalModel = completion.ModelUsed;
+            inTok = completion.InputTokens;
+            outTok = completion.OutputTokens;
+            await onChunk(new LlmStreamChunk(completion.Content, IsFinal: true, ModelUsed: finalModel, InputTokens: inTok, OutputTokens: outTok, Intent: intent, CodeAnalysis: codeAnalysis));
+        }
+
+        var userMsg = AiMessage.Create(conversation.Id, AiMessageRole.User, content);
+        var assistantMsg = AiMessage.Create(
+            conversation.Id,
+            AiMessageRole.Assistant,
+            fullContent.ToString().Trim(),
+            inTok,
+            outTok,
+            finalModel
+        );
+
+        aiConversationRepository.AddMessage(userMsg);
+        aiConversationRepository.AddMessage(assistantMsg);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result<AiStreamCompletionDto>.Success(new AiStreamCompletionDto(
+            Message: MapToMessageDto(assistantMsg),
+            Intent: intent,
+            Sources: sources,
+            FollowUpSuggestions: followUps,
+            CodeAnalysis: codeAnalysis
+        ));
     }
 
     public async Task<Result<IReadOnlyList<AiConversationSummaryDto>>> GetMyConversationsAsync(
@@ -420,9 +541,11 @@ public class AiConversationService(
             .Select(m => new LlmChatMessage(MapToLlmRole(m.Role), m.Content))
             .ToList();
 
-        var systemPrompt = await BuildGroundedSystemPromptAsync(
+        var llmRequest = await BuildEnrichedCompletionRequestAsync(
+            userId,
             conversation.Mode,
             lastUserMsg.Content,
+            llmMessages,
             contextNotes,
             unitId,
             sessionId,
@@ -431,15 +554,7 @@ public class AiConversationService(
         LlmCompletionResponse completion;
         try
         {
-            completion = await llmProvider.CompleteAsync(
-                new LlmCompletionRequest(
-                    llmMessages,
-                    SystemPrompt: systemPrompt,
-                    MentorMode: conversation.Mode.ToString(),
-                    ActiveUnitId: unitId,
-                    ActiveSessionId: sessionId),
-                cancellationToken
-            );
+            completion = await llmProvider.CompleteAsync(llmRequest, cancellationToken);
         }
         catch (Exception ex)
         {
@@ -486,31 +601,81 @@ public class AiConversationService(
         return (unitId, sessionId);
     }
 
-    private async Task<string> BuildGroundedSystemPromptAsync(
+    private async Task<LlmCompletionRequest> BuildEnrichedCompletionRequestAsync(
+        Guid userId,
         AiMentorMode mode,
         string userQuery,
+        IReadOnlyList<LlmChatMessage> messages,
         string? contextNote,
         string? unitId,
         string? sessionId,
         CancellationToken cancellationToken)
     {
-        var basePrompt = BuildSystemPrompt(mode, contextNote);
-        if (curriculumKnowledge == null) return basePrompt;
+        CodeAnalysisReport? codeReport = null;
+        (string TermA, string TermB)? compPair = null;
+        AiIntentType? detectedIntent = null;
 
-        try
+        if (codeIntelligence != null)
         {
-            var ragContext = await curriculumKnowledge.BuildGroundedContextAsync(userQuery, unitId, sessionId, cancellationToken);
-            if (!string.IsNullOrWhiteSpace(ragContext))
+            detectedIntent = codeIntelligence.ClassifyIntent(userQuery, mode.ToString(), out codeReport, out compPair);
+        }
+
+        LearnerDigitalTwinDto? twin = null;
+        if (learnerTwinService != null && userId != Guid.Empty)
+        {
+            try
             {
-                return $"{basePrompt}\n\n{ragContext}\nAlways align terminology with LearnCS curriculum units when relevant, and respond in the student's language (Arabic or English).";
+                twin = await learnerTwinService.BuildAsync(userId, cancellationToken);
+            }
+            catch
+            {
+                twin = null;
             }
         }
-        catch
+
+        var promptSb = new StringBuilder(BuildSystemPrompt(mode, contextNote));
+
+        if (twin != null)
         {
-            // Keep base prompt intact if RAG lookup hits a transient issue
+            promptSb.AppendLine().AppendLine().Append(twin.BuildCompactPromptBlock());
         }
 
-        return basePrompt;
+        if (codeReport is { HasCode: true })
+        {
+            promptSb.AppendLine().AppendLine().Append(codeReport.BuildPromptSummary());
+        }
+
+        if (curriculumKnowledge != null)
+        {
+            try
+            {
+                var ragContext = await curriculumKnowledge.BuildGroundedContextAsync(userQuery, unitId, sessionId, cancellationToken);
+                if (!string.IsNullOrWhiteSpace(ragContext))
+                {
+                    promptSb.AppendLine().AppendLine().Append(ragContext);
+                }
+            }
+            catch
+            {
+                // Ignore transient RAG errors so completion still proceeds cleanly
+            }
+        }
+
+        promptSb.AppendLine().Append("Always respond cleanly in the student's language (Arabic or English), align terminology with LearnCS units, and include practical examples.");
+
+        return new LlmCompletionRequest(
+            Messages: messages,
+            SystemPrompt: promptSb.ToString(),
+            MentorMode: mode.ToString(),
+            ActiveUnitId: unitId ?? codeReport?.SuggestedUnitId,
+            ActiveSessionId: sessionId,
+            LearnerUserId: userId,
+            CodeAnalysis: codeReport,
+            LearnerTwin: twin,
+            DetectedIntent: detectedIntent,
+            ComparisonTermA: compPair?.TermA,
+            ComparisonTermB: compPair?.TermB
+        );
     }
 
     private static string? BuildContextNote(string? unitId, string? sessionId, string? unitContext)

@@ -1,4 +1,4 @@
-import { apiClient } from "./client";
+import { apiClient, getStoredAuth } from "./client";
 import type {
   AdminAiTelemetryResponseDto,
   AiConversationDetailsDto,
@@ -9,6 +9,11 @@ import type {
   AiProviderStatusDto,
   AiQuotaDto,
   AiRuntimeConfigSnapshotDto,
+  AiStreamEvent,
+  BuildCustomModelResultDto,
+  CodeAnalysisReportDto,
+  OllamaInspectionDto,
+  SftDatasetStatsDto,
   StartAiConversationRequest,
   SendAiMessageRequest,
   UpdateAiRuntimeConfigRequest
@@ -102,5 +107,120 @@ export const AiService = {
       snapshot: AiRuntimeConfigSnapshotDto;
     }>(url);
     return response.data;
+  },
+
+  streamMessage: async (
+    id: string,
+    data: SendAiMessageRequest,
+    onEvent: (event: AiStreamEvent) => void,
+    signal?: AbortSignal
+  ): Promise<void> => {
+    const base = process.env.NEXT_PUBLIC_API_URL || "";
+    const auth = getStoredAuth();
+    const res = await fetch(`${base}/api/ai/conversations/${id}/stream`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(auth?.accessToken ? { Authorization: `Bearer ${auth.accessToken}` } : {})
+      },
+      body: JSON.stringify(data),
+      signal
+    });
+
+    if (!res.ok) {
+      let errPayload: any = null;
+      try {
+        errPayload = await res.json();
+      } catch {
+        // Ignore non-JSON error
+      }
+      const err: any = new Error(errPayload?.message || errPayload?.detail || `HTTP ${res.status}`);
+      err.code = errPayload?.code;
+      err.status = res.status;
+      throw err;
+    }
+
+    if (!res.body) {
+      throw new Error("Streaming response body missing.");
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buffer = "";
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const parts = buffer.split("\n\n");
+      buffer = parts.pop() || "";
+
+      for (const rawBlock of parts) {
+        const lines = rawBlock.split("\n");
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith("data:")) continue;
+          const jsonStr = trimmed.slice("data:".length).trim();
+          if (!jsonStr) continue;
+          try {
+            const parsed = JSON.parse(jsonStr) as AiStreamEvent;
+            onEvent(parsed);
+          } catch {
+            // Skip malformed heartbeat/chunk cleanly
+          }
+        }
+      }
+    }
+  },
+
+  analyzeCode: async (code: string): Promise<CodeAnalysisReportDto> => {
+    const response = await apiClient.post<CodeAnalysisReportDto>("/api/ai/analyze-code", { code });
+    return response.data;
+  },
+
+  inspectOllama: async (endpoint?: string): Promise<OllamaInspectionDto> => {
+    const q = endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : "";
+    const response = await apiClient.get<OllamaInspectionDto>(`/api/admin/ai/ollama/inspect${q}`);
+    return response.data;
+  },
+
+  buildCustomOllamaModel: async (payload: {
+    baseModel: string;
+    customModelName?: string;
+    endpoint?: string;
+  }): Promise<BuildCustomModelResultDto> => {
+    const response = await apiClient.post<BuildCustomModelResultDto>("/api/admin/ai/ollama/build-model", payload);
+    return response.data;
+  },
+
+  pullOllamaModel: async (payload: {
+    modelName: string;
+    endpoint?: string;
+  }): Promise<{ succeeded: boolean; message: string }> => {
+    const response = await apiClient.post<{ succeeded: boolean; message: string }>(
+      "/api/admin/ai/ollama/pull-model",
+      payload
+    );
+    return response.data;
+  },
+
+  getDatasetStats: async (): Promise<SftDatasetStatsDto> => {
+    const response = await apiClient.get<SftDatasetStatsDto>("/api/admin/ai/dataset/stats");
+    return response.data;
+  },
+
+  downloadSftDataset: async (format: "chatml" | "sharegpt" = "chatml"): Promise<void> => {
+    const response = await apiClient.get<Blob>(`/api/admin/ai/dataset/export?format=${format}`, {
+      responseType: "blob"
+    });
+    const url = window.URL.createObjectURL(response.data);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `learncs_sft_${format}.jsonl`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
   }
 };

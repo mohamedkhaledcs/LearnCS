@@ -54,10 +54,15 @@ public static class DependencyInjection
         // ── AI Infrastructure ─────────────────────────────────────────────────────
         services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
         services.AddSingleton<AiPipelineStateService>();
+        services.AddScoped<ICodeIntelligenceService, CodeIntelligenceAnalyzer>();
+        services.AddScoped<ILearnerTwinService, LearnerTwinService>();
         services.AddScoped<ICurriculumKnowledgeService, CurriculumKnowledgeService>();
         services.AddScoped<ConfigurableLlmProvider>();
         services.AddScoped<ILlmProvider>(sp => sp.GetRequiredService<ConfigurableLlmProvider>());
+        services.AddScoped<IStreamingLlmProvider>(sp => sp.GetRequiredService<ConfigurableLlmProvider>());
         services.AddScoped<IAiRuntimeManager>(sp => sp.GetRequiredService<ConfigurableLlmProvider>());
+        services.AddScoped<ILocalModelStudioService, LocalModelStudioService>();
+        services.AddScoped<ISftDatasetExporter, LocalModelStudioService>();
         services.AddScoped<IProjectLinkValidatorService, ProjectLinkValidatorService>();
 
         // ── Authentication & Security Infrastructure ──────────────────────────────

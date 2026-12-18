@@ -9,10 +9,12 @@ import { AiMarkdown } from "@/components/ai/ai-markdown";
 import type {
   AiConversationDetailsDto,
   AiConversationSummaryDto,
+  AiGroundedSourceDto,
   AiMentorModeName,
   AiMessageDto,
   AiProviderStatusDto,
-  AiQuotaDto
+  AiQuotaDto,
+  CodeAnalysisReportDto
 } from "@/types/ai";
 import {
   Bot,
@@ -35,7 +37,11 @@ import {
   ShieldCheck,
   Search,
   ChevronDown,
-  Settings2
+  Settings2,
+  Code2,
+  Cpu,
+  Square,
+  AlertTriangle
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -47,26 +53,27 @@ const MENTOR_MODES: Array<{ value: AiMentorModeName; en: string; ar: string }> =
   { value: "Study", en: "Study", ar: "مذاكرة" },
   { value: "Explain", en: "Explain", ar: "شرح عميق" },
   { value: "Hint", en: "Socratic Hint", ar: "تلميح تدريجي" },
+  { value: "Quiz", en: "Quiz Me", ar: "اختبرني" },
   { value: "Revision", en: "Revision", ar: "مراجعة" },
-  { value: "CareerMentor", en: "Career", ar: "توجيه مهني" }
+  { value: "CareerMentor", en: "Coach", ar: "خطة وتوجيه" }
 ];
 
 const QUICK_PROMPTS: Array<{ en: string; ar: string }> = [
   {
-    en: "Explain Big-O notation with practical O(log n) and O(n log n) examples.",
-    ar: "اشرح مفهوم Big-O مع أمثلة عملية على O(log n) و O(n log n)."
+    en: "Analyze my study progress and recommend what to focus on next.",
+    ar: "حلل نقاط ضعفي واقترح لي ماذا أذاكر الآن في خطتي."
   },
   {
-    en: "Compare Stack vs Queue and when to use BFS instead of DFS.",
-    ar: "قارن بين Stack و Queue ومتى أستخدم BFS بدلاً من DFS."
+    en: "Compare BFS vs DFS and tell me which pitfalls break solutions.",
+    ar: "ما الفرق بين BFS و DFS ومتى أستخدم كل منهما؟"
   },
   {
     en: "How do PostgreSQL B-Tree indexes speed up WHERE and JOIN queries?",
     ar: "كيف تسرّع فهارس B-Tree في قواعد البيانات استعلامات البحث والربط؟"
   },
   {
-    en: "Give me a Socratic hint on designing a clean Thread-Safe LRU Cache.",
-    ar: "أعطني تلميحاً تدريجياً لتصميم Thread-Safe LRU Cache بكفاءة O(1)."
+    en: "Quiz me with a practice MCQ question to test my mastery.",
+    ar: "اختبرني بسؤال عملي من بنك الأسئلة في موضوع مهم."
   }
 ];
 
@@ -128,6 +135,19 @@ export default function AiMentorPage() {
   const [renameText, setRenameText] = useState("");
   const [actingChatId, setActingChatId] = useState<string | null>(null);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+
+  // Streaming, Code Analyzer Drawer, Grounding Sources & Follow-up Chips
+  const [showCodeDrawer, setShowCodeDrawer] = useState(false);
+  const [codeInput, setCodeInput] = useState("");
+  const [codeLang, setCodeLang] = useState("cpp");
+  const [codePreviewReport, setCodePreviewReport] = useState<CodeAnalysisReportDto | null>(null);
+  const [isAnalyzingCode, setIsAnalyzingCode] = useState(false);
+  const [streamingContent, setStreamingContent] = useState("");
+  const [latestIntent, setLatestIntent] = useState<string | null>(null);
+  const [latestSources, setLatestSources] = useState<AiGroundedSourceDto[]>([]);
+  const [followUpChips, setFollowUpChips] = useState<string[]>([]);
+  const [latestCodeReport, setLatestCodeReport] = useState<CodeAnalysisReportDto | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -240,6 +260,10 @@ export default function AiMentorPage() {
   const handleSelectConversation = async (id: string) => {
     if (isLoading || isRegenerating || id === conversation?.id) return;
     setIsInitializing(true);
+    setFollowUpChips([]);
+    setLatestSources([]);
+    setLatestIntent(null);
+    setLatestCodeReport(null);
     try {
       const details = await AiService.getConversationById(id);
       setConversation(details);
@@ -358,12 +382,47 @@ export default function AiMentorPage() {
     }
   };
 
+  const handleStopStreaming = () => {
+    abortControllerRef.current?.abort();
+  };
+
+  const handleAnalyzeCodePreview = async () => {
+    const cleanCode = codeInput.trim();
+    if (!cleanCode || isAnalyzingCode) return;
+    setIsAnalyzingCode(true);
+    try {
+      const report = await AiService.analyzeCode(`\`\`\`${codeLang}\n${cleanCode}\n\`\`\``);
+      setCodePreviewReport(report);
+    } catch {
+      setCodePreviewReport(null);
+    } finally {
+      setIsAnalyzingCode(false);
+    }
+  };
+
   const submitMessage = async (textOverride?: string) => {
-    const userText = (textOverride ?? input).trim();
+    const rawPrompt = (textOverride ?? input).trim();
+    const attachedCode = !textOverride && showCodeDrawer && codeInput.trim()
+      ? `\n\n\`\`\`${codeLang}\n${codeInput.trim()}\n\`\`\``
+      : "";
+    const userText = `${rawPrompt || (attachedCode ? (isAr ? "حلل هذا الكود واذكر التعقيد والأخطاء المحتملة:" : "Analyze this code's complexity, bugs, and edge cases:") : "")}${attachedCode}`.trim();
+
     if (!userText || !conversation || isLoading || isRegenerating) return;
 
-    if (!textOverride) setInput("");
+    if (!textOverride) {
+      setInput("");
+      if (attachedCode) {
+        setCodeInput("");
+        setCodePreviewReport(null);
+        setShowCodeDrawer(false);
+      }
+    }
+
     setMessages((prev) => prev.filter((m) => m.id !== "error-msg"));
+    setStreamingContent("");
+    setFollowUpChips([]);
+    setLatestSources([]);
+    setLatestCodeReport(null);
 
     const tempUserMsg: AiMessageDto = {
       id: Date.now().toString(),
@@ -377,9 +436,53 @@ export default function AiMentorPage() {
     setMessages((prev) => [...prev, tempUserMsg]);
     setIsLoading(true);
 
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    let streamedAccum = "";
+    let finalizedMessage: AiMessageDto | null = null;
+
     try {
-      const responseMsg = await AiService.sendMessage(conversation.id, { content: userText });
-      setMessages((prev) => [...prev, responseMsg]);
+      await AiService.streamMessage(
+        conversation.id,
+        { content: userText },
+        (ev) => {
+          if (ev.type === "meta") {
+            if (ev.intent) setLatestIntent(ev.intent);
+            if (ev.sources) setLatestSources(ev.sources);
+            if (ev.followUpSuggestions) setFollowUpChips(ev.followUpSuggestions);
+            if (ev.codeAnalysis) setLatestCodeReport(ev.codeAnalysis);
+          } else if (ev.type === "token") {
+            streamedAccum += ev.delta;
+            setStreamingContent(streamedAccum);
+            messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
+          } else if (ev.type === "done") {
+            finalizedMessage = ev.message;
+            if (ev.intent) setLatestIntent(ev.intent);
+            if (ev.sources) setLatestSources(ev.sources);
+            if (ev.followUpSuggestions) setFollowUpChips(ev.followUpSuggestions);
+            if (ev.codeAnalysis) setLatestCodeReport(ev.codeAnalysis);
+          } else if (ev.type === "error") {
+            throw new Error(ev.message);
+          }
+        },
+        controller.signal
+      );
+
+      if (finalizedMessage) {
+        setMessages((prev) => [...prev, finalizedMessage!]);
+      } else if (streamedAccum.trim()) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `stream-${Date.now()}`,
+            conversationId: conversation.id,
+            role: "Assistant",
+            content: streamedAccum.trim(),
+            createdAt: new Date().toISOString()
+          }
+        ]);
+      }
+
       const refreshedList = await AiService.getMyConversations().catch(() => null);
       if (refreshedList) {
         setHistoryList(refreshedList);
@@ -392,27 +495,44 @@ export default function AiMentorPage() {
       }
       await refreshQuota();
     } catch (err: any) {
-      console.error("Failed to send message", err);
-      const code = err?.code || err?.response?.data?.code;
-      const quotaExceededText =
-        code === "DAILY_AI_QUOTA_REACHED"
-          ? isAr
-            ? "وصلت للحد اليومي لرسائل المعلم الذكي على خطتك الحالية. قم بالترقية من صفحة الخطط للحصول على رصيد أكبر أو غير محدود."
-            : getApiErrorMessage(err, "Daily AI Mentor quota reached. Upgrade in Plans to increase your allowance.")
-          : getApiErrorMessage(err, t.aiPage.connectionError);
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: "error-msg",
-          conversationId: conversation.id,
-          role: "Assistant",
-          content: quotaExceededText,
-          createdAt: new Date().toISOString()
+      if (err?.name === "AbortError") {
+        if (streamedAccum.trim()) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `aborted-${Date.now()}`,
+              conversationId: conversation.id,
+              role: "Assistant",
+              content: streamedAccum.trim() + (isAr ? "\n\n_(تم إيقاف البث بناءً على طلبك)_" : "\n\n_(Stopped by user)_"),
+              createdAt: new Date().toISOString()
+            }
+          ]);
         }
-      ]);
-      await refreshQuota();
+      } else {
+        console.error("Failed to send message", err);
+        const code = err?.code || err?.response?.data?.code;
+        const quotaExceededText =
+          code === "DAILY_AI_QUOTA_REACHED"
+            ? isAr
+              ? "وصلت للحد اليومي لرسائل المعلم الذكي على خطتك الحالية. قم بالترقية من صفحة الخطط للحصول على رصيد أكبر أو غير محدود."
+              : getApiErrorMessage(err, "Daily AI Mentor quota reached. Upgrade in Plans to increase your allowance.")
+            : getApiErrorMessage(err, t.aiPage.connectionError);
+
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: "error-msg",
+            conversationId: conversation.id,
+            role: "Assistant",
+            content: quotaExceededText,
+            createdAt: new Date().toISOString()
+          }
+        ]);
+        await refreshQuota();
+      }
     } finally {
+      abortControllerRef.current = null;
+      setStreamingContent("");
       setIsLoading(false);
     }
   };
@@ -984,44 +1104,99 @@ export default function AiMentorPage() {
                     <>
                       <AiMarkdown content={msg.content} />
                       {msg.id !== "error-msg" && (
-                        <div className="pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-[11px] text-zinc-400">
-                          <div className="flex items-center gap-2 font-mono">
-                            <span className="text-indigo-300">{formatModelLabel(msg.modelUsed, isAr)}</span>
-                            {totalTok > 0 && <span className="text-zinc-500">• {totalTok} tok</span>}
-                          </div>
-                          <div className="flex items-center gap-3">
-                            <button
-                              type="button"
-                              onClick={() => handleCopyMessage(msg.id, msg.content)}
-                              className="inline-flex items-center gap-1 hover:text-white transition-colors"
-                            >
-                              {copiedMsgId === msg.id ? (
-                                <Check className="w-3.5 h-3.5 text-emerald-400" />
-                              ) : (
-                                <Copy className="w-3.5 h-3.5" />
+                        <div className="pt-2.5 border-t border-white/10 space-y-2.5">
+                          {isLastAssistant && (latestSources.length > 0 || latestIntent) && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {latestIntent && (
+                                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-500/15 border border-indigo-400/30 text-indigo-300">
+                                  {latestIntent}
+                                </span>
                               )}
-                              <span>
-                                {copiedMsgId === msg.id
-                                  ? isAr
-                                    ? "تم النسخ"
-                                    : "Copied"
-                                  : isAr
-                                    ? "نسخ الرد"
-                                    : "Copy"}
+                              {latestSources.map((src) => (
+                                <Link
+                                  key={`${src.kind}-${src.id}`}
+                                  href={src.url}
+                                  className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-cyan-300 hover:bg-cyan-500/15 hover:border-cyan-400/40 transition-colors"
+                                >
+                                  <BookOpen className="w-3 h-3 shrink-0" />
+                                  <span>{isAr ? src.titleAr : src.titleEn}</span>
+                                </Link>
+                              ))}
+                            </div>
+                          )}
+
+                          {isLastAssistant && latestCodeReport?.hasCode && (
+                            <div className="rounded-xl border border-cyan-500/25 bg-cyan-950/20 px-3 py-2 text-[11px] flex flex-wrap items-center gap-3 text-cyan-200">
+                              <span className="inline-flex items-center gap-1 font-semibold">
+                                <Cpu className="w-3.5 h-3.5 text-cyan-400" />
+                                {latestCodeReport.detectedLanguage.toUpperCase()}
                               </span>
-                            </button>
-                            {isLastAssistant && (
+                              <span className="font-mono">Time: {latestCodeReport.estimatedTimeComplexity}</span>
+                              <span className="font-mono">Space: {latestCodeReport.estimatedSpaceComplexity}</span>
+                              {latestCodeReport.findings.length > 0 && (
+                                <span className="text-amber-300 inline-flex items-center gap-1">
+                                  <AlertTriangle className="w-3 h-3" />
+                                  {latestCodeReport.findings.length} {isAr ? "ملاحظات فحص" : "static flags"}
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap items-center justify-between gap-3 text-[11px] text-zinc-400">
+                            <div className="flex items-center gap-2 font-mono">
+                              <span className="text-indigo-300">{formatModelLabel(msg.modelUsed, isAr)}</span>
+                              {totalTok > 0 && <span className="text-zinc-500">• {totalTok} tok</span>}
+                            </div>
+                            <div className="flex items-center gap-3">
                               <button
                                 type="button"
-                                disabled={isRegenerating || isLoading}
-                                onClick={handleRegenerate}
-                                className="inline-flex items-center gap-1 hover:text-indigo-300 transition-colors disabled:opacity-40"
+                                onClick={() => handleCopyMessage(msg.id, msg.content)}
+                                className="inline-flex items-center gap-1 hover:text-white transition-colors"
                               >
-                                <RotateCw className={cn("w-3.5 h-3.5", isRegenerating && "animate-spin")} />
-                                <span>{isAr ? "إعادة صياغة" : "Regenerate"}</span>
+                                {copiedMsgId === msg.id ? (
+                                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" />
+                                )}
+                                <span>
+                                  {copiedMsgId === msg.id
+                                    ? isAr
+                                      ? "تم النسخ"
+                                      : "Copied"
+                                    : isAr
+                                      ? "نسخ الرد"
+                                      : "Copy"}
+                                </span>
                               </button>
-                            )}
+                              {isLastAssistant && (
+                                <button
+                                  type="button"
+                                  disabled={isRegenerating || isLoading}
+                                  onClick={handleRegenerate}
+                                  className="inline-flex items-center gap-1 hover:text-indigo-300 transition-colors disabled:opacity-40"
+                                >
+                                  <RotateCw className={cn("w-3.5 h-3.5", isRegenerating && "animate-spin")} />
+                                  <span>{isAr ? "إعادة صياغة" : "Regenerate"}</span>
+                                </button>
+                              )}
+                            </div>
                           </div>
+
+                          {isLastAssistant && followUpChips.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                              {followUpChips.map((chip, cIdx) => (
+                                <button
+                                  key={cIdx}
+                                  type="button"
+                                  disabled={isLoading || isRegenerating || quotaLimitReached}
+                                  onClick={() => submitMessage(chip)}
+                                  className="text-[11px] px-2.5 py-1 rounded-full border border-indigo-400/25 bg-indigo-500/10 text-indigo-200 hover:bg-indigo-500/20 hover:border-indigo-400/50 transition-colors disabled:opacity-40"
+                                >
+                                  + {chip}
+                                </button>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       )}
                     </>
@@ -1032,15 +1207,25 @@ export default function AiMentorPage() {
           })}
 
           {(isLoading || isRegenerating) && (
-            <div className="flex items-start gap-3 max-w-[85%] me-auto animate-pulse">
-              <div className="w-8 h-8 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center shrink-0">
-                <Bot className="w-4 h-4 text-neutral-500" />
+            <div className="flex items-start gap-3 max-w-[90%] me-auto">
+              <div className="w-8 h-8 rounded-full bg-zinc-800 border border-indigo-500/40 flex items-center justify-center shrink-0">
+                <Bot className="w-4 h-4 text-indigo-400" />
               </div>
-              <div className="p-4 rounded-2xl bg-zinc-800/60 border border-white/5 rounded-tl-sm flex gap-1 items-center h-12">
-                <div className="w-2 h-2 bg-indigo-400 rounded-full animate-bounce" style={{ animationDelay: "0ms" }} />
-                <div className="w-2 h-2 bg-indigo-400 rounded-full animate-bounce" style={{ animationDelay: "150ms" }} />
-                <div className="w-2 h-2 bg-indigo-400 rounded-full animate-bounce" style={{ animationDelay: "300ms" }} />
-              </div>
+              {streamingContent ? (
+                <div className="p-4 rounded-2xl bg-zinc-900 border border-indigo-500/35 text-neutral-200 rounded-bs-sm space-y-2">
+                  <AiMarkdown content={streamingContent} />
+                  <div className="text-[10px] font-mono text-indigo-400 flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-ping" />
+                    {isAr ? "جاري التوليد المباشر..." : "Streaming response..."}
+                  </div>
+                </div>
+              ) : (
+                <div className="p-4 rounded-2xl bg-zinc-800/60 border border-white/5 rounded-tl-sm flex gap-1 items-center h-12 animate-pulse">
+                  <div className="w-2 h-2 bg-indigo-400 rounded-full animate-bounce" style={{ animationDelay: "0ms" }} />
+                  <div className="w-2 h-2 bg-indigo-400 rounded-full animate-bounce" style={{ animationDelay: "150ms" }} />
+                  <div className="w-2 h-2 bg-indigo-400 rounded-full animate-bounce" style={{ animationDelay: "300ms" }} />
+                </div>
+              )}
             </div>
           )}
           <div ref={messagesEndRef} />
@@ -1079,33 +1264,134 @@ export default function AiMentorPage() {
             </div>
           )}
 
+          {showCodeDrawer && (
+            <div className="rounded-2xl border border-indigo-500/30 bg-zinc-900/90 p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2">
+                  <Code2 className="w-4 h-4 text-indigo-400" />
+                  <span className="font-semibold text-white">
+                    {isAr ? "محرر وفاحص الكود المرفق" : "Attach Code & Static Complexity Check"}
+                  </span>
+                  <select
+                    value={codeLang}
+                    onChange={(e) => setCodeLang(e.target.value)}
+                    className="rounded-lg border border-white/10 bg-black/50 px-2 py-0.5 text-[11px] font-mono text-zinc-200"
+                  >
+                    <option value="cpp">C++</option>
+                    <option value="python">Python</option>
+                    <option value="typescript">TypeScript / JS</option>
+                    <option value="csharp">C#</option>
+                    <option value="sql">SQL</option>
+                  </select>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={!codeInput.trim() || isAnalyzingCode}
+                    onClick={handleAnalyzeCodePreview}
+                    className="h-7 px-2.5 text-[11px] border-cyan-500/35 text-cyan-300 hover:bg-cyan-500/15"
+                  >
+                    {isAnalyzingCode ? <Loader2 className="w-3 h-3 me-1 animate-spin" /> : <Cpu className="w-3 h-3 me-1" />}
+                    {isAr ? "فحص التعقيد والأخطاء" : "Analyze Now"}
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => setShowCodeDrawer(false)}
+                    className="p-1 text-zinc-400 hover:text-white"
+                    title={isAr ? "إغلاق" : "Close"}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <textarea
+                dir="ltr"
+                rows={4}
+                value={codeInput}
+                onChange={(e) => setCodeInput(e.target.value)}
+                placeholder="Paste your C++, Python, JS, C#, or SQL code here to attach it and run static Big-O + bug diagnostics..."
+                className="w-full rounded-xl border border-white/10 bg-black/60 p-2.5 font-mono text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-indigo-500"
+              />
+
+              {codePreviewReport?.hasCode && (
+                <div className="rounded-xl border border-white/10 bg-black/40 p-2.5 text-[11px] space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-3 font-mono text-cyan-300">
+                    <span>Lang: {codePreviewReport.detectedLanguage}</span>
+                    <span>Time: {codePreviewReport.estimatedTimeComplexity}</span>
+                    <span>Space: {codePreviewReport.estimatedSpaceComplexity}</span>
+                  </div>
+                  {codePreviewReport.findings.map((f, fIdx) => (
+                    <div key={fIdx} className="text-amber-200 flex items-start gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                      <span>
+                        <strong>{isAr ? f.titleAr : f.titleEn}:</strong> {isAr ? f.detailAr : f.detailEn}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           <form onSubmit={handleSend} className="relative flex items-end gap-2">
-            <textarea
-              rows={2}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  submitMessage();
-                }
-              }}
-              placeholder={
-                isAr
-                  ? `${t.aiPage.placeholder} (Enter للإرسال، Shift+Enter لسطر جديد)`
-                  : `${t.aiPage.placeholder} (Enter to send, Shift+Enter for newline)`
-              }
-              disabled={isLoading || isRegenerating || quotaLimitReached}
-              maxLength={4000}
-              className="flex-1 resize-none bg-zinc-900 border border-white/10 rounded-2xl ps-4 pe-14 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/50 transition-all disabled:opacity-50 max-h-36"
-            />
             <Button
-              type="submit"
-              disabled={!input.trim() || isLoading || isRegenerating || quotaLimitReached}
-              className="absolute end-2.5 bottom-2.5 w-9 h-9 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white p-0 flex items-center justify-center disabled:bg-zinc-800 disabled:text-zinc-500 transition-colors"
+              type="button"
+              variant="outline"
+              onClick={() => setShowCodeDrawer((v) => !v)}
+              className={cn(
+                "shrink-0 h-11 px-3 rounded-2xl border-white/10 text-xs transition-colors",
+                showCodeDrawer
+                  ? "bg-indigo-600/20 border-indigo-500/45 text-indigo-300"
+                  : "bg-zinc-900 text-zinc-300 hover:text-white"
+              )}
+              title={isAr ? "إرفاق وتحليل كود" : "Attach & Analyze Code"}
             >
-              <Send className={cn("w-4 h-4", language === "ar" && "rotate-180")} />
+              <Code2 className="w-4 h-4 sm:me-1.5" />
+              <span className="hidden sm:inline">{isAr ? "فحص كود" : "Code"}</span>
             </Button>
+
+            <div className="relative flex-1 flex items-end">
+              <textarea
+                rows={2}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    submitMessage();
+                  }
+                }}
+                placeholder={
+                  isAr
+                    ? `${t.aiPage.placeholder} (Enter للإرسال، Shift+Enter لسطر جديد)`
+                    : `${t.aiPage.placeholder} (Enter to send, Shift+Enter for newline)`
+                }
+                disabled={isLoading || isRegenerating || quotaLimitReached}
+                maxLength={4000}
+                className="w-full resize-none bg-zinc-900 border border-white/10 rounded-2xl ps-4 pe-14 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/50 transition-all disabled:opacity-50 max-h-36"
+              />
+              {isLoading ? (
+                <Button
+                  type="button"
+                  onClick={handleStopStreaming}
+                  title={isAr ? "إيقاف التوليد" : "Stop generating"}
+                  className="absolute end-2.5 bottom-2.5 w-9 h-9 rounded-full bg-rose-600 hover:bg-rose-500 text-white p-0 flex items-center justify-center transition-colors"
+                >
+                  <Square className="w-3.5 h-3.5 fill-current" />
+                </Button>
+              ) : (
+                <Button
+                  type="submit"
+                  disabled={(!input.trim() && !(showCodeDrawer && codeInput.trim())) || isRegenerating || quotaLimitReached}
+                  className="absolute end-2.5 bottom-2.5 w-9 h-9 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white p-0 flex items-center justify-center disabled:bg-zinc-800 disabled:text-zinc-500 transition-colors"
+                >
+                  <Send className={cn("w-4 h-4", language === "ar" && "rotate-180")} />
+                </Button>
+              )}
+            </div>
           </form>
         </div>
       </div>

@@ -36,7 +36,7 @@ public class MultiLayerAiFailoverTests
         var state = new AiPipelineStateService(scopeFactory, opts);
 
         var ragMock = new Mock<ICurriculumKnowledgeService>();
-        ragMock.Setup(k => k.SearchAsync("Explain B-Tree index", null, null, 2, It.IsAny<CancellationToken>()))
+        ragMock.Setup(k => k.SearchAsync("Explain B-Tree index", null, null, It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([
                 new CurriculumKnowledgeMatch(
                     UnitId: "unit-db-indexing-foundations",
@@ -50,6 +50,8 @@ public class MultiLayerAiFailoverTests
                     ExcerptAr: "تحافظ شجرة B+ على المفاتيح مرتبة في صفحات متوازنة لوصول O(log N).",
                     PitfallEn: "Skipping composite index leftmost prefix silently degrades to full scan.",
                     PitfallAr: "إهمال العمود الأيسر في الفهرس المركب يسبب مسحاً شاملاً للجدول.",
+                    SummaryEn: null,
+                    SummaryAr: null,
                     CodeSnippet: "CREATE INDEX idx_orders_user ON orders(user_id, created_at);",
                     CodeLanguage: "sql",
                     InteractiveModules: ["sql-query-visualizer"],
@@ -67,7 +69,7 @@ public class MultiLayerAiFailoverTests
         );
 
         Assert.True(result.IsSuccess);
-        Assert.Equal("L4:learncs-knowledge-rag", result.ModelUsed);
+        Assert.Equal("L4:learncs-cognitive-brain", result.ModelUsed);
         Assert.Contains("Database Indexing & B-Tree Internals", result.Content);
         Assert.Contains("/roadmap/unit/unit-db-indexing-foundations", result.Content);
         Assert.Contains("CREATE INDEX idx_orders_user", result.Content);
@@ -83,7 +85,7 @@ public class MultiLayerAiFailoverTests
         var state = new AiPipelineStateService(scopeFactory, opts);
 
         var ragMock = new Mock<ICurriculumKnowledgeService>();
-        ragMock.Setup(k => k.SearchAsync(It.IsAny<string>(), null, null, 2, It.IsAny<CancellationToken>()))
+        ragMock.Setup(k => k.SearchAsync(It.IsAny<string>(), null, null, It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([
                 new CurriculumKnowledgeMatch(
                     UnitId: "unit-binary-search-foundations",
@@ -97,6 +99,8 @@ public class MultiLayerAiFailoverTests
                     ExcerptAr: "تقليص النطاق المرتب إلى النصف في كل خطوة.",
                     PitfallEn: "Using while (lo < hi) without matching hi = mid loses the final index.",
                     PitfallAr: "عدم تطابق شرط الحلقة مع تحديث المؤشر يضيع آخر عنصر.",
+                    SummaryEn: null,
+                    SummaryAr: null,
                     CodeSnippet: "int mid = lo + (hi - lo) / 2;",
                     CodeLanguage: "cpp",
                     InteractiveModules: ["binary-search-visualizer"],
@@ -109,12 +113,13 @@ public class MultiLayerAiFailoverTests
         var result = await provider.CompleteAsync(
             new LlmCompletionRequest(
                 [new LlmChatMessage(LlmRole.User, "Give me a hint on binary search boundaries")],
-                MentorMode: "Hint"
+                MentorMode: "Hint",
+                DetectedIntent: AiIntentType.SocraticHint
             )
         );
 
         Assert.True(result.IsSuccess);
-        Assert.Contains("Progressive Socratic Hints", result.Content);
+        Assert.Contains("Progressive Socratic Hint", result.Content);
         Assert.DoesNotContain("int mid = lo + (hi - lo) / 2;", result.Content);
     }
 
@@ -149,7 +154,7 @@ public class MultiLayerAiFailoverTests
 
         Assert.True(r1.IsSuccess);
         Assert.True(r2.IsSuccess);
-        Assert.Equal("L4:learncs-knowledge-rag (failover)", r1.ModelUsed);
+        Assert.Equal("L4:learncs-cognitive-brain (failover)", r1.ModelUsed);
 
         var snap = await provider.GetSnapshotAsync();
         Assert.True(snap.IsAnyExternalLayerConfigured);

@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Json;
 using LearnCS.Application.Contracts.AI;
 using LearnCS.Application.Contracts.Subscriptions;
 using LearnCS.Application.Features.AI.DTOs;
@@ -15,10 +17,33 @@ public class AiController(
     IAiConversationService aiConversationService,
     ILlmProvider? llmProvider = null,
     ISubscriptionQuotaService? quotaService = null,
-    IAiRuntimeManager? aiRuntimeManager = null) : ApiControllerBase
+    IAiRuntimeManager? aiRuntimeManager = null,
+    ICodeIntelligenceService? codeIntelligence = null) : ApiControllerBase
 {
+    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
+
     private bool IsElevated() =>
         User.IsInRole("Admin") || User.IsInRole("SuperAdmin") || User.IsInRole("ContentManager");
+
+    private async Task<IActionResult?> CheckAiQuotaExceededAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        if (userId == Guid.Empty || quotaService == null) return null;
+        var quota = await quotaService.GetQuotaStatusAsync(userId, IsElevated(), cancellationToken);
+        var limit = quota.Entitlements.DailyAiMessageLimit;
+        if (limit > 0 && quota.AiMessagesUsedToday >= limit)
+        {
+            return StatusCode(StatusCodes.Status429TooManyRequests, new
+            {
+                code = "DAILY_AI_QUOTA_REACHED",
+                message = $"You reached your daily limit of {limit} AI Mentor messages on the {quota.Entitlements.PlanName} plan. Upgrade to increase your daily allowance.",
+                limit,
+                used = quota.AiMessagesUsedToday,
+                planId = quota.Entitlements.PlanId,
+                nextResetUtc = quota.NextResetUtc
+            });
+        }
+        return null;
+    }
 
     /// <summary>
     /// Returns the active AI provider mode and non-secret layer resilience diagnostics.
@@ -117,22 +142,10 @@ public class AiController(
         CancellationToken cancellationToken)
     {
         var userId = GetUserId();
-        if (userId != Guid.Empty && quotaService != null && !string.IsNullOrWhiteSpace(request?.InitialMessage))
+        if (!string.IsNullOrWhiteSpace(request?.InitialMessage))
         {
-            var quota = await quotaService.GetQuotaStatusAsync(userId, IsElevated(), cancellationToken);
-            var limit = quota.Entitlements.DailyAiMessageLimit;
-            if (limit > 0 && quota.AiMessagesUsedToday >= limit)
-            {
-                return StatusCode(StatusCodes.Status429TooManyRequests, new
-                {
-                    code = "DAILY_AI_QUOTA_REACHED",
-                    message = $"You reached your daily limit of {limit} AI Mentor messages on the {quota.Entitlements.PlanName} plan.",
-                    limit,
-                    used = quota.AiMessagesUsedToday,
-                    planId = quota.Entitlements.PlanId,
-                    nextResetUtc = quota.NextResetUtc
-                });
-            }
+            var quotaErr = await CheckAiQuotaExceededAsync(userId, cancellationToken);
+            if (quotaErr != null) return quotaErr;
         }
 
         var result = await aiConversationService.StartConversationAsync(userId, request!, cancellationToken);
@@ -183,23 +196,8 @@ public class AiController(
         CancellationToken cancellationToken)
     {
         var userId = GetUserId();
-        if (userId != Guid.Empty && quotaService != null)
-        {
-            var quota = await quotaService.GetQuotaStatusAsync(userId, IsElevated(), cancellationToken);
-            var limit = quota.Entitlements.DailyAiMessageLimit;
-            if (limit > 0 && quota.AiMessagesUsedToday >= limit)
-            {
-                return StatusCode(StatusCodes.Status429TooManyRequests, new
-                {
-                    code = "DAILY_AI_QUOTA_REACHED",
-                    message = $"You reached your daily limit of {limit} AI Mentor messages on the {quota.Entitlements.PlanName} plan. Upgrade to increase your daily allowance.",
-                    limit,
-                    used = quota.AiMessagesUsedToday,
-                    planId = quota.Entitlements.PlanId,
-                    nextResetUtc = quota.NextResetUtc
-                });
-            }
-        }
+        var quotaErr = await CheckAiQuotaExceededAsync(userId, cancellationToken);
+        if (quotaErr != null) return quotaErr;
 
         var result = await aiConversationService.SendMessageAsync(userId, conversationId, request, cancellationToken);
         return HandleResult(result);
@@ -274,28 +272,127 @@ public class AiController(
         CancellationToken cancellationToken)
     {
         var userId = GetUserId();
-        if (userId != Guid.Empty && quotaService != null)
-        {
-            var quota = await quotaService.GetQuotaStatusAsync(userId, IsElevated(), cancellationToken);
-            var limit = quota.Entitlements.DailyAiMessageLimit;
-            if (limit > 0 && quota.AiMessagesUsedToday >= limit)
-            {
-                return StatusCode(StatusCodes.Status429TooManyRequests, new
-                {
-                    code = "DAILY_AI_QUOTA_REACHED",
-                    message = $"You reached your daily limit of {limit} AI Mentor messages on the {quota.Entitlements.PlanName} plan.",
-                    limit,
-                    used = quota.AiMessagesUsedToday,
-                    planId = quota.Entitlements.PlanId,
-                    nextResetUtc = quota.NextResetUtc
-                });
-            }
-        }
+        var quotaError = await CheckAiQuotaExceededAsync(userId, cancellationToken);
+        if (quotaError != null) return quotaError;
 
         var result = await aiConversationService.RegenerateLastResponseAsync(userId, conversationId, request?.Mode, cancellationToken);
         return HandleResult(result);
+    }
+
+    /// <summary>
+    /// Streams an AI Mentor reply token-by-token over Server-Sent Events (SSE) with Curriculum RAG sources,
+    /// static code complexity analysis, and follow-up suggestions.
+    /// </summary>
+    [HttpPost("conversations/{conversationId:guid}/stream")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task StreamMessage(
+        [FromRoute] Guid conversationId,
+        [FromBody] SendAiMessageRequest request,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        var quotaError = await CheckAiQuotaExceededAsync(userId, cancellationToken);
+        if (quotaError != null)
+        {
+            await WriteActionResultAsync(quotaError, cancellationToken);
+            return;
+        }
+
+        var sseStarted = false;
+        async Task WriteSseEventAsync(object payload, CancellationToken ct)
+        {
+            if (!sseStarted)
+            {
+                sseStarted = true;
+                Response.StatusCode = StatusCodes.Status200OK;
+                Response.ContentType = "text/event-stream; charset=utf-8";
+                Response.Headers.CacheControl = "no-cache, no-store";
+                Response.Headers["X-Accel-Buffering"] = "no";
+            }
+
+            var json = JsonSerializer.Serialize(payload, WebJson);
+            var bytes = Encoding.UTF8.GetBytes($"data: {json}\n\n");
+            await Response.Body.WriteAsync(bytes, ct);
+            await Response.Body.FlushAsync(ct);
+        }
+
+        var result = await aiConversationService.StreamMessageAsync(
+            userId,
+            conversationId,
+            request,
+            async chunk =>
+            {
+                if (!string.IsNullOrEmpty(chunk.Intent) && string.IsNullOrEmpty(chunk.TextDelta) && !chunk.IsFinal)
+                {
+                    await WriteSseEventAsync(new
+                    {
+                        type = "meta",
+                        intent = chunk.Intent,
+                        sources = chunk.Sources,
+                        followUpSuggestions = chunk.FollowUpSuggestions,
+                        codeAnalysis = chunk.CodeAnalysis
+                    }, cancellationToken);
+                }
+                else if (!string.IsNullOrEmpty(chunk.TextDelta))
+                {
+                    await WriteSseEventAsync(new
+                    {
+                        type = "token",
+                        delta = chunk.TextDelta
+                    }, cancellationToken);
+                }
+            },
+            cancellationToken
+        );
+
+        if (!result.IsSuccess)
+        {
+            if (!sseStarted)
+            {
+                var errAction = HandleResult(result);
+                await WriteActionResultAsync(errAction, cancellationToken);
+            }
+            else
+            {
+                await WriteSseEventAsync(new
+                {
+                    type = "error",
+                    message = result.ErrorMessage ?? "AI completion stream failed."
+                }, cancellationToken);
+            }
+            return;
+        }
+
+        await WriteSseEventAsync(new
+        {
+            type = "done",
+            message = result.Value!.Message,
+            intent = result.Value.Intent,
+            sources = result.Value.Sources,
+            followUpSuggestions = result.Value.FollowUpSuggestions,
+            codeAnalysis = result.Value.CodeAnalysis
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs instant static complexity and bug analysis on code snippets cleanly before or alongside AI mentoring.
+    /// </summary>
+    [HttpPost("analyze-code")]
+    [ProducesResponseType(typeof(CodeAnalysisReport), StatusCodes.Status200OK)]
+    public IActionResult AnalyzeCodeSnippet([FromBody] AnalyzeCodeSnippetRequest request)
+    {
+        var report = codeIntelligence?.AnalyzeCode(request?.Code ?? string.Empty)
+            ?? new CodeAnalysisReport(false, "unknown", "N/A", "N/A", 0, false, Array.Empty<CodeFinding>());
+        return Ok(report);
+    }
+
+    private Task WriteActionResultAsync(IActionResult actionResult, CancellationToken cancellationToken)
+    {
+        return actionResult.ExecuteResultAsync(ControllerContext);
     }
 }
 
 public record RenameAiConversationRequest(string? Title, AiMentorMode? Mode = null);
 public record RegenerateAiMessageRequest(AiMentorMode? Mode = null);
+public record AnalyzeCodeSnippetRequest(string Code);

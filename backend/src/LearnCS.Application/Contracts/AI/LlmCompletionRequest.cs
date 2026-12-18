@@ -11,5 +11,11 @@ public record LlmCompletionRequest(
     string? ModelOverride = null,
     string? MentorMode = null,
     string? ActiveUnitId = null,
-    string? ActiveSessionId = null
+    string? ActiveSessionId = null,
+    Guid? LearnerUserId = null,
+    CodeAnalysisReport? CodeAnalysis = null,
+    LearnerDigitalTwinDto? LearnerTwin = null,
+    AiIntentType? DetectedIntent = null,
+    string? ComparisonTermA = null,
+    string? ComparisonTermB = null
 );

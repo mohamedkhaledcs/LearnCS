@@ -1,12 +1,21 @@
 using LearnCS.Application.Common;
+using LearnCS.Application.Contracts.AI;
 using LearnCS.Application.Features.AI.DTOs;
 using LearnCS.Domain.Platform;
 
 namespace LearnCS.Application.Features.AI.Services;
 
+public sealed record AiStreamCompletionDto(
+    AiMessageDto Message,
+    string Intent,
+    IReadOnlyList<AiGroundedSourceDto> Sources,
+    IReadOnlyList<string> FollowUpSuggestions,
+    CodeAnalysisReport? CodeAnalysis
+);
+
 /// <summary>
-/// Service contract for AI conversation management and completion generation.
-/// Interacts with ILlmProvider and persists conversation message history.
+/// Service contract for AI conversation management, cognitive analysis, and streaming completions.
+/// Interacts with ILlmProvider / IStreamingLlmProvider and persists conversation message history.
 /// </summary>
 public interface IAiConversationService
 {
@@ -22,6 +31,16 @@ public interface IAiConversationService
     /// Security Rule: Enforces conversation ownership (IDOR protection) and message role integrity.
     /// </summary>
     Task<Result<AiMessageDto>> SendMessageAsync(Guid userId, Guid conversationId, SendAiMessageRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Validates prompt/ownership cleanly and streams AI response chunks in real time before persisting messages.
+    /// </summary>
+    Task<Result<AiStreamCompletionDto>> StreamMessageAsync(
+        Guid userId,
+        Guid conversationId,
+        SendAiMessageRequest request,
+        Func<LlmStreamChunk, Task> onChunk,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Retrieves active AI conversations for the authenticated learner.

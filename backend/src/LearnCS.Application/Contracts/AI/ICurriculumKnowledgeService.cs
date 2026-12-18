@@ -12,6 +12,8 @@ public sealed record CurriculumKnowledgeMatch(
     string ExcerptAr,
     string? PitfallEn,
     string? PitfallAr,
+    string? SummaryEn,
+    string? SummaryAr,
     string? CodeSnippet,
     string? CodeLanguage,
     IReadOnlyList<string> InteractiveModules,
@@ -19,8 +21,8 @@ public sealed record CurriculumKnowledgeMatch(
 );
 
 /// <summary>
-/// Curriculum-aware knowledge retrieval engine grounding AI Mentor prompts and powering
-/// zero-downtime Layer 4 responses from the 80-unit / 247-session CS curriculum.
+/// Hybrid BM25 + bilingual transliteration RAG engine over LearnCS's
+/// 80 units, 247 sessions, 815 sections, 2546 questions, and practical projects.
 /// </summary>
 public interface ICurriculumKnowledgeService
 {
@@ -28,6 +30,22 @@ public interface ICurriculumKnowledgeService
         string query,
         string? unitId = null,
         string? sessionId = null,
+        int maxResults = 3,
+        CancellationToken cancellationToken = default);
+
+    Task<(IReadOnlyList<CurriculumKnowledgeMatch> MatchesA, IReadOnlyList<CurriculumKnowledgeMatch> MatchesB)> SearchComparisonPairAsync(
+        string termA,
+        string termB,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<QuestionKnowledgeMatch>> SearchQuestionsAsync(
+        string query,
+        string? unitId = null,
+        int maxResults = 3,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<ProjectKnowledgeMatch>> SearchProjectsAsync(
+        string query,
         int maxResults = 3,
         CancellationToken cancellationToken = default);
 

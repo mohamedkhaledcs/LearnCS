@@ -159,3 +159,89 @@ export interface AiQuotaDto {
   remainingToday: number;
   nextResetUtc: string;
 }
+
+export interface CodeFindingDto {
+  severity: "critical" | "warning" | "info" | string;
+  titleEn: string;
+  titleAr: string;
+  detailEn: string;
+  detailAr: string;
+}
+
+export interface CodeAnalysisReportDto {
+  hasCode: boolean;
+  detectedLanguage: string;
+  estimatedTimeComplexity: string;
+  estimatedSpaceComplexity: string;
+  loopDepth: number;
+  hasRecursion: boolean;
+  findings: CodeFindingDto[];
+  suggestedUnitId?: string | null;
+}
+
+export interface AiGroundedSourceDto {
+  kind: string;
+  id: string;
+  titleEn: string;
+  titleAr: string;
+  url: string;
+}
+
+export type AiStreamEvent =
+  | {
+      type: "meta";
+      intent: string;
+      sources?: AiGroundedSourceDto[];
+      followUpSuggestions?: string[];
+      codeAnalysis?: CodeAnalysisReportDto | null;
+    }
+  | {
+      type: "token";
+      delta: string;
+    }
+  | {
+      type: "done";
+      message: AiMessageDto;
+      intent: string;
+      sources?: AiGroundedSourceDto[];
+      followUpSuggestions?: string[];
+      codeAnalysis?: CodeAnalysisReportDto | null;
+    }
+  | {
+      type: "error";
+      message: string;
+    };
+
+export interface OllamaModelInfoDto {
+  name: string;
+  sizeBytes: number;
+  family?: string | null;
+  parameterSize?: string | null;
+  quantizationLevel?: string | null;
+  modifiedAt?: string | null;
+}
+
+export interface OllamaInspectionDto {
+  isReachable: boolean;
+  endpoint: string;
+  hasCustomLearnCsModel: boolean;
+  customModelName: string;
+  errorMessage?: string | null;
+  models: OllamaModelInfoDto[];
+}
+
+export interface BuildCustomModelResultDto {
+  succeeded: boolean;
+  customModelName: string;
+  baseModelUsed: string;
+  endpointUsed: string;
+  modelfilePreview: string;
+  statusMessage: string;
+}
+
+export interface SftDatasetStatsDto {
+  unitSessionPairs: number;
+  quizSocraticPairs: number;
+  codeReviewPairs: number;
+  totalTrainingExamples: number;
+}

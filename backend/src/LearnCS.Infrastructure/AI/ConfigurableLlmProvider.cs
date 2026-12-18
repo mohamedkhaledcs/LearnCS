@@ -1,23 +1,24 @@
 using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using LearnCS.Application.Contracts.AI;
 
 namespace LearnCS.Infrastructure.AI;
 
 /// <summary>
-/// Multi-layer resilient LLM orchestrator implementing:
-/// Layer 1 (Primary Cloud) -> Layer 2 (Secondary Failover) -> Layer 3 (Tertiary / Local Ollama) -> Layer 4 (Curriculum RAG Engine).
-/// Supports Google Gemini, Anthropic Claude, OpenAI/Groq/OpenRouter/DeepSeek/Together, and Ollama/LM Studio.
+/// Multi-layer resilient LLM orchestrator supporting real-time SSE token streaming:
+/// Layer 1 (Primary Cloud) -> Layer 2 (Secondary Failover) -> Layer 3 (Tertiary / Local Ollama `learncs-mentor`) -> Layer 4 (LearnCS Cognitive Brain).
 /// </summary>
 internal sealed class ConfigurableLlmProvider(
     AiPipelineStateService pipelineState,
-    ICurriculumKnowledgeService? curriculumKnowledge = null) : ILlmProvider, IAiRuntimeManager
+    ICurriculumKnowledgeService? curriculumKnowledge = null) : IStreamingLlmProvider, IAiRuntimeManager
 {
-    private static readonly HttpClient CloudHttpClient = new() { Timeout = TimeSpan.FromSeconds(30) };
-    private static readonly HttpClient LocalHttpClient = new() { Timeout = TimeSpan.FromSeconds(12) };
+    private static readonly HttpClient CloudHttpClient = new() { Timeout = TimeSpan.FromSeconds(45) };
+    private static readonly HttpClient LocalHttpClient = new() { Timeout = TimeSpan.FromSeconds(30) };
 
     public string ProviderName
     {
@@ -27,7 +28,7 @@ internal sealed class ConfigurableLlmProvider(
             var dto = pipelineState.BuildSnapshotDto(snapshot);
             return dto.IsAnyExternalLayerConfigured
                 ? dto.ActivePipelineSummary
-                : "LearnCS-Knowledge-RAG";
+                : "LearnCS-Cognitive-Brain";
         }
     }
 
@@ -68,13 +69,7 @@ internal sealed class ConfigurableLlmProvider(
                 }
 
                 var rateLimited = result.ErrorMessage?.Contains("429", StringComparison.Ordinal) == true;
-                pipelineState.RecordAttempt(
-                    layer.LayerNumber,
-                    success: false,
-                    latencyMs: sw.ElapsedMilliseconds,
-                    errorMessage: result.ErrorMessage,
-                    immediateCooldown: rateLimited);
-
+                pipelineState.RecordAttempt(layer.LayerNumber, false, sw.ElapsedMilliseconds, result.ErrorMessage, rateLimited);
                 lastError = result.ErrorMessage;
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
@@ -88,10 +83,14 @@ internal sealed class ConfigurableLlmProvider(
         if (cfg.EnableGuidedFallback)
         {
             var l4Sw = Stopwatch.StartNew();
-            var fallback = await BuildRichKnowledgeFallbackAsync(request, hadUpstreamAttempt ? lastError : null, cancellationToken);
+            var synthesis = await LearnCSCognitiveEngine.SynthesizeAsync(
+                request,
+                curriculumKnowledge,
+                hadUpstreamAttempt ? lastError : null,
+                cancellationToken);
             l4Sw.Stop();
             pipelineState.RecordAttempt(4, true, l4Sw.ElapsedMilliseconds);
-            return fallback;
+            return new LlmCompletionResponse(synthesis.Content, synthesis.ModelUsed, 0, 0, true);
         }
 
         return new LlmCompletionResponse(
@@ -102,6 +101,145 @@ internal sealed class ConfigurableLlmProvider(
             IsSuccess: false,
             ErrorMessage: lastError ?? "All configured AI layers failed."
         );
+    }
+
+    public async IAsyncEnumerable<LlmStreamChunk> StreamCompleteAsync(
+        LlmCompletionRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var cfg = await pipelineState.GetEffectiveConfigAsync(cancellationToken);
+        var (sources, followUps) = await LearnCSCognitiveEngine.BuildGroundingArtifactsAsync(
+            curriculumKnowledge,
+            request,
+            cancellationToken);
+
+        var intentStr = (request.DetectedIntent ?? AiIntentType.ConceptExplanation).ToString();
+
+        // Emit immediate grounding & static analysis metadata first so UI renders progress cleanly
+        yield return new LlmStreamChunk(
+            TextDelta: string.Empty,
+            IsFinal: false,
+            Intent: intentStr,
+            Sources: sources,
+            FollowUpSuggestions: followUps,
+            CodeAnalysis: request.CodeAnalysis
+        );
+
+        var layers = new[] { cfg.Layer1, cfg.Layer2, cfg.Layer3 };
+        string? lastError = null;
+        var hadUpstreamAttempt = false;
+        var streamedSuccess = false;
+
+        foreach (var layer in layers)
+        {
+            if (!pipelineState.IsLayerConfigured(layer))
+                continue;
+
+            if (pipelineState.IsInCooldown(layer.LayerNumber, out var remSecs))
+            {
+                lastError = $"{layer.LayerName} in circuit-breaker cooldown ({remSecs}s left).";
+                continue;
+            }
+
+            hadUpstreamAttempt = true;
+            var sw = Stopwatch.StartNew();
+            var emittedTokens = 0;
+            var layerFailed = false;
+            var collectedContent = new StringBuilder();
+            var usedModel = layer.ModelName;
+            var inputToks = 0;
+            var outputToks = 0;
+
+            await foreach (var piece in StreamLayerWithCaptureAsync(layer, cfg, request, cancellationToken))
+            {
+                if (piece.Error != null)
+                {
+                    lastError = piece.Error;
+                    layerFailed = true;
+                    break;
+                }
+
+                if (!string.IsNullOrEmpty(piece.ModelName)) usedModel = piece.ModelName;
+                if (piece.InputTokens > 0) inputToks = piece.InputTokens;
+                if (piece.OutputTokens > 0) outputToks = piece.OutputTokens;
+
+                if (!string.IsNullOrEmpty(piece.Delta))
+                {
+                    emittedTokens++;
+                    collectedContent.Append(piece.Delta);
+                    yield return new LlmStreamChunk(TextDelta: piece.Delta);
+                }
+            }
+
+            sw.Stop();
+            if (!layerFailed && collectedContent.Length > 0)
+            {
+                pipelineState.RecordAttempt(layer.LayerNumber, true, sw.ElapsedMilliseconds);
+                var stampedModel = $"L{layer.LayerNumber}:{layer.Provider}/{usedModel}";
+                yield return new LlmStreamChunk(
+                    TextDelta: string.Empty,
+                    IsFinal: true,
+                    ModelUsed: stampedModel,
+                    InputTokens: inputToks,
+                    OutputTokens: outputToks > 0 ? outputToks : Math.Max(1, emittedTokens),
+                    Intent: intentStr,
+                    Sources: sources,
+                    FollowUpSuggestions: followUps,
+                    CodeAnalysis: request.CodeAnalysis
+                );
+                streamedSuccess = true;
+                break;
+            }
+
+            var rateLimited = lastError?.Contains("429", StringComparison.Ordinal) == true;
+            pipelineState.RecordAttempt(layer.LayerNumber, false, sw.ElapsedMilliseconds, lastError, rateLimited);
+        }
+
+        if (!streamedSuccess)
+        {
+            if (cfg.EnableGuidedFallback)
+            {
+                var l4Sw = Stopwatch.StartNew();
+                var synthesis = await LearnCSCognitiveEngine.SynthesizeAsync(
+                    request,
+                    curriculumKnowledge,
+                    hadUpstreamAttempt ? lastError : null,
+                    cancellationToken);
+
+                // Stream synthesized response in crisp natural word groups for genuine real-time UX
+                var chunks = ChunkMarkdownForStream(synthesis.Content);
+                foreach (var c in chunks)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    yield return new LlmStreamChunk(TextDelta: c);
+                    await Task.Delay(12, cancellationToken);
+                }
+
+                l4Sw.Stop();
+                pipelineState.RecordAttempt(4, true, l4Sw.ElapsedMilliseconds);
+
+                yield return new LlmStreamChunk(
+                    TextDelta: string.Empty,
+                    IsFinal: true,
+                    ModelUsed: synthesis.ModelUsed,
+                    InputTokens: 0,
+                    OutputTokens: 0,
+                    Intent: synthesis.Intent.ToString(),
+                    Sources: synthesis.Sources,
+                    FollowUpSuggestions: synthesis.FollowUps,
+                    CodeAnalysis: request.CodeAnalysis
+                );
+            }
+            else
+            {
+                yield return new LlmStreamChunk(
+                    TextDelta: string.Empty,
+                    IsFinal: true,
+                    ModelUsed: cfg.Layer1.ModelName,
+                    ErrorMessage: lastError ?? "All configured AI layers failed."
+                );
+            }
+        }
     }
 
     public async Task<AiRuntimeConfigSnapshotDto> GetSnapshotAsync(CancellationToken cancellationToken = default)
@@ -201,25 +339,244 @@ internal sealed class ConfigurableLlmProvider(
             var l4Sw = Stopwatch.StartNew();
             var ragProbe = new LlmCompletionRequest(
                 [new LlmChatMessage(LlmRole.User, "Explain Binary Search Big-O complexity")],
-                MentorMode: "Explain"
+                MentorMode: "Explain",
+                DetectedIntent: AiIntentType.ConceptExplanation
             );
-            var ragResult = await BuildRichKnowledgeFallbackAsync(ragProbe, null, cancellationToken);
+            var synthesis = await LearnCSCognitiveEngine.SynthesizeAsync(ragProbe, curriculumKnowledge, null, cancellationToken);
             l4Sw.Stop();
-            pipelineState.RecordAttempt(4, ragResult.IsSuccess, l4Sw.ElapsedMilliseconds);
+            pipelineState.RecordAttempt(4, true, l4Sw.ElapsedMilliseconds);
             results.Add(new AiLayerTestResultDto(
                 4,
                 "Layer 4 (Curriculum RAG Knowledge Engine)",
                 "learncs-rag",
-                ragResult.ModelUsed,
+                synthesis.ModelUsed,
                 IsConfigured: cfg.EnableGuidedFallback,
-                Succeeded: ragResult.IsSuccess,
+                Succeeded: true,
                 LatencyMs: l4Sw.ElapsedMilliseconds,
-                SampleOutput: ragResult.Content.Length > 180 ? ragResult.Content[..180] + "..." : ragResult.Content,
+                SampleOutput: synthesis.Content.Length > 180 ? synthesis.Content[..180] + "..." : synthesis.Content,
                 ErrorMessage: null
             ));
         }
 
         return results;
+    }
+
+    private sealed record InternalStreamPiece(string Delta, string? ModelName = null, int InputTokens = 0, int OutputTokens = 0, string? Error = null);
+
+    private static async IAsyncEnumerable<InternalStreamPiece> StreamLayerWithCaptureAsync(
+        EffectiveAiLayerSpec layer,
+        EffectiveAiPipelineConfig cfg,
+        LlmCompletionRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var mode = AiPipelineStateService.NormalizeMode(layer.Provider);
+
+        if (mode == "gemini")
+        {
+            var enumerator = StreamGeminiAsync(layer, cfg, request, cancellationToken).GetAsyncEnumerator(cancellationToken);
+            while (true)
+            {
+                bool moved;
+                InternalStreamPiece? errPiece = null;
+                try { moved = await enumerator.MoveNextAsync(); }
+                catch (Exception ex) { errPiece = new InternalStreamPiece("", Error: ex.Message); moved = false; }
+                if (errPiece != null) { yield return errPiece; yield break; }
+                if (!moved) yield break;
+                yield return enumerator.Current;
+            }
+        }
+        else if (mode == "claude")
+        {
+            var enumerator = StreamAnthropicAsync(layer, cfg, request, cancellationToken).GetAsyncEnumerator(cancellationToken);
+            while (true)
+            {
+                bool moved;
+                InternalStreamPiece? errPiece = null;
+                try { moved = await enumerator.MoveNextAsync(); }
+                catch (Exception ex) { errPiece = new InternalStreamPiece("", Error: ex.Message); moved = false; }
+                if (errPiece != null) { yield return errPiece; yield break; }
+                if (!moved) yield break;
+                yield return enumerator.Current;
+            }
+        }
+        else if (mode is "openai" or "local")
+        {
+            var enumerator = StreamOpenAiCompatibleAsync(layer, cfg, request, isLocal: mode == "local", cancellationToken).GetAsyncEnumerator(cancellationToken);
+            while (true)
+            {
+                bool moved;
+                InternalStreamPiece? errPiece = null;
+                try { moved = await enumerator.MoveNextAsync(); }
+                catch (Exception ex) { errPiece = new InternalStreamPiece("", Error: ex.Message); moved = false; }
+                if (errPiece != null) { yield return errPiece; yield break; }
+                if (!moved) yield break;
+                yield return enumerator.Current;
+            }
+        }
+        else
+        {
+            yield return new InternalStreamPiece("", Error: $"Unsupported provider '{layer.Provider}'.");
+        }
+    }
+
+    private static async IAsyncEnumerable<InternalStreamPiece> StreamGeminiAsync(
+        EffectiveAiLayerSpec layer,
+        EffectiveAiPipelineConfig cfg,
+        LlmCompletionRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var model = ResolveGeminiModel(layer, request);
+        var baseEndpoint = string.IsNullOrWhiteSpace(layer.Endpoint)
+            ? $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:streamGenerateContent?alt=sse"
+            : layer.Endpoint.Replace(":generateContent", ":streamGenerateContent?alt=sse", StringComparison.OrdinalIgnoreCase);
+
+        var payload = BuildGeminiPayload(cfg, request);
+        using var httpReq = new HttpRequestMessage(HttpMethod.Post, baseEndpoint);
+        httpReq.Headers.TryAddWithoutValidation("x-goog-api-key", layer.ApiKey);
+        httpReq.Content = JsonContent.Create(payload);
+
+        using var resp = await CloudHttpClient.SendAsync(httpReq, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        if (!resp.IsSuccessStatusCode)
+        {
+            yield return new InternalStreamPiece("", model, Error: $"Gemini stream returned HTTP {(int)resp.StatusCode}.");
+            yield break;
+        }
+
+        await using var stream = await resp.Content.ReadAsStreamAsync(cancellationToken);
+        using var reader = new StreamReader(stream);
+        while (await reader.ReadLineAsync(cancellationToken) is { } line)
+        {
+            if (string.IsNullOrWhiteSpace(line) || !line.StartsWith("data:", StringComparison.Ordinal)) continue;
+            var json = line["data:".Length..].Trim();
+            if (string.IsNullOrWhiteSpace(json) || json == "[DONE]") continue;
+
+            using var doc = JsonDocument.Parse(json);
+            var delta = ExtractGeminiText(doc.RootElement);
+            var inTok = 0;
+            var outTok = 0;
+            if (doc.RootElement.TryGetProperty("usageMetadata", out var usage))
+            {
+                if (usage.TryGetProperty("promptTokenCount", out var pt)) inTok = pt.GetInt32();
+                if (usage.TryGetProperty("candidatesTokenCount", out var ct)) outTok = ct.GetInt32();
+            }
+
+            if (!string.IsNullOrEmpty(delta) || inTok > 0 || outTok > 0)
+            {
+                yield return new InternalStreamPiece(delta, model, inTok, outTok);
+            }
+        }
+    }
+
+    private static async IAsyncEnumerable<InternalStreamPiece> StreamOpenAiCompatibleAsync(
+        EffectiveAiLayerSpec layer,
+        EffectiveAiPipelineConfig cfg,
+        LlmCompletionRequest request,
+        bool isLocal,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var model = ResolveOpenAiModel(layer, request);
+        var endpoint = string.IsNullOrWhiteSpace(layer.Endpoint)
+            ? ResolveDefaultEndpointForVendor(layer.Provider)
+            : layer.Endpoint;
+
+        var payload = BuildOpenAiPayload(model, cfg, request, stream: true);
+        using var httpReq = new HttpRequestMessage(HttpMethod.Post, endpoint);
+        if (!string.IsNullOrWhiteSpace(layer.ApiKey))
+        {
+            httpReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", layer.ApiKey);
+        }
+        httpReq.Content = JsonContent.Create(payload);
+
+        var client = isLocal ? LocalHttpClient : CloudHttpClient;
+        using var resp = await client.SendAsync(httpReq, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        if (!resp.IsSuccessStatusCode)
+        {
+            yield return new InternalStreamPiece("", model, Error: $"{layer.Provider} stream returned HTTP {(int)resp.StatusCode}.");
+            yield break;
+        }
+
+        await using var stream = await resp.Content.ReadAsStreamAsync(cancellationToken);
+        using var reader = new StreamReader(stream);
+        while (await reader.ReadLineAsync(cancellationToken) is { } line)
+        {
+            if (string.IsNullOrWhiteSpace(line) || !line.StartsWith("data:", StringComparison.Ordinal)) continue;
+            var json = line["data:".Length..].Trim();
+            if (string.IsNullOrWhiteSpace(json)) continue;
+            if (json == "[DONE]") break;
+
+            using var doc = JsonDocument.Parse(json);
+            var delta = string.Empty;
+            if (doc.RootElement.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
+            {
+                if (choices[0].TryGetProperty("delta", out var dObj) && dObj.TryGetProperty("content", out var cProp))
+                {
+                    delta = cProp.GetString() ?? string.Empty;
+                }
+            }
+
+            var inTok = 0;
+            var outTok = 0;
+            if (doc.RootElement.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
+            {
+                if (usage.TryGetProperty("prompt_tokens", out var pt)) inTok = pt.GetInt32();
+                if (usage.TryGetProperty("completion_tokens", out var ct)) outTok = ct.GetInt32();
+            }
+
+            if (!string.IsNullOrEmpty(delta) || inTok > 0 || outTok > 0)
+            {
+                yield return new InternalStreamPiece(delta, model, inTok, outTok);
+            }
+        }
+    }
+
+    private static async IAsyncEnumerable<InternalStreamPiece> StreamAnthropicAsync(
+        EffectiveAiLayerSpec layer,
+        EffectiveAiPipelineConfig cfg,
+        LlmCompletionRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var model = ResolveClaudeModel(layer, request);
+        var endpoint = string.IsNullOrWhiteSpace(layer.Endpoint) ? "https://api.anthropic.com/v1/messages" : layer.Endpoint;
+        var payload = BuildClaudePayload(model, cfg, request, stream: true);
+
+        using var httpReq = new HttpRequestMessage(HttpMethod.Post, endpoint);
+        httpReq.Headers.TryAddWithoutValidation("x-api-key", layer.ApiKey);
+        httpReq.Headers.TryAddWithoutValidation("anthropic-version", "2023-06-01");
+        httpReq.Content = JsonContent.Create(payload);
+
+        using var resp = await CloudHttpClient.SendAsync(httpReq, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        if (!resp.IsSuccessStatusCode)
+        {
+            yield return new InternalStreamPiece("", model, Error: $"Claude stream returned HTTP {(int)resp.StatusCode}.");
+            yield break;
+        }
+
+        await using var stream = await resp.Content.ReadAsStreamAsync(cancellationToken);
+        using var reader = new StreamReader(stream);
+        while (await reader.ReadLineAsync(cancellationToken) is { } line)
+        {
+            if (string.IsNullOrWhiteSpace(line) || !line.StartsWith("data:", StringComparison.Ordinal)) continue;
+            var json = line["data:".Length..].Trim();
+            if (string.IsNullOrWhiteSpace(json)) continue;
+
+            using var doc = JsonDocument.Parse(json);
+            var type = doc.RootElement.TryGetProperty("type", out var tProp) ? tProp.GetString() : null;
+            if (type == "content_block_delta" &&
+                doc.RootElement.TryGetProperty("delta", out var dObj) &&
+                dObj.TryGetProperty("text", out var txt))
+            {
+                var delta = txt.GetString() ?? string.Empty;
+                if (!string.IsNullOrEmpty(delta))
+                {
+                    yield return new InternalStreamPiece(delta, model);
+                }
+            }
+            else if (type == "message_delta" && doc.RootElement.TryGetProperty("usage", out var usage))
+            {
+                var outTok = usage.TryGetProperty("output_tokens", out var ct) ? ct.GetInt32() : 0;
+                if (outTok > 0) yield return new InternalStreamPiece("", model, OutputTokens: outTok);
+            }
+        }
     }
 
     private static Task<LlmCompletionResponse> ExecuteLayerAsync(
@@ -245,46 +602,14 @@ internal sealed class ConfigurableLlmProvider(
         LlmCompletionRequest request,
         CancellationToken cancellationToken)
     {
-        var model = string.IsNullOrWhiteSpace(request.ModelOverride) ? layer.ModelName : request.ModelOverride;
-        if (string.IsNullOrWhiteSpace(model) || model.StartsWith("gpt-", StringComparison.OrdinalIgnoreCase) || model.StartsWith("claude-", StringComparison.OrdinalIgnoreCase))
-        {
-            model = "gemini-2.5-flash";
-        }
-
+        var model = ResolveGeminiModel(layer, request);
         var endpoint = string.IsNullOrWhiteSpace(layer.Endpoint)
             ? $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent"
             : layer.Endpoint;
 
-        var contents = request.Messages
-            .Where(m => m.Role != LlmRole.System && !string.IsNullOrWhiteSpace(m.Content))
-            .Select(m => new
-            {
-                role = m.Role == LlmRole.Assistant ? "model" : "user",
-                parts = new[] { new { text = m.Content } }
-            })
-            .ToList();
-
-        if (contents.Count == 0)
-        {
-            contents.Add(new { role = "user", parts = new[] { new { text = "Hello" } } });
-        }
-
-        var payload = new
-        {
-            systemInstruction = string.IsNullOrWhiteSpace(request.SystemPrompt)
-                ? null
-                : new { parts = new[] { new { text = request.SystemPrompt } } },
-            contents,
-            generationConfig = new
-            {
-                temperature = request.Temperature > 0 ? request.Temperature : cfg.Temperature,
-                maxOutputTokens = request.MaxTokens > 0 ? request.MaxTokens : cfg.MaxTokens
-            }
-        };
-
         using var httpReq = new HttpRequestMessage(HttpMethod.Post, endpoint);
         httpReq.Headers.TryAddWithoutValidation("x-goog-api-key", layer.ApiKey);
-        httpReq.Content = JsonContent.Create(payload);
+        httpReq.Content = JsonContent.Create(BuildGeminiPayload(cfg, request));
 
         using var resp = await CloudHttpClient.SendAsync(httpReq, cancellationToken);
         var raw = await resp.Content.ReadAsStringAsync(cancellationToken);
@@ -314,43 +639,15 @@ internal sealed class ConfigurableLlmProvider(
         LlmCompletionRequest request,
         CancellationToken cancellationToken)
     {
-        var model = string.IsNullOrWhiteSpace(request.ModelOverride) ? layer.ModelName : request.ModelOverride;
-        if (string.IsNullOrWhiteSpace(model) || !model.StartsWith("claude", StringComparison.OrdinalIgnoreCase))
-        {
-            model = "claude-3-5-haiku-latest";
-        }
-
+        var model = ResolveClaudeModel(layer, request);
         var endpoint = string.IsNullOrWhiteSpace(layer.Endpoint)
             ? "https://api.anthropic.com/v1/messages"
             : layer.Endpoint;
 
-        var messages = request.Messages
-            .Where(x => x.Role != LlmRole.System && !string.IsNullOrWhiteSpace(x.Content))
-            .Select(x => new
-            {
-                role = x.Role == LlmRole.Assistant ? "assistant" : "user",
-                content = x.Content
-            })
-            .ToList();
-
-        if (messages.Count == 0)
-        {
-            messages.Add(new { role = "user", content = "Hello" });
-        }
-
-        var payload = new
-        {
-            model,
-            max_tokens = request.MaxTokens > 0 ? request.MaxTokens : cfg.MaxTokens,
-            temperature = request.Temperature > 0 ? request.Temperature : cfg.Temperature,
-            system = request.SystemPrompt ?? string.Empty,
-            messages
-        };
-
         using var httpReq = new HttpRequestMessage(HttpMethod.Post, endpoint);
         httpReq.Headers.TryAddWithoutValidation("x-api-key", layer.ApiKey);
         httpReq.Headers.TryAddWithoutValidation("anthropic-version", "2023-06-01");
-        httpReq.Content = JsonContent.Create(payload);
+        httpReq.Content = JsonContent.Create(BuildClaudePayload(model, cfg, request, stream: false));
 
         using var resp = await CloudHttpClient.SendAsync(httpReq, cancellationToken);
         var raw = await resp.Content.ReadAsStringAsync(cancellationToken);
@@ -365,10 +662,7 @@ internal sealed class ConfigurableLlmProvider(
         {
             foreach (var b in blocks.EnumerateArray())
             {
-                if (b.TryGetProperty("text", out var txt))
-                {
-                    sb.Append(txt.GetString());
-                }
+                if (b.TryGetProperty("text", out var txt)) sb.Append(txt.GetString());
             }
         }
 
@@ -393,44 +687,17 @@ internal sealed class ConfigurableLlmProvider(
         bool isLocal,
         CancellationToken cancellationToken)
     {
-        var model = string.IsNullOrWhiteSpace(request.ModelOverride) ? layer.ModelName : request.ModelOverride;
-        if (string.IsNullOrWhiteSpace(model))
-        {
-            model = ResolveDefaultModelForVendor(layer.Provider);
-        }
-
+        var model = ResolveOpenAiModel(layer, request);
         var endpoint = string.IsNullOrWhiteSpace(layer.Endpoint)
             ? ResolveDefaultEndpointForVendor(layer.Provider)
             : layer.Endpoint;
-
-        var messages = new List<object>();
-        if (!string.IsNullOrWhiteSpace(request.SystemPrompt))
-        {
-            messages.Add(new { role = "system", content = request.SystemPrompt });
-        }
-        foreach (var m in request.Messages.Where(x => x.Role != LlmRole.System))
-        {
-            messages.Add(new
-            {
-                role = m.Role == LlmRole.Assistant ? "assistant" : "user",
-                content = m.Content
-            });
-        }
-
-        var payload = new
-        {
-            model,
-            messages,
-            temperature = request.Temperature > 0 ? request.Temperature : cfg.Temperature,
-            max_tokens = request.MaxTokens > 0 ? request.MaxTokens : cfg.MaxTokens
-        };
 
         using var httpReq = new HttpRequestMessage(HttpMethod.Post, endpoint);
         if (!string.IsNullOrWhiteSpace(layer.ApiKey))
         {
             httpReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", layer.ApiKey);
         }
-        httpReq.Content = JsonContent.Create(payload);
+        httpReq.Content = JsonContent.Create(BuildOpenAiPayload(model, cfg, request, stream: false));
 
         var client = isLocal ? LocalHttpClient : CloudHttpClient;
         using var resp = await client.SendAsync(httpReq, cancellationToken);
@@ -461,6 +728,111 @@ internal sealed class ConfigurableLlmProvider(
         return string.IsNullOrWhiteSpace(text)
             ? new LlmCompletionResponse(string.Empty, model, inputTokens, outputTokens, false, $"Empty response from {layer.Provider}.")
             : new LlmCompletionResponse(text, model, inputTokens, outputTokens, true);
+    }
+
+    private static string ResolveGeminiModel(EffectiveAiLayerSpec layer, LlmCompletionRequest request)
+    {
+        var model = string.IsNullOrWhiteSpace(request.ModelOverride) ? layer.ModelName : request.ModelOverride;
+        return string.IsNullOrWhiteSpace(model) || model.StartsWith("gpt-", StringComparison.OrdinalIgnoreCase) || model.StartsWith("claude-", StringComparison.OrdinalIgnoreCase)
+            ? "gemini-2.5-flash"
+            : model;
+    }
+
+    private static string ResolveClaudeModel(EffectiveAiLayerSpec layer, LlmCompletionRequest request)
+    {
+        var model = string.IsNullOrWhiteSpace(request.ModelOverride) ? layer.ModelName : request.ModelOverride;
+        return string.IsNullOrWhiteSpace(model) || !model.StartsWith("claude", StringComparison.OrdinalIgnoreCase)
+            ? "claude-3-5-haiku-latest"
+            : model;
+    }
+
+    private static string ResolveOpenAiModel(EffectiveAiLayerSpec layer, LlmCompletionRequest request)
+    {
+        var model = string.IsNullOrWhiteSpace(request.ModelOverride) ? layer.ModelName : request.ModelOverride;
+        return string.IsNullOrWhiteSpace(model) ? ResolveDefaultModelForVendor(layer.Provider) : model;
+    }
+
+    private static object BuildGeminiPayload(EffectiveAiPipelineConfig cfg, LlmCompletionRequest request)
+    {
+        var contents = request.Messages
+            .Where(m => m.Role != LlmRole.System && !string.IsNullOrWhiteSpace(m.Content))
+            .Select(m => new
+            {
+                role = m.Role == LlmRole.Assistant ? "model" : "user",
+                parts = new[] { new { text = m.Content } }
+            })
+            .ToList();
+
+        if (contents.Count == 0)
+        {
+            contents.Add(new { role = "user", parts = new[] { new { text = "Hello" } } });
+        }
+
+        return new
+        {
+            systemInstruction = string.IsNullOrWhiteSpace(request.SystemPrompt)
+                ? null
+                : new { parts = new[] { new { text = request.SystemPrompt } } },
+            contents,
+            generationConfig = new
+            {
+                temperature = request.Temperature > 0 ? request.Temperature : cfg.Temperature,
+                maxOutputTokens = request.MaxTokens > 0 ? request.MaxTokens : cfg.MaxTokens
+            }
+        };
+    }
+
+    private static object BuildOpenAiPayload(string model, EffectiveAiPipelineConfig cfg, LlmCompletionRequest request, bool stream)
+    {
+        var messages = new List<object>();
+        if (!string.IsNullOrWhiteSpace(request.SystemPrompt))
+        {
+            messages.Add(new { role = "system", content = request.SystemPrompt });
+        }
+        foreach (var m in request.Messages.Where(x => x.Role != LlmRole.System))
+        {
+            messages.Add(new
+            {
+                role = m.Role == LlmRole.Assistant ? "assistant" : "user",
+                content = m.Content
+            });
+        }
+
+        return new
+        {
+            model,
+            messages,
+            temperature = request.Temperature > 0 ? request.Temperature : cfg.Temperature,
+            max_tokens = request.MaxTokens > 0 ? request.MaxTokens : cfg.MaxTokens,
+            stream
+        };
+    }
+
+    private static object BuildClaudePayload(string model, EffectiveAiPipelineConfig cfg, LlmCompletionRequest request, bool stream)
+    {
+        var messages = request.Messages
+            .Where(x => x.Role != LlmRole.System && !string.IsNullOrWhiteSpace(x.Content))
+            .Select(x => new
+            {
+                role = x.Role == LlmRole.Assistant ? "assistant" : "user",
+                content = x.Content
+            })
+            .ToList();
+
+        if (messages.Count == 0)
+        {
+            messages.Add(new { role = "user", content = "Hello" });
+        }
+
+        return new
+        {
+            model,
+            max_tokens = request.MaxTokens > 0 ? request.MaxTokens : cfg.MaxTokens,
+            temperature = request.Temperature > 0 ? request.Temperature : cfg.Temperature,
+            system = request.SystemPrompt ?? string.Empty,
+            messages,
+            stream
+        };
     }
 
     private static string ResolveDefaultEndpointForVendor(string providerRaw) => providerRaw.Trim().ToLowerInvariant() switch
@@ -495,197 +867,30 @@ internal sealed class ConfigurableLlmProvider(
         var sb = new StringBuilder();
         foreach (var part in parts.EnumerateArray())
         {
-            if (part.TryGetProperty("text", out var t))
-            {
-                sb.Append(t.GetString());
-            }
+            if (part.TryGetProperty("text", out var t)) sb.Append(t.GetString());
         }
-        return sb.ToString().Trim();
+        return sb.ToString();
     }
 
-    private async Task<LlmCompletionResponse> BuildRichKnowledgeFallbackAsync(
-        LlmCompletionRequest request,
-        string? upstreamReason,
-        CancellationToken cancellationToken)
+    private static List<string> ChunkMarkdownForStream(string content)
     {
-        var lastUserMsg = request.Messages.LastOrDefault(m => m.Role == LlmRole.User)?.Content?.Trim() ?? string.Empty;
-        var isArabic = lastUserMsg.Any(ch => ch >= '\u0600' && ch <= '\u06FF');
-        var mode = (request.MentorMode ?? "Study").Trim();
+        var tokens = Regex.Matches(content, @"\S+\s*|\n+");
+        var outChunks = new List<string>();
+        var batch = new StringBuilder();
+        var count = 0;
 
-        IReadOnlyList<CurriculumKnowledgeMatch> matches = Array.Empty<CurriculumKnowledgeMatch>();
-        if (curriculumKnowledge != null)
+        foreach (Match m in tokens)
         {
-            try
+            batch.Append(m.Value);
+            count++;
+            if (count >= 4 || m.Value.Contains('\n'))
             {
-                matches = await curriculumKnowledge.SearchAsync(
-                    lastUserMsg,
-                    request.ActiveUnitId,
-                    request.ActiveSessionId,
-                    maxResults: 2,
-                    cancellationToken);
-            }
-            catch
-            {
-                matches = Array.Empty<CurriculumKnowledgeMatch>();
+                outChunks.Add(batch.ToString());
+                batch.Clear();
+                count = 0;
             }
         }
-
-        var sb = new StringBuilder();
-        if (isArabic)
-        {
-            sb.AppendLine(string.IsNullOrWhiteSpace(upstreamReason)
-                ? "### المساعد المنهجي الذكي (LearnCS Knowledge Engine - الطبقة 4)"
-                : "### تم التبديل التلقائي للطبقة الاحتياطية (استمرارية بدون انقطاع)");
-
-            if (matches.Count > 0)
-            {
-                var top = matches[0];
-                sb.AppendLine();
-                sb.AppendLine($"**الوحدة المطابقة لسؤالك:** [{top.UnitTitleAr}](/roadmap/unit/{top.UnitId}) (`{top.Difficulty}`)");
-                if (!string.IsNullOrWhiteSpace(top.SessionTitleAr))
-                {
-                    sb.AppendLine($"**الجلسة ذات الصلة:** {top.SessionTitleAr}");
-                }
-
-                if (string.Equals(mode, "Hint", StringComparison.OrdinalIgnoreCase))
-                {
-                    sb.AppendLine();
-                    sb.AppendLine("**تلميح سقراطي تدريجي (دون حرق الحل):**");
-                    sb.AppendLine("1. حدد المدخلات والحالات الحدية أولاً (مثلاً مصفوفة فارغة، عنصر واحد، أو قيم متكررة).");
-                    if (!string.IsNullOrWhiteSpace(top.PitfallAr))
-                    {
-                        sb.AppendLine($"2. انتبه لهذه المصيدة الشائعة في هذا الدرس: {top.PitfallAr}");
-                    }
-                    sb.AppendLine("3. جرب تتبع مثال يدوي صغير على ورقة ثم اختبر فرضيتك في المختبر التفاعلي للوحدة.");
-                }
-                else
-                {
-                    sb.AppendLine();
-                    sb.AppendLine($"**الخلاصة المنهجية من الدرس:**\n{top.ExcerptAr}");
-                    if (!string.IsNullOrWhiteSpace(top.PitfallAr))
-                    {
-                        sb.AppendLine();
-                        sb.AppendLine($"**أشهر الأخطاء لتتجنبها:** {top.PitfallAr}");
-                    }
-                    if (!string.IsNullOrWhiteSpace(top.CodeSnippet) &&
-                        (string.Equals(mode, "Explain", StringComparison.OrdinalIgnoreCase) || string.Equals(mode, "Study", StringComparison.OrdinalIgnoreCase)))
-                    {
-                        var lang = string.IsNullOrWhiteSpace(top.CodeLanguage) ? "text" : top.CodeLanguage;
-                        var previewCode = top.CodeSnippet.Length > 550 ? top.CodeSnippet[..550] + "\n// ..." : top.CodeSnippet;
-                        sb.AppendLine();
-                        sb.AppendLine($"```{lang}\n{previewCode}\n```");
-                    }
-                }
-
-                if (string.Equals(mode, "Revision", StringComparison.OrdinalIgnoreCase))
-                {
-                    sb.AppendLine();
-                    sb.AppendLine("**سؤال استرجاع نشط لك الآن:** حاول صياغة القاعدة الأساسية في جملتين واذكر التعقيد الزمني/المكاني أو الخطر الأبرز إن طُبقت بشكل خاطئ، ثم أرسل إجابتك لأناقشك فيها!");
-                }
-                else if (string.Equals(mode, "CareerMentor", StringComparison.OrdinalIgnoreCase))
-                {
-                    sb.AppendLine();
-                    sb.AppendLine("**ربط بالمسار العملي:** أتقن هذه الوحدة ثم طبّقها بمشروع عملي في [مركز المشاريع](/projects) لإضافته لمعرض أعمالك (Portfolio).");
-                }
-
-                if (matches.Count > 1)
-                {
-                    sb.AppendLine();
-                    sb.AppendLine($"**موضوع مرتبط للمتابعة:** [{matches[1].UnitTitleAr}](/roadmap/unit/{matches[1].UnitId})");
-                }
-            }
-            else
-            {
-                sb.AppendLine();
-                sb.AppendLine($"لتحليل سؤالك **\"{lastUserMsg}\"** بأسلوب هندسي دقيق:");
-                sb.AppendLine("1. **عرّف القيود والحالات الحدية:** ما أصغر وأكبر حجم متوقع للمدخلات، وهل يوجد تكرار أو قيم سلبية؟");
-                sb.AppendLine("2. **قارن البنية المناسبة:** راجع مصفوفة الموازنة بين التعقيد الزمني والمكاني قبل كتابة الكود.");
-                sb.AppendLine("3. **تصفح الوحدات ذات الصلة من [خريطة التعلم](/roadmap)** أو اذكر اسم المفهوم (مثل Binary Search، B-Tree، Deadlock، CAP Theorem) وسأجلب لك ملخصه من المنهج فوراً.");
-            }
-        }
-        else
-        {
-            sb.AppendLine(string.IsNullOrWhiteSpace(upstreamReason)
-                ? "### LearnCS Curriculum Knowledge Engine (Layer 4 - Always On)"
-                : "### Seamless Failover to Layer 4 Knowledge Engine");
-
-            if (matches.Count > 0)
-            {
-                var top = matches[0];
-                sb.AppendLine();
-                sb.AppendLine($"**Matched Curriculum Unit:** [{top.UnitTitleEn}](/roadmap/unit/{top.UnitId}) (`{top.Difficulty}`)");
-                if (!string.IsNullOrWhiteSpace(top.SessionTitleEn))
-                {
-                    sb.AppendLine($"**Relevant Session:** {top.SessionTitleEn}");
-                }
-
-                if (string.Equals(mode, "Hint", StringComparison.OrdinalIgnoreCase))
-                {
-                    sb.AppendLine();
-                    sb.AppendLine("**Progressive Socratic Hints (Zero Spoilers):**");
-                    sb.AppendLine("1. Pin down invariants and extreme inputs first (`empty`, `1-element`, duplicates, boundary bounds).");
-                    if (!string.IsNullOrWhiteSpace(top.PitfallEn))
-                    {
-                        sb.AppendLine($"2. Watch carefully for this classic misconception: {top.PitfallEn}");
-                    }
-                    sb.AppendLine("3. Trace one concrete 4-element dry run by hand, then verify inside the unit's Interactive Lab.");
-                }
-                else
-                {
-                    sb.AppendLine();
-                    sb.AppendLine($"**Core Explanation from LearnCS Curriculum:**\n{top.ExcerptEn}");
-                    if (!string.IsNullOrWhiteSpace(top.PitfallEn))
-                    {
-                        sb.AppendLine();
-                        sb.AppendLine($"**Watch Out For:** {top.PitfallEn}");
-                    }
-                    if (!string.IsNullOrWhiteSpace(top.CodeSnippet) &&
-                        (string.Equals(mode, "Explain", StringComparison.OrdinalIgnoreCase) || string.Equals(mode, "Study", StringComparison.OrdinalIgnoreCase)))
-                    {
-                        var lang = string.IsNullOrWhiteSpace(top.CodeLanguage) ? "text" : top.CodeLanguage;
-                        var previewCode = top.CodeSnippet.Length > 550 ? top.CodeSnippet[..550] + "\n// ..." : top.CodeSnippet;
-                        sb.AppendLine();
-                        sb.AppendLine($"```{lang}\n{previewCode}\n```");
-                    }
-                }
-
-                if (string.Equals(mode, "Revision", StringComparison.OrdinalIgnoreCase))
-                {
-                    sb.AppendLine();
-                    sb.AppendLine("**Active Recall Check:** Summarize the core invariant and time/space complexity in 2 sentences, then reply so I can verify your understanding!");
-                }
-                else if (string.Equals(mode, "CareerMentor", StringComparison.OrdinalIgnoreCase))
-                {
-                    sb.AppendLine();
-                    sb.AppendLine("**Career Application:** Solidify this topic by shipping one matching portfolio task in the [Projects Hub](/projects).");
-                }
-
-                if (matches.Count > 1)
-                {
-                    sb.AppendLine();
-                    sb.AppendLine($"**Related Next Unit:** [{matches[1].UnitTitleEn}](/roadmap/unit/{matches[1].UnitId})");
-                }
-            }
-            else
-            {
-                sb.AppendLine();
-                sb.AppendLine($"To break down **\"{lastUserMsg}\"** methodically:");
-                sb.AppendLine("1. **Define constraints & edge cases** before touching code (`N=0/1`, max bounds, invariants).");
-                sb.AppendLine("2. **Analyze time vs memory tradeoffs** cleanly on a small trace example.");
-                sb.AppendLine("3. **Ask about any CS unit or topic** (e.g., `Binary Search`, `B-Tree Indexes`, `CAP Theorem`, `Deadlocks`, `WBS`) and I will pull grounded theory, pitfalls, and lab guidance from LearnCS.");
-            }
-        }
-
-        var modelTag = string.IsNullOrWhiteSpace(upstreamReason)
-            ? "L4:learncs-knowledge-rag"
-            : "L4:learncs-knowledge-rag (failover)";
-
-        return new LlmCompletionResponse(
-            Content: sb.ToString().Trim(),
-            ModelUsed: modelTag,
-            InputTokens: 0,
-            OutputTokens: 0,
-            IsSuccess: true
-        );
+        if (batch.Length > 0) outChunks.Add(batch.ToString());
+        return outChunks;
     }
 }

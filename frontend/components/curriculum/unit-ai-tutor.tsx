@@ -62,6 +62,7 @@ export function UnitAiTutor({
   const [messages, setMessages] = useState<AiMessageDto[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [streamingText, setStreamingText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -92,34 +93,60 @@ export function UnitAiTutor({
 
     setLoading(true);
     setError(null);
+    setStreamingText("");
     const chosenMode = overrideMode || mode;
     if (overrideMode) setMode(overrideMode);
 
     try {
-      if (!conversation) {
-        const started = await AiService.startConversation({
+      let targetConvo = conversation;
+      if (!targetConvo) {
+        targetConvo = await AiService.startConversation({
           mode: chosenMode,
           title: sessionTitle ? `${unitTitle} - ${sessionTitle}` : unitTitle,
           unitId,
           sessionId,
-          unitContext: unitContextSummary,
-          initialMessage: trimmed
+          unitContext: unitContextSummary
         });
-        setConversation(started);
-        setMessages(started.messages.filter((m) => m.role !== "System"));
-      } else {
-        const optimisticUser: AiMessageDto = {
-          id: `temp-${Date.now()}`,
-          conversationId: conversation.id,
-          role: "User",
-          content: trimmed,
-          createdAt: new Date().toISOString()
-        };
-        setMessages((prev) => [...prev, optimisticUser]);
-        const reply = await AiService.sendMessage(conversation.id, { content: trimmed });
-        setMessages((prev) => [...prev, reply]);
+        setConversation(targetConvo);
       }
+
+      const optimisticUser: AiMessageDto = {
+        id: `temp-${Date.now()}`,
+        conversationId: targetConvo.id,
+        role: "User",
+        content: trimmed,
+        createdAt: new Date().toISOString()
+      };
+      setMessages((prev) => [...prev, optimisticUser]);
       setInput("");
+
+      let accum = "";
+      let finalMsg: AiMessageDto | null = null;
+      await AiService.streamMessage(targetConvo.id, { content: trimmed }, (ev) => {
+        if (ev.type === "token") {
+          accum += ev.delta;
+          setStreamingText(accum);
+        } else if (ev.type === "done") {
+          finalMsg = ev.message;
+        } else if (ev.type === "error") {
+          throw new Error(ev.message);
+        }
+      });
+
+      if (finalMsg) {
+        setMessages((prev) => [...prev, finalMsg!]);
+      } else if (accum.trim()) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `stream-${Date.now()}`,
+            conversationId: targetConvo.id,
+            role: "Assistant",
+            content: accum.trim(),
+            createdAt: new Date().toISOString()
+          }
+        ]);
+      }
     } catch (err: any) {
       setError(
         getApiErrorMessage(
@@ -128,6 +155,7 @@ export function UnitAiTutor({
         )
       );
     } finally {
+      setStreamingText("");
       setLoading(false);
     }
   };
@@ -299,7 +327,7 @@ export function UnitAiTutor({
           </div>
 
           {/* Chat Thread */}
-          {messages.length > 0 && (
+          {(messages.length > 0 || loading) && (
             <div
               data-lenis-prevent
               className="max-h-96 overflow-y-auto overscroll-y-contain space-y-3.5 rounded-xl border border-white/10 bg-black/40 p-4 [scrollbar-width:thin] [scrollbar-color:rgba(129,140,248,0.45)_transparent]"
@@ -377,6 +405,23 @@ export function UnitAiTutor({
                   </div>
                 );
               })}
+
+              {loading && (
+                <div className="flex items-start gap-2.5 justify-start">
+                  <div className="h-7 w-7 rounded-full bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center shrink-0 mt-1">
+                    <Bot className="h-3.5 w-3.5 text-indigo-300" />
+                  </div>
+                  <div className="max-w-[88%] rounded-2xl px-4 py-3 text-sm bg-zinc-900 border border-indigo-500/35 text-neutral-200">
+                    {streamingText ? (
+                      <AiMarkdown content={streamingText} className="prose-sm" />
+                    ) : (
+                      <span className="text-xs text-zinc-400">
+                        {isAr ? "جاري التفكير والتوليد..." : "Analyzing & streaming..."}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

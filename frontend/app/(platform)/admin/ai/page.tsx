@@ -8,6 +8,9 @@ import type {
   AdminAiTelemetryResponseDto,
   AiLayerSnapshotDto,
   AiLayerTestResultDto,
+  BuildCustomModelResultDto,
+  OllamaInspectionDto,
+  SftDatasetStatsDto,
   UpdateAiLayerConfigDto
 } from "@/types/ai";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,7 +23,11 @@ import {
   Bot,
   CheckCircle2,
   Cpu,
+  Database,
+  Download,
   FlaskConical,
+  Hammer,
+  HardDrive,
   KeyRound,
   Loader2,
   Lock,
@@ -105,6 +112,18 @@ export default function AdminAiGovernancePage() {
   const [temperature, setTemperature] = useState(0.7);
   const [maxTokens, setMaxTokens] = useState(1200);
 
+  // Local Model Foundry (Ollama) + SFT Dataset Exporter state
+  const [ollamaInfo, setOllamaInfo] = useState<OllamaInspectionDto | null>(null);
+  const [ollamaEndpointInput, setOllamaEndpointInput] = useState("http://localhost:11434");
+  const [inspectingOllama, setInspectingOllama] = useState(false);
+  const [baseModelInput, setBaseModelInput] = useState("qwen2.5-coder:7b");
+  const [customModelInput, setCustomModelInput] = useState("learncs-mentor:latest");
+  const [buildingModel, setBuildingModel] = useState(false);
+  const [pullingModel, setPullingModel] = useState(false);
+  const [buildResult, setBuildResult] = useState<BuildCustomModelResultDto | null>(null);
+  const [sftStats, setSftStats] = useState<SftDatasetStatsDto | null>(null);
+  const [downloadingFormat, setDownloadingFormat] = useState<"chatml" | "sharegpt" | null>(null);
+
   const hydrateForms = (payload: AdminAiTelemetryResponseDto) => {
     const layers = payload.snapshot.layers || [];
     setL1(toFormState(layers.find((x) => x.layerNumber === 1)));
@@ -118,15 +137,99 @@ export default function AdminAiGovernancePage() {
   const fetchConfig = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await AiService.getAdminConfig();
+      const [res, stats] = await Promise.all([
+        AiService.getAdminConfig(),
+        AiService.getDatasetStats().catch(() => null)
+      ]);
       setData(res);
       hydrateForms(res);
+      if (stats) setSftStats(stats);
     } catch (err) {
       setBanner({ kind: "err", text: getApiErrorMessage(err, "Failed to load AI runtime configuration.") });
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const handleInspectOllama = async () => {
+    setInspectingOllama(true);
+    try {
+      const info = await AiService.inspectOllama(ollamaEndpointInput.trim() || undefined);
+      setOllamaInfo(info);
+      if (info.models.length > 0 && !info.models.some((m) => m.name === baseModelInput)) {
+        const firstBase = info.models.find((m) => !m.name.startsWith("learncs-mentor")) || info.models[0];
+        if (firstBase) setBaseModelInput(firstBase.name);
+      }
+    } catch (err) {
+      setBanner({ kind: "err", text: getApiErrorMessage(err, "Failed to inspect local Ollama server.") });
+    } finally {
+      setInspectingOllama(false);
+    }
+  };
+
+  const handlePullBaseModel = async () => {
+    if (!baseModelInput.trim() || pullingModel) return;
+    setPullingModel(true);
+    setBanner(null);
+    try {
+      const res = await AiService.pullOllamaModel({
+        modelName: baseModelInput.trim(),
+        endpoint: ollamaEndpointInput.trim() || undefined
+      });
+      setBanner({ kind: res.succeeded ? "ok" : "err", text: res.message });
+      if (res.succeeded) await handleInspectOllama();
+    } catch (err) {
+      setBanner({ kind: "err", text: getApiErrorMessage(err, "Failed to pull model into Ollama.") });
+    } finally {
+      setPullingModel(false);
+    }
+  };
+
+  const handleBuildCustomModel = async () => {
+    if (!baseModelInput.trim() || buildingModel) return;
+    setBuildingModel(true);
+    setBanner(null);
+    try {
+      const res = await AiService.buildCustomOllamaModel({
+        baseModel: baseModelInput.trim(),
+        customModelName: customModelInput.trim() || "learncs-mentor:latest",
+        endpoint: ollamaEndpointInput.trim() || undefined
+      });
+      setBuildResult(res);
+      setBanner({ kind: res.succeeded ? "ok" : "err", text: res.statusMessage });
+      if (res.succeeded) await handleInspectOllama();
+    } catch (err) {
+      setBanner({ kind: "err", text: getApiErrorMessage(err, "Failed to build custom learncs-mentor model.") });
+    } finally {
+      setBuildingModel(false);
+    }
+  };
+
+  const handleBindCustomModelToLayer3 = () => {
+    setL3((prev) => ({
+      ...prev,
+      provider: "ollama",
+      modelName: customModelInput.trim() || "learncs-mentor:latest",
+      endpoint: `${ollamaEndpointInput.trim().replace(/\/$/, "")}/v1/chat/completions`,
+      enabled: true
+    }));
+    setBanner({
+      kind: "ok",
+      text: "Layer 3 form filled with Ollama custom model settings. Click 'Save 4-Layer Configuration' to activate!"
+    });
+  };
+
+  const handleDownloadDataset = async (format: "chatml" | "sharegpt") => {
+    setDownloadingFormat(format);
+    try {
+      await AiService.downloadSftDataset(format);
+      setBanner({ kind: "ok", text: `Exported learncs_sft_${format}.jsonl training dataset cleanly.` });
+    } catch (err) {
+      setBanner({ kind: "err", text: getApiErrorMessage(err, "Failed to export training JSONL dataset.") });
+    } finally {
+      setDownloadingFormat(null);
+    }
+  };
 
   useEffect(() => {
     if (isAdminOrOwner) {
@@ -612,6 +715,230 @@ export default function AdminAiGovernancePage() {
           </Button>
         </div>
       </form>
+
+      {/* Local AI Model Foundry (Ollama) + SFT Fine-Tuning Dataset Studio */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 pt-2">
+        {/* Card 1: Custom Local Ollama Model Foundry */}
+        <Card className="border-cyan-500/30 bg-zinc-950/90">
+          <CardHeader className="pb-3 border-b border-white/5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Hammer className="w-4 h-4 text-cyan-400" />
+                  LearnCS Local Model Foundry (Ollama)
+                </CardTitle>
+                <CardDescription className="text-xs mt-1">
+                  Build & run a dedicated offline `learncs-mentor:latest` model locally with zero token costs.
+                </CardDescription>
+              </div>
+              {ollamaInfo && (
+                <Badge
+                  className={
+                    ollamaInfo.isReachable
+                      ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                      : "bg-zinc-800 text-zinc-400 border border-white/10"
+                  }
+                >
+                  {ollamaInfo.isReachable ? "Ollama Online" : "Offline"}
+                </Badge>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent className="p-5 space-y-4 text-xs">
+            <div className="flex items-end gap-2">
+              <div className="flex-1 space-y-1">
+                <label className="text-zinc-400 block">Ollama Host URL</label>
+                <Input
+                  value={ollamaEndpointInput}
+                  onChange={(e) => setOllamaEndpointInput(e.target.value)}
+                  className="h-9 text-xs bg-zinc-900 border-white/10 font-mono"
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={inspectingOllama}
+                onClick={handleInspectOllama}
+                className="h-9 border-cyan-500/35 text-cyan-300 hover:bg-cyan-500/10"
+              >
+                {inspectingOllama ? <Loader2 className="w-3.5 h-3.5 me-1.5 animate-spin" /> : <HardDrive className="w-3.5 h-3.5 me-1.5" />}
+                Inspect Models
+              </Button>
+            </div>
+
+            {ollamaInfo && (
+              <div className="rounded-xl border border-white/10 bg-black/40 p-3 space-y-2">
+                {ollamaInfo.isReachable ? (
+                  ollamaInfo.models.length === 0 ? (
+                    <p className="text-zinc-400">Ollama reachable at `{ollamaInfo.endpoint}`, no local GGUF models pulled yet.</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {ollamaInfo.models.map((m) => (
+                        <button
+                          key={m.name}
+                          type="button"
+                          onClick={() => setBaseModelInput(m.name)}
+                          className={cn(
+                            "px-2 py-1 rounded-lg border font-mono text-[11px] transition-colors",
+                            baseModelInput === m.name
+                              ? "border-cyan-400 bg-cyan-500/15 text-cyan-200"
+                              : "border-white/10 bg-white/5 text-zinc-300 hover:border-white/25"
+                          )}
+                        >
+                          {m.name} ({(m.sizeBytes / 1_073_741_824).toFixed(1)} GB)
+                        </button>
+                      ))}
+                    </div>
+                  )
+                ) : (
+                  <p className="text-amber-300">{ollamaInfo.errorMessage}</p>
+                )}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-zinc-400 block">Base Weights Model</label>
+                <Input
+                  value={baseModelInput}
+                  onChange={(e) => setBaseModelInput(e.target.value)}
+                  placeholder="qwen2.5-coder:7b"
+                  className="h-9 text-xs bg-zinc-900 border-white/10 font-mono"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-zinc-400 block">Target LearnCS Model Tag</label>
+                <Input
+                  value={customModelInput}
+                  onChange={(e) => setCustomModelInput(e.target.value)}
+                  placeholder="learncs-mentor:latest"
+                  className="h-9 text-xs bg-zinc-900 border-white/10 font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pullingModel}
+                onClick={handlePullBaseModel}
+                className="border-white/10 text-zinc-200 hover:bg-white/10"
+              >
+                {pullingModel ? <Loader2 className="w-3.5 h-3.5 me-1.5 animate-spin" /> : <Download className="w-3.5 h-3.5 me-1.5" />}
+                Pull Base Model
+              </Button>
+              <Button
+                type="button"
+                disabled={buildingModel}
+                onClick={handleBuildCustomModel}
+                className="bg-cyan-600 hover:bg-cyan-500 text-white"
+              >
+                {buildingModel ? <Loader2 className="w-3.5 h-3.5 me-1.5 animate-spin" /> : <Hammer className="w-3.5 h-3.5 me-1.5" />}
+                Build Custom `learncs-mentor`
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleBindCustomModelToLayer3}
+                className="border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/15"
+              >
+                Bind to Layer 3
+              </Button>
+            </div>
+
+            {buildResult && (
+              <pre className="rounded-xl border border-white/10 bg-black/60 p-3 text-[11px] font-mono text-cyan-200 overflow-x-auto max-h-40">
+                {buildResult.modelfilePreview}
+              </pre>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Card 2: Genuine SFT Fine-Tuning JSONL Dataset Generator */}
+        <Card className="border-indigo-500/30 bg-zinc-950/90">
+          <CardHeader className="pb-3 border-b border-white/5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Database className="w-4 h-4 text-indigo-400" />
+                  SFT Fine-Tuning Dataset Studio (JSONL)
+                </CardTitle>
+                <CardDescription className="text-xs mt-1">
+                  Export verified bilingual EN/AR curriculum explanations, code walkthroughs & QBank reasoning pairs to fine-tune your own LoRA weights (Unsloth / Axolotl / OpenAI SFT).
+                </CardDescription>
+              </div>
+              {sftStats && (
+                <Badge className="bg-indigo-500/20 text-indigo-300 border border-indigo-400/35 tabular-nums">
+                  {sftStats.totalTrainingExamples.toLocaleString()} Pairs
+                </Badge>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent className="p-5 space-y-4 text-xs">
+            <div className="grid grid-cols-3 gap-3">
+              <div className="rounded-xl border border-white/10 bg-black/40 p-3 space-y-0.5">
+                <div className="text-zinc-400 text-[11px]">Unit & Session Pairs</div>
+                <div className="text-lg font-bold text-white tabular-nums">
+                  {sftStats ? sftStats.unitSessionPairs.toLocaleString() : "-"}
+                </div>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-black/40 p-3 space-y-0.5">
+                <div className="text-zinc-400 text-[11px]">QBank Reasoning Pairs</div>
+                <div className="text-lg font-bold text-white tabular-nums">
+                  {sftStats ? sftStats.quizSocraticPairs.toLocaleString() : "-"}
+                </div>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-black/40 p-3 space-y-0.5">
+                <div className="text-zinc-400 text-[11px]">Code Walkthroughs</div>
+                <div className="text-lg font-bold text-white tabular-nums">
+                  {sftStats ? sftStats.codeReviewPairs.toLocaleString() : "-"}
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-white/10 bg-black/30 p-3.5 text-zinc-300 leading-relaxed space-y-1.5">
+              <p className="font-semibold text-white">How to Train Your Own Standalone Model Weights:</p>
+              <p>
+                1. Download <code className="text-indigo-300">learncs_sft_chatml.jsonl</code> below (generated directly from LearnCS PostgreSQL tables).
+              </p>
+              <p>
+                2. Fine-tune <code className="text-cyan-300">Qwen2.5-Coder-7B</code> via Unsloth/QLoRA in ~25 min on one GPU, convert to <code className="text-cyan-300">.gguf</code>, load into Ollama, and bind it to Layer 1/3 above.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Button
+                type="button"
+                disabled={downloadingFormat !== null}
+                onClick={() => handleDownloadDataset("chatml")}
+                className="bg-indigo-600 hover:bg-indigo-500 text-white"
+              >
+                {downloadingFormat === "chatml" ? (
+                  <Loader2 className="w-3.5 h-3.5 me-1.5 animate-spin" />
+                ) : (
+                  <Download className="w-3.5 h-3.5 me-1.5" />
+                )}
+                Download ChatML JSONL (OpenAI / Unsloth)
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={downloadingFormat !== null}
+                onClick={() => handleDownloadDataset("sharegpt")}
+                className="border-white/10 text-zinc-200 hover:bg-white/10"
+              >
+                {downloadingFormat === "sharegpt" ? (
+                  <Loader2 className="w-3.5 h-3.5 me-1.5 animate-spin" />
+                ) : (
+                  <Download className="w-3.5 h-3.5 me-1.5" />
+                )}
+                Download ShareGPT JSONL (Axolotl)
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }
