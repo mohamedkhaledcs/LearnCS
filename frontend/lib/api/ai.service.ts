@@ -148,29 +148,38 @@ export const AiService = {
     const decoder = new TextDecoder("utf-8");
     let buffer = "";
 
+    const processBlock = (rawBlock: string) => {
+      const lines = rawBlock.split(/\r?\n/);
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) continue;
+        const jsonStr = trimmed.slice("data:".length).trim();
+        if (!jsonStr) continue;
+        try {
+          const parsed = JSON.parse(jsonStr) as AiStreamEvent;
+          onEvent(parsed);
+        } catch {
+          // Skip malformed heartbeat/chunk cleanly
+        }
+      }
+    };
+
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
 
-      const parts = buffer.split("\n\n");
+      const parts = buffer.split(/\r?\n\r?\n/);
       buffer = parts.pop() || "";
 
       for (const rawBlock of parts) {
-        const lines = rawBlock.split("\n");
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed.startsWith("data:")) continue;
-          const jsonStr = trimmed.slice("data:".length).trim();
-          if (!jsonStr) continue;
-          try {
-            const parsed = JSON.parse(jsonStr) as AiStreamEvent;
-            onEvent(parsed);
-          } catch {
-            // Skip malformed heartbeat/chunk cleanly
-          }
-        }
+        processBlock(rawBlock);
       }
+    }
+
+    buffer += decoder.decode();
+    if (buffer.trim()) {
+      processBlock(buffer);
     }
   },
 

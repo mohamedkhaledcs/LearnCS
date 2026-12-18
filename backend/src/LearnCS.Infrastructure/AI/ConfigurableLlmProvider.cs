@@ -17,8 +17,8 @@ internal sealed class ConfigurableLlmProvider(
     AiPipelineStateService pipelineState,
     ICurriculumKnowledgeService? curriculumKnowledge = null) : IStreamingLlmProvider, IAiRuntimeManager
 {
-    private static readonly HttpClient CloudHttpClient = new() { Timeout = TimeSpan.FromSeconds(45) };
-    private static readonly HttpClient LocalHttpClient = new() { Timeout = TimeSpan.FromSeconds(30) };
+    private static readonly HttpClient CloudHttpClient = new() { Timeout = TimeSpan.FromSeconds(75) };
+    private static readonly HttpClient LocalHttpClient = new() { Timeout = TimeSpan.FromSeconds(90) };
 
     public string ProviderName
     {
@@ -426,9 +426,7 @@ internal sealed class ConfigurableLlmProvider(
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var model = ResolveGeminiModel(layer, request);
-        var baseEndpoint = string.IsNullOrWhiteSpace(layer.Endpoint)
-            ? $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:streamGenerateContent?alt=sse"
-            : layer.Endpoint.Replace(":generateContent", ":streamGenerateContent?alt=sse", StringComparison.OrdinalIgnoreCase);
+        var baseEndpoint = NormalizeGeminiEndpoint(layer.Endpoint, model, stream: true);
 
         var payload = BuildGeminiPayload(cfg, request);
         using var httpReq = new HttpRequestMessage(HttpMethod.Post, baseEndpoint);
@@ -475,9 +473,7 @@ internal sealed class ConfigurableLlmProvider(
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var model = ResolveOpenAiModel(layer, request);
-        var endpoint = string.IsNullOrWhiteSpace(layer.Endpoint)
-            ? ResolveDefaultEndpointForVendor(layer.Provider)
-            : layer.Endpoint;
+        var endpoint = NormalizeOpenAiEndpoint(layer.Endpoint, layer.Provider);
 
         var payload = BuildOpenAiPayload(model, cfg, request, stream: true);
         using var httpReq = new HttpRequestMessage(HttpMethod.Post, endpoint);
@@ -603,9 +599,7 @@ internal sealed class ConfigurableLlmProvider(
         CancellationToken cancellationToken)
     {
         var model = ResolveGeminiModel(layer, request);
-        var endpoint = string.IsNullOrWhiteSpace(layer.Endpoint)
-            ? $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent"
-            : layer.Endpoint;
+        var endpoint = NormalizeGeminiEndpoint(layer.Endpoint, model, stream: false);
 
         using var httpReq = new HttpRequestMessage(HttpMethod.Post, endpoint);
         httpReq.Headers.TryAddWithoutValidation("x-goog-api-key", layer.ApiKey);
@@ -688,9 +682,7 @@ internal sealed class ConfigurableLlmProvider(
         CancellationToken cancellationToken)
     {
         var model = ResolveOpenAiModel(layer, request);
-        var endpoint = string.IsNullOrWhiteSpace(layer.Endpoint)
-            ? ResolveDefaultEndpointForVendor(layer.Provider)
-            : layer.Endpoint;
+        var endpoint = NormalizeOpenAiEndpoint(layer.Endpoint, layer.Provider);
 
         using var httpReq = new HttpRequestMessage(HttpMethod.Post, endpoint);
         if (!string.IsNullOrWhiteSpace(layer.ApiKey))
@@ -833,6 +825,54 @@ internal sealed class ConfigurableLlmProvider(
             messages,
             stream
         };
+    }
+
+    internal static string NormalizeOpenAiEndpoint(string? rawEndpoint, string provider)
+    {
+        if (string.IsNullOrWhiteSpace(rawEndpoint))
+        {
+            return ResolveDefaultEndpointForVendor(provider);
+        }
+
+        var trimmed = rawEndpoint.Trim().TrimEnd('/');
+        if (trimmed.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase))
+        {
+            return trimmed;
+        }
+        if (trimmed.EndsWith("/v1", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.EndsWith("/openai/v1", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"{trimmed}/chat/completions";
+        }
+        return $"{trimmed}/v1/chat/completions";
+    }
+
+    internal static string NormalizeGeminiEndpoint(string? rawEndpoint, string model, bool stream)
+    {
+        var methodSuffix = stream ? ":streamGenerateContent?alt=sse" : ":generateContent";
+        if (string.IsNullOrWhiteSpace(rawEndpoint))
+        {
+            return $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}{methodSuffix}";
+        }
+
+        var trimmed = rawEndpoint.Trim().TrimEnd('/');
+        if (trimmed.Contains(":streamGenerateContent", StringComparison.OrdinalIgnoreCase))
+        {
+            return stream ? trimmed : trimmed.Replace(":streamGenerateContent?alt=sse", ":generateContent", StringComparison.OrdinalIgnoreCase).Replace(":streamGenerateContent", ":generateContent", StringComparison.OrdinalIgnoreCase);
+        }
+        if (trimmed.Contains(":generateContent", StringComparison.OrdinalIgnoreCase))
+        {
+            return stream ? trimmed.Replace(":generateContent", ":streamGenerateContent?alt=sse", StringComparison.OrdinalIgnoreCase) : trimmed;
+        }
+        if (trimmed.Contains("/models/", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"{trimmed}{methodSuffix}";
+        }
+        if (trimmed.EndsWith("/v1beta", StringComparison.OrdinalIgnoreCase) || trimmed.EndsWith("/v1", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"{trimmed}/models/{Uri.EscapeDataString(model)}{methodSuffix}";
+        }
+        return $"{trimmed}/v1beta/models/{Uri.EscapeDataString(model)}{methodSuffix}";
     }
 
     private static string ResolveDefaultEndpointForVendor(string providerRaw) => providerRaw.Trim().ToLowerInvariant() switch

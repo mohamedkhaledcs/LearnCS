@@ -264,7 +264,7 @@ export default function AdminAiGovernancePage() {
         return {
           ...prev,
           provider: val,
-          modelName: preset?.defaultModel || prev.modelName,
+          modelName: val === "none" ? "" : (preset?.defaultModel || prev.modelName),
           endpoint: preset?.defaultEndpoint || ""
         };
       }

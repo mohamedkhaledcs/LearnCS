@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using LearnCS.Application.Contracts.AI;
 using LearnCS.Infrastructure.AI;
 using LearnCS.Infrastructure.Persistence;
@@ -169,4 +172,122 @@ public class MultiLayerAiFailoverTests
         var resetSnap = await provider.GetSnapshotAsync();
         Assert.Equal("ready", resetSnap.Layers[0].Status);
     }
+
+    [Fact]
+    public void EndpointNormalization_HandlesBaseUrlsAndFullEndpointsCleanly()
+    {
+        Assert.Equal("http://localhost:11434/v1/chat/completions",
+            ConfigurableLlmProvider.NormalizeOpenAiEndpoint("http://localhost:11434", "ollama"));
+        Assert.Equal("http://localhost:11434/v1/chat/completions",
+            ConfigurableLlmProvider.NormalizeOpenAiEndpoint("http://localhost:11434/v1/", "ollama"));
+        Assert.Equal("https://api.groq.com/openai/v1/chat/completions",
+            ConfigurableLlmProvider.NormalizeOpenAiEndpoint("https://api.groq.com/openai/v1", "groq"));
+        Assert.Equal("https://custom.proxy/v1/chat/completions",
+            ConfigurableLlmProvider.NormalizeOpenAiEndpoint("https://custom.proxy/v1/chat/completions", "openai"));
+
+        Assert.Equal("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+            ConfigurableLlmProvider.NormalizeGeminiEndpoint(null, "gemini-2.5-flash", stream: false));
+        Assert.Equal("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse",
+            ConfigurableLlmProvider.NormalizeGeminiEndpoint("https://generativelanguage.googleapis.com", "gemini-2.5-flash", stream: true));
+    }
+
+    [Fact]
+    public async Task StreamCompleteAsync_Layer1RateLimited429_FailsOverToLiveLayer2Stream()
+    {
+        using var l1Server = StartInlineHttpServer(statusCode: 429, contentType: "application/json", body: "{\"error\":\"rate_limited\"}");
+        using var l2Server = StartInlineHttpServer(
+            statusCode: 200,
+            contentType: "text/event-stream",
+            body: "data: {\"choices\":[{\"delta\":{\"content\":\"Binary \"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"Search\"}}],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":2}}\n\ndata: [DONE]\n\n");
+
+        using var sp = BuildTestServiceProvider();
+        var scopeFactory = sp.GetRequiredService<IServiceScopeFactory>();
+
+        var opts = Options.Create(new AiOptions
+        {
+            Provider = "openai",
+            ModelName = "gpt-4o-mini",
+            ApiKey = "sk-test-l1",
+            Endpoint = l1Server.EndpointUrl,
+            FallbackProvider = "groq",
+            FallbackModelName = "llama-3.3-70b-versatile",
+            FallbackApiKey = "gsk-test-l2",
+            FallbackEndpoint = l2Server.EndpointUrl,
+            EnableGuidedFallback = true
+        });
+
+        var state = new AiPipelineStateService(scopeFactory, opts);
+        var provider = new ConfigurableLlmProvider(state, null);
+
+        var streamedText = new StringBuilder();
+        string? finalModel = null;
+        int outTokens = 0;
+
+        await foreach (var chunk in provider.StreamCompleteAsync(new LlmCompletionRequest([new LlmChatMessage(LlmRole.User, "Hi")])))
+        {
+            if (!string.IsNullOrEmpty(chunk.TextDelta)) streamedText.Append(chunk.TextDelta);
+            if (chunk.IsFinal)
+            {
+                finalModel = chunk.ModelUsed;
+                outTokens = chunk.OutputTokens;
+            }
+        }
+
+        Assert.Equal("Binary Search", streamedText.ToString());
+        Assert.Equal("L2:groq/llama-3.3-70b-versatile", finalModel);
+        Assert.Equal(2, outTokens);
+
+        // HTTP 429 on L1 must immediately cool down L1 while L2 stays ready
+        var snap = await provider.GetSnapshotAsync();
+        Assert.Equal("cooldown", snap.Layers[0].Status);
+        Assert.Equal("ready", snap.Layers[1].Status);
+    }
+
+    private sealed class InlineHttpStub : IDisposable
+    {
+        private readonly HttpListener _listener;
+        private readonly CancellationTokenSource _cts = new();
+        private readonly Task _loop;
+        public string EndpointUrl { get; }
+
+        public InlineHttpStub(int statusCode, string contentType, string body)
+        {
+            var tcp = new TcpListener(IPAddress.Loopback, 0);
+            tcp.Start();
+            var port = ((IPEndPoint)tcp.LocalEndpoint).Port;
+            tcp.Stop();
+
+            EndpointUrl = $"http://127.0.0.1:{port}/v1/chat/completions";
+            _listener = new HttpListener();
+            _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+            _listener.Start();
+
+            _loop = Task.Run(async () =>
+            {
+                while (!_cts.IsCancellationRequested)
+                {
+                    HttpListenerContext ctx;
+                    try { ctx = await _listener.GetContextAsync(); }
+                    catch { break; }
+
+                    var bytes = Encoding.UTF8.GetBytes(body);
+                    ctx.Response.StatusCode = statusCode;
+                    ctx.Response.ContentType = contentType;
+                    ctx.Response.ContentLength64 = bytes.Length;
+                    await ctx.Response.OutputStream.WriteAsync(bytes);
+                    ctx.Response.Close();
+                }
+            });
+        }
+
+        public void Dispose()
+        {
+            _cts.Cancel();
+            try { _listener.Stop(); _listener.Close(); } catch { }
+            _cts.Dispose();
+        }
+    }
+
+    private static InlineHttpStub StartInlineHttpServer(int statusCode, string contentType, string body)
+        => new(statusCode, contentType, body);
 }
