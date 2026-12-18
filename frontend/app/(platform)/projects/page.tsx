@@ -13,13 +13,13 @@ import {
 import { apiClient, getApiErrorMessage } from "@/lib/api/client";
 import { useI18n } from "@/lib/i18n/i18n-context";
 import { DIFFICULTY_LABELS } from "@/lib/i18n/platform-labels";
+import { AiMentorLogo } from "@/components/ai/ai-mentor-logo";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   AlertTriangle,
-  Bot,
   CheckCircle2,
   Clock,
   ExternalLink,
@@ -558,7 +558,7 @@ export default function ProjectsPage() {
                           {isAr ? "تقديم رابط المشروع والتحقق الذكي" : "Submit & AI-Verify Project Evidence"}
                         </h3>
                         <span className="inline-flex items-center gap-1.5 text-[11px] text-cyan-300 bg-cyan-500/10 border border-cyan-500/25 px-2.5 py-1 rounded-full">
-                          <Bot className="h-3.5 w-3.5" />
+                          <AiMentorLogo className="h-3.5 w-3.5" />
                           {isAr ? "يفحص الـ AI تطابق المستودع تلقائياً" : "AI verifies repository alignment"}
                         </span>
                       </div>
@@ -724,7 +724,7 @@ export default function ProjectsPage() {
                           {validatingAi ? (
                             <Loader2 className="h-4 w-4 me-2 animate-spin" />
                           ) : (
-                            <Bot className="h-4 w-4 me-2" />
+                            <AiMentorLogo className="h-4 w-4 me-2" />
                           )}
                           {isAr ? "فحص الرابط بالـ AI" : "Verify Link with AI"}
                         </Button>

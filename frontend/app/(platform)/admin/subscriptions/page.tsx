@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { apiClient } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/auth-context";
 import { useI18n } from "@/lib/i18n/i18n-context";
@@ -296,15 +297,22 @@ export default function AdminSubscriptionsPage() {
 
   return (
     <div className="space-y-8" dir={isAr ? "rtl" : "ltr"}>
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">
-          {isAr ? "إدارة خطط الاشتراك وطلبات الترقية" : "Subscription Plans & Upgrade Approvals"}
-        </h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          {isAr
-            ? "راجع طلبات الترقية المدفوعة، وفعّل الاشتراكات، وحدّث أسعار الباقات الأربع."
-            : "Review pending upgrade requests, track subscription audit events, and configure the 4 tiers."}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">
+            {isAr ? "إدارة خطط الاشتراك وطلبات الترقية" : "Subscription Plans & Upgrade Approvals"}
+          </h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            {isAr
+              ? "راجع طلبات الترقية المدفوعة، وفعّل الاشتراكات، وحدّث أسعار الباقات الأربع."
+              : "Review pending upgrade requests, track subscription audit events, and configure the 4 tiers."}
+          </p>
+        </div>
+        <Button asChild variant="outline" size="sm" className="border-indigo-500/35 text-indigo-300 hover:bg-indigo-500/15">
+          <Link href="/admin/integrations#payments">
+            {isAr ? "إعداد بوابات الدفع و OAuth" : "Configure Payment Gateways & OAuth"}
+          </Link>
+        </Button>
       </div>
 
       {feedback && (

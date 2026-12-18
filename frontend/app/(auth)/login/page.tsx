@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/lib/auth/auth-context";
 import { useI18n } from "@/lib/i18n/i18n-context";
+import { OAuthButtons } from "@/components/auth/oauth-buttons";
 
 function LoginContent() {
   const router = useRouter();
@@ -101,6 +102,8 @@ function LoginContent() {
           {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : t.auth.loginBtn}
         </Button>
       </form>
+
+      <OAuthButtons returnUrl={searchParams.get("redirect") || "/dashboard"} />
 
       <div className="mt-8 text-center text-sm text-neutral-400">
         {t.auth.noAccount}{" "}

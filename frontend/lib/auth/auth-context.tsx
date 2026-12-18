@@ -11,6 +11,7 @@ interface AuthContextValue {
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
   signup: (name: string, email: string, password: string) => Promise<void>;
+  completeOAuthLogin: (auth: AuthResponse) => Promise<void>;
   logout: () => void;
   refreshUser: () => Promise<void>;
 }
@@ -73,18 +74,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("auth:unauthorized", handleUnauthorized);
   }, [hydrateUser]);
 
-  const login = async (email: string, password: string) => {
-    const res = await apiClient.post<AuthResponse>("/api/auth/login", { emailOrUsername: email, password });
+  const finalizeAuthSession = useCallback(async (authData: AuthResponse) => {
     const authState: StoredAuthState = {
-      accessToken: res.data.accessToken,
-      refreshToken: res.data.refreshToken,
-      expiresAt: res.data.accessTokenExpiresAt,
-      userId: res.data.user.id,
+      accessToken: authData.accessToken,
+      refreshToken: authData.refreshToken,
+      expiresAt: authData.accessTokenExpiresAt,
+      userId: authData.user.id,
     };
     setStoredAuth(authState);
-    setUser(res.data.user);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("learncs_auth", "true");
+    }
+    setUser(authData.user);
     await syncLanguageFromServer();
     await handlePostAuthTasks();
+  }, [syncLanguageFromServer]);
+
+  const login = async (email: string, password: string) => {
+    const res = await apiClient.post<AuthResponse>("/api/auth/login", { emailOrUsername: email, password });
+    await finalizeAuthSession(res.data);
   };
 
   const signup = async (name: string, email: string, password: string) => {
@@ -93,17 +101,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       email,
       password,
     });
-    const authState: StoredAuthState = {
-      accessToken: res.data.accessToken,
-      refreshToken: res.data.refreshToken,
-      expiresAt: res.data.accessTokenExpiresAt,
-      userId: res.data.user.id,
-    };
-    setStoredAuth(authState);
-    setUser(res.data.user);
-    await syncLanguageFromServer();
-    await handlePostAuthTasks();
+    await finalizeAuthSession(res.data);
   };
+
+  const completeOAuthLogin = useCallback(async (authData: AuthResponse) => {
+    await finalizeAuthSession(authData);
+  }, [finalizeAuthSession]);
 
   const handlePostAuthTasks = async () => {
     // If user took the diagnostic assessment before authenticating, persist their diagnostic breakdown + enroll in top track
@@ -166,6 +169,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isLoading,
         login,
         signup,
+        completeOAuthLogin,
         logout,
         refreshUser,
       }}

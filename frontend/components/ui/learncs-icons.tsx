@@ -96,17 +96,24 @@ export function CareerIcon(props: React.SVGProps<SVGSVGElement>) {
 
 export function AIHubIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>
-      <path d="M12 2V6" strokeOpacity="0.5" />
-      <path d="M12 18V22" strokeOpacity="0.5" />
-      <path d="M4.93 4.93L7.76 7.76" strokeOpacity="0.5" />
-      <path d="M16.24 16.24L19.07 19.07" strokeOpacity="0.5" />
-      <path d="M2 12H6" strokeOpacity="0.5" />
-      <path d="M18 12H22" strokeOpacity="0.5" />
-      <path d="M4.93 19.07L7.76 16.24" strokeOpacity="0.5" />
-      <path d="M16.24 7.76L19.07 4.93" strokeOpacity="0.5" />
-      <rect x="8" y="8" width="8" height="8" rx="2" fill="currentColor" fillOpacity="0.2" />
-      <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+    <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" {...props}>
+      <path
+        d="M12 2.25L20.1 6.95V17.05L12 21.75L3.9 17.05V6.95L12 2.25Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeOpacity="0.45"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12 4.6C12.35 10.65 13.35 11.65 19.4 12C13.35 12.35 12.35 13.35 12 19.4C11.65 13.35 10.65 12.35 4.6 12C10.65 11.65 11.65 10.65 12 4.6Z"
+        fill="currentColor"
+        fillOpacity="0.25"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+      <circle cx="18.6" cy="5.7" r="1.2" fill="currentColor" />
     </svg>
   );
 }

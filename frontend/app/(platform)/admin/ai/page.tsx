@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { AiService } from "@/lib/api/ai.service";
 import { getApiErrorMessage } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/auth-context";
+import { AiMentorLogo } from "@/components/ai/ai-mentor-logo";
 import type {
   AdminAiTelemetryResponseDto,
   AiLayerSnapshotDto,
@@ -20,7 +21,6 @@ import { Input } from "@/components/ui/input";
 import {
   Activity,
   AlertTriangle,
-  Bot,
   CheckCircle2,
   Cpu,
   Database,
@@ -394,7 +394,7 @@ export default function AdminAiGovernancePage() {
           <CardContent className="p-5 space-y-1.5">
             <div className="flex items-center justify-between text-xs text-zinc-400">
               <span>AI Conversations</span>
-              <Bot className="w-4 h-4 text-cyan-400" />
+              <AiMentorLogo className="w-4 h-4" />
             </div>
             <div className="text-2xl font-black text-white tabular-nums">{usage.totalConversations}</div>
             <p className="text-[11px] text-zinc-500">Persisted threads across learners</p>

@@ -23,10 +23,10 @@ import {
   Loader2,
   Brain,
   FolderGit2,
-  Bot,
   ChevronRight,
   Check
 } from "lucide-react";
+import { AiMentorLogo } from "@/components/ai/ai-mentor-logo";
 
 interface PathSummaryItem {
   id: string;
@@ -601,7 +601,7 @@ export default function DashboardPage() {
               href="/ai"
               className="group rounded-xl border border-white/[0.08] bg-zinc-900/40 hover:bg-zinc-900/80 hover:border-white/20 p-3 transition-all flex flex-col gap-1.5"
             >
-              <Bot className="h-4 w-4 text-cyan-400" />
+              <AiMentorLogo className="h-4 w-4" />
               <span className="text-xs font-medium text-zinc-200 group-hover:text-white">
                 {isAr ? "المرشد الذكي" : "AI Mentor"}
               </span>

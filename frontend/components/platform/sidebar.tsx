@@ -13,7 +13,6 @@ import {
   Trophy,
   User,
   CreditCard,
-  Bot,
   Compass,
   Shield,
   HelpCircle,
@@ -26,6 +25,7 @@ import {
 import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth/auth-context";
 import { useI18n } from "@/lib/i18n/i18n-context";
+import { AiMentorLogo } from "@/components/ai/ai-mentor-logo";
 
 export function Sidebar() {
   const pathname = usePathname();
@@ -90,7 +90,7 @@ export function Sidebar() {
         { name: t.nav.learningPath, href: "/roadmap", icon: Map },
         { name: t.nav.revision, href: t.nav.revision, icon: RefreshCw },
         { name: t.nav.projects, href: t.nav.projects, icon: FolderGit2 },
-        { name: t.nav.aiMentor, href: t.nav.aiMentor, icon: Bot }
+        { name: t.nav.aiMentor, href: "/ai", icon: AiMentorLogo }
       ]
     },
     {
@@ -112,7 +112,7 @@ export function Sidebar() {
     { name: t.nav.learningPath, href: "/roadmap", icon: Map },
     { name: t.nav.revision, href: "/revision", icon: RefreshCw },
     { name: t.nav.projects, href: "/projects", icon: FolderGit2 },
-    { name: t.nav.aiMentor, href: "/ai", icon: Bot }
+    { name: t.nav.aiMentor, href: "/ai", icon: AiMentorLogo }
   ];
 
   const isRouteActive = (href: string) =>

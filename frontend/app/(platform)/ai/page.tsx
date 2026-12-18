@@ -6,6 +6,7 @@ import { AiService } from "@/lib/api/ai.service";
 import { apiClient, getApiErrorMessage } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/auth-context";
 import { AiMarkdown } from "@/components/ai/ai-markdown";
+import { AiMentorLogo } from "@/components/ai/ai-mentor-logo";
 import type {
   AiConversationDetailsDto,
   AiConversationSummaryDto,
@@ -17,7 +18,6 @@ import type {
   CodeAnalysisReportDto
 } from "@/types/ai";
 import {
-  Bot,
   Send,
   User,
   Loader2,
@@ -838,9 +838,7 @@ export default function AiMentorPage() {
         {/* Header */}
         <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-6 border-b border-white/10 bg-zinc-950">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 bg-indigo-500/15 rounded-xl flex items-center justify-center border border-indigo-500/30 shrink-0">
-              <Bot className="w-5 h-5 text-indigo-400" />
-            </div>
+            <AiMentorLogo variant="badge" className="w-9 h-9 shrink-0" />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-base sm:text-lg font-bold text-white truncate max-w-[240px] sm:max-w-[340px]">
@@ -1057,9 +1055,7 @@ export default function AiMentorPage() {
 
           {visibleMessages.length === 0 && (
             <div className="h-full flex flex-col items-center justify-center text-center py-8 space-y-4">
-              <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center">
-                <Sparkles className="w-6 h-6 text-indigo-300" />
-              </div>
+              <AiMentorLogo variant="badge" className="w-14 h-14" />
               <div className="space-y-1 max-w-md">
                 <h3 className="text-base font-bold text-white">
                   {isAr ? "ابدأ بسؤال المعلّم الذكي" : "Ask Your AI Study Mentor Anything"}
@@ -1088,7 +1084,7 @@ export default function AiMentorPage() {
                     isUser ? "bg-indigo-600 border-indigo-500" : "bg-zinc-800 border-zinc-700"
                   )}
                 >
-                  {isUser ? <User className="w-4 h-4 text-white" /> : <Bot className="w-4 h-4 text-white" />}
+                  {isUser ? <User className="w-4 h-4 text-white" /> : <AiMentorLogo className="w-4 h-4" />}
                 </div>
                 <div
                   className={cn(
@@ -1208,8 +1204,8 @@ export default function AiMentorPage() {
 
           {(isLoading || isRegenerating) && (
             <div className="flex items-start gap-3 max-w-[90%] me-auto">
-              <div className="w-8 h-8 rounded-full bg-zinc-800 border border-indigo-500/40 flex items-center justify-center shrink-0">
-                <Bot className="w-4 h-4 text-indigo-400" />
+              <div className="w-8 h-8 rounded-full bg-indigo-500/15 border border-indigo-500/40 flex items-center justify-center shrink-0">
+                <AiMentorLogo className="w-4 h-4" animated />
               </div>
               {streamingContent ? (
                 <div className="p-4 rounded-2xl bg-zinc-900 border border-indigo-500/35 text-neutral-200 rounded-bs-sm space-y-2">

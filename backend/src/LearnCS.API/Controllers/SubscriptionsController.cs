@@ -14,7 +14,8 @@ namespace LearnCS.API.Controllers;
 [Route("api/subscriptions")]
 public class SubscriptionsController(
     AppDbContext db,
-    ISubscriptionQuotaService? quotaService = null) : ApiControllerBase
+    ISubscriptionQuotaService? quotaService = null,
+    IBillingGatewayService? billingGateway = null) : ApiControllerBase
 {
     private bool IsElevatedRole() =>
         User.IsInRole("Admin") || User.IsInRole("SuperAdmin") || User.IsInRole("ContentManager");
@@ -74,84 +75,78 @@ public class SubscriptionsController(
 
     [HttpGet("payment-methods")]
     [AllowAnonymous]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    public IActionResult GetPaymentMethods()
+    [ProducesResponseType(typeof(IReadOnlyList<PaymentMethodPublicDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPaymentMethods(CancellationToken cancellationToken)
     {
-        var methods = new[]
+        if (billingGateway != null)
         {
-            new
-            {
-                Id = "Fawry",
-                Title = new { en = "Fawry Pay", ar = "فوري باي (Fawry)" },
-                Region = "Egypt (EGP)",
-                AccountLabel = new { en = "Fawry Service Code", ar = "كود خدمة فوري" },
-                AccountValue = "78421",
-                Instructions = new
-                {
-                    en = "Visit any Fawry POS outlet or open myFawry app -> Service Code 78421 -> enter your unique Order Reference and submit the Fawry receipt reference below.",
-                    ar = "توجه لأقرب ماكينة فوري أو تطبيق myFawry -> اختر كود الخدمة 78421 -> ادفع بالرقم المرجعي للطلب وأدخل رقم إيصال فوري للتأكيد."
-                },
-                RequiresProof = true
-            },
-            new
-            {
-                Id = "InstaPay",
-                Title = new { en = "InstaPay", ar = "إنستا باي (InstaPay)" },
-                Region = "Egypt (EGP Bank Transfer)",
-                AccountLabel = new { en = "InstaPay Address (IPA)", ar = "عنوان الدفع (InstaPay IPA)" },
-                AccountValue = "learncs@instapay",
-                Instructions = new
-                {
-                    en = "Send the discounted total via InstaPay to learncs@instapay, include your Order Reference in the transfer note, and paste the InstaPay Reference Number.",
-                    ar = "حوّل المبلغ النهائي عبر إنستا باي إلى learncs@instapay واكتب الرقم المرجعي للطلب في الملاحظات ثم أدخل رقم مرجع التحويل."
-                },
-                RequiresProof = true
-            },
-            new
-            {
-                Id = "VodafoneCash",
-                Title = new { en = "Vodafone Cash", ar = "فودافون كاش" },
-                Region = "Egypt (Mobile Wallet)",
-                AccountLabel = new { en = "Wallet Number", ar = "رقم المحفظة" },
-                AccountValue = "0100-000-0000",
-                Instructions = new
-                {
-                    en = "Transfer via *9*7# or Ana Vodafone to 0100-000-0000, then enter your sender wallet number and transfer transaction ID.",
-                    ar = "حوّل المبلغ عبر *9*7# أو تطبيق أنا فودافون إلى 0100-000-0000 ثم أدخل رقم محفظتك والرقم المرجعي للعملية."
-                },
-                RequiresProof = true
-            },
-            new
-            {
-                Id = "Airtm",
-                Title = new { en = "Airtm (Global USD / MENA)", ar = "إيرتم (Airtm - تحويل دولي)" },
-                Region = "International (USD)",
-                AccountLabel = new { en = "Airtm Account", ar = "حساب Airtm" },
-                AccountValue = "billing@learncs.dev",
-                Instructions = new
-                {
-                    en = "Send USD equivalent via Airtm Peer/Direct Transfer to billing@learncs.dev and enter the Airtm Transaction Hash / ID for verification.",
-                    ar = "أرسل القيمة بالدولار عبر Airtm إلى billing@learncs.dev وأدخل معرف العملية (Transaction ID) للتحقق والتفعيل."
-                },
-                RequiresProof = true
-            },
-            new
-            {
-                Id = "PayPal",
-                Title = new { en = "PayPal (Global Cards & Balance)", ar = "باي بال (PayPal - دولي)" },
-                Region = "International (USD)",
-                AccountLabel = new { en = "PayPal Merchant Email", ar = "حساب PayPal التجاري" },
-                AccountValue = "payments@learncs.dev",
-                Instructions = new
-                {
-                    en = "Complete checkout via PayPal to payments@learncs.dev including your Order Reference in the invoice note, then enter the PayPal Transaction ID.",
-                    ar = "ادفع عبر PayPal إلى payments@learncs.dev مع إضافة الرقم المرجعي للطلب في الوصف ثم أدخل رقم معاملة PayPal."
-                },
-                RequiresProof = true
-            }
-        };
+            var methods = await billingGateway.GetPublicPaymentMethodsAsync(cancellationToken);
+            return Ok(methods);
+        }
 
-        return Ok(methods);
+        return Ok(Array.Empty<PaymentMethodPublicDto>());
+    }
+
+    [HttpPost("paypal/create-order")]
+    [Authorize]
+    [ProducesResponseType(typeof(PayPalOrderCreatedDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> CreatePayPalOrder(
+        [FromBody] CreatePayPalOrderRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (billingGateway == null)
+            return StatusCode(503, new { message = "Billing gateway service unavailable." });
+
+        var result = await billingGateway.CreatePayPalOrderAsync(GetUserId(), request, cancellationToken);
+        return HandleResult(result);
+    }
+
+    [HttpPost("paypal/capture")]
+    [Authorize]
+    [ProducesResponseType(typeof(PayPalCaptureResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> CapturePayPalOrder(
+        [FromBody] CapturePayPalOrderRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (billingGateway == null)
+            return StatusCode(503, new { message = "Billing gateway service unavailable." });
+
+        var result = await billingGateway.CapturePayPalOrderAsync(GetUserId(), request.PayPalOrderId, cancellationToken);
+        return HandleResult(result);
+    }
+
+    [HttpPost("paymob/initiate")]
+    [Authorize]
+    [ProducesResponseType(typeof(PaymobCheckoutResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> InitiatePaymobCheckout(
+        [FromBody] InitiatePaymobCheckoutRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (billingGateway == null)
+            return StatusCode(503, new { message = "Billing gateway service unavailable." });
+
+        var result = await billingGateway.InitiatePaymobCheckoutAsync(GetUserId(), request, cancellationToken);
+        return HandleResult(result);
+    }
+
+    [HttpPost("paymob/webhook")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> PaymobWebhook(
+        [FromQuery] string? hmac,
+        CancellationToken cancellationToken)
+    {
+        if (billingGateway == null)
+            return StatusCode(503, new { message = "Billing gateway service unavailable." });
+
+        using var reader = new StreamReader(Request.Body);
+        var rawBody = await reader.ReadToEndAsync(cancellationToken);
+        var result = await billingGateway.ProcessPaymobWebhookAsync(rawBody, hmac, cancellationToken);
+        return HandleResult(result);
     }
 
     [HttpGet("quotas")]

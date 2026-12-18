@@ -21,7 +21,9 @@ import {
   Tag,
   Wallet,
   ShieldCheck,
-  Receipt
+  Receipt,
+  CreditCard,
+  ExternalLink
 } from "lucide-react";
 
 interface PlanDto {
@@ -115,6 +117,11 @@ interface PaymentMethodDto {
   accountValue: string;
   instructions: { en: string; ar: string };
   requiresProof: boolean;
+  isConfigured?: boolean;
+  automatedAvailable?: boolean;
+  gatewayKind?: string;
+  sandboxMode?: boolean;
+  egpExchangeRate?: number;
 }
 
 interface PromoValidationDto {
@@ -154,6 +161,10 @@ export default function PlansPage() {
   const [selectedMethodId, setSelectedMethodId] = useState("InstaPay");
   const [paymentRefInput, setPaymentRefInput] = useState("");
   const [checkoutNote, setCheckoutNote] = useState("");
+  const [gatewayBusy, setGatewayBusy] = useState(false);
+  const [walletPhoneInput, setWalletPhoneInput] = useState("");
+  const [paymobIframeUrl, setPaymobIframeUrl] = useState<string | null>(null);
+  const [kioskResult, setKioskResult] = useState<{ billReference: string; orderReference: string; amountEgp: number } | null>(null);
 
   // Payment proof attachment modal for already-created pending order
   const [proofModalOpen, setProofModalOpen] = useState(false);
@@ -187,6 +198,58 @@ export default function PlansPage() {
     loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const qs = new URLSearchParams(window.location.search);
+    const ppReturn = qs.get("paypal_return");
+    const ppToken = qs.get("token");
+    const ppCancel = qs.get("paypal_cancel");
+    const paymobSuccess = qs.get("success");
+
+    if (ppReturn === "1" && ppToken) {
+      window.history.replaceState({}, "", "/plans");
+      setGatewayBusy(true);
+      apiClient
+        .post<{ message: string }>("/api/subscriptions/paypal/capture", { payPalOrderId: ppToken })
+        .then(async (res) => {
+          setFeedback({
+            type: "success",
+            text: res.data?.message || (isAr ? "تم تأكيد دفع PayPal وتفعيل اشتراكك!" : "PayPal payment captured and subscription activated!")
+          });
+          await loadData();
+        })
+        .catch((err) => {
+          setFeedback({
+            type: "error",
+            text: getApiErrorMessage(err, isAr ? "تعذر تأكيد دفعة PayPal." : "Could not capture PayPal payment.")
+          });
+        })
+        .finally(() => setGatewayBusy(false));
+    } else if (ppCancel === "1") {
+      window.history.replaceState({}, "", "/plans");
+      setFeedback({
+        type: "info",
+        text: isAr ? "تم إلغاء عملية الدفع عبر PayPal. خطتك الحالية كما هي." : "PayPal checkout was cancelled."
+      });
+    } else if (paymobSuccess !== null) {
+      window.history.replaceState({}, "", "/plans");
+      if (paymobSuccess === "true") {
+        setFeedback({
+          type: "success",
+          text: isAr
+            ? "تم استلام تأكيد الدفع من Paymob. جارٍ تحديث حالة الاشتراك."
+            : "Paymob payment confirmation received. Refreshing subscription status."
+        });
+      } else {
+        setFeedback({
+          type: "error",
+          text: isAr ? "لم تكتمل عملية الدفع عبر Paymob." : "Paymob payment was not completed."
+        });
+      }
+      loadData();
+    }
+  }, [isAr, loadData]);
+
   const openCheckoutOrActivate = (plan: PlanDto) => {
     if (plan.monthlyPrice === 0) {
       if (mySub && mySub.planId !== "plan-free" && mySub.status === "Active") {
@@ -203,8 +266,90 @@ export default function PlansPage() {
     setPromoError(null);
     setPaymentRefInput("");
     setCheckoutNote("");
+    setKioskResult(null);
+    setPaymobIframeUrl(null);
     if (paymentMethods.length > 0 && !paymentMethods.some((m) => m.id === selectedMethodId)) {
       setSelectedMethodId(paymentMethods[0].id);
+    }
+  };
+
+  const handleAutomatedPayPal = async () => {
+    if (!checkoutPlan || gatewayBusy) return;
+    setGatewayBusy(true);
+    setFeedback(null);
+    try {
+      const origin = window.location.origin;
+      const res = await apiClient.post<{ approvalUrl: string }>("/api/subscriptions/paypal/create-order", {
+        planId: checkoutPlan.id,
+        billingInterval: interval,
+        promoCode: appliedPromo?.code || null,
+        returnUrl: `${origin}/plans?paypal_return=1`,
+        cancelUrl: `${origin}/plans?paypal_cancel=1`
+      });
+      if (res.data?.approvalUrl) {
+        window.location.href = res.data.approvalUrl;
+        return;
+      }
+      setFeedback({ type: "error", text: "PayPal checkout URL missing." });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: getApiErrorMessage(err, isAr ? "تعذر بدء الدفع عبر PayPal." : "Could not start PayPal checkout.")
+      });
+    } finally {
+      setGatewayBusy(false);
+    }
+  };
+
+  const handleAutomatedPaymob = async (channel: "Card" | "Wallet" | "Kiosk") => {
+    if (!checkoutPlan || gatewayBusy) return;
+    setGatewayBusy(true);
+    setFeedback(null);
+    setKioskResult(null);
+    try {
+      const origin = window.location.origin;
+      const res = await apiClient.post<{
+        orderReference: string;
+        amountEgp: number;
+        iframeUrl?: string | null;
+        walletRedirectUrl?: string | null;
+        kioskBillReference?: string | null;
+        message: string;
+      }>("/api/subscriptions/paymob/initiate", {
+        planId: checkoutPlan.id,
+        billingInterval: interval,
+        channel,
+        promoCode: appliedPromo?.code || null,
+        walletPhoneNumber: channel === "Wallet" ? walletPhoneInput.trim() : null,
+        redirectionUrl: `${origin}/plans?paymob_return=1`
+      });
+
+      if (channel === "Card" && res.data?.iframeUrl) {
+        setPaymobIframeUrl(res.data.iframeUrl);
+        await loadData();
+      } else if (channel === "Wallet" && res.data?.walletRedirectUrl) {
+        window.open(res.data.walletRedirectUrl, "_blank", "noopener,noreferrer");
+        setFeedback({ type: "info", text: res.data.message });
+        await loadData();
+      } else if (channel === "Kiosk" && res.data?.kioskBillReference) {
+        setKioskResult({
+          billReference: res.data.kioskBillReference,
+          orderReference: res.data.orderReference,
+          amountEgp: res.data.amountEgp
+        });
+        setFeedback({ type: "info", text: res.data.message });
+        await loadData();
+      } else {
+        setFeedback({ type: "info", text: res.data?.message || "Paymob transaction initiated." });
+        await loadData();
+      }
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: getApiErrorMessage(err, isAr ? "تعذر بدء الدفع عبر Paymob." : "Could not initiate Paymob checkout.")
+      });
+    } finally {
+      setGatewayBusy(false);
     }
   };
 
@@ -905,14 +1050,24 @@ export default function PlansPage() {
                     <button
                       key={pm.id}
                       type="button"
-                      onClick={() => setSelectedMethodId(pm.id)}
+                      onClick={() => {
+                        setSelectedMethodId(pm.id);
+                        setKioskResult(null);
+                      }}
                       className={`rounded-xl border px-3 py-2 text-start text-xs transition-all ${
                         active
                           ? "border-indigo-500 bg-indigo-500/15 text-white font-semibold"
                           : "border-white/10 bg-white/[0.02] text-zinc-400 hover:text-white"
                       }`}
                     >
-                      <div className="truncate">{isAr ? pm.title.ar : pm.title.en}</div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate">{isAr ? pm.title.ar : pm.title.en}</span>
+                        {pm.automatedAvailable && (
+                          <span className="shrink-0 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
+                            Auto
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[10px] text-zinc-500 truncate mt-0.5">{pm.region}</div>
                     </button>
                   );
@@ -920,61 +1075,201 @@ export default function PlansPage() {
               </div>
 
               {selectedMethod && (
-                <div className="rounded-xl border border-indigo-500/25 bg-indigo-950/15 p-3.5 space-y-1.5 text-xs">
+                <div className="rounded-xl border border-indigo-500/25 bg-indigo-950/15 p-3.5 space-y-2 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-zinc-400">{isAr ? selectedMethod.accountLabel.ar : selectedMethod.accountLabel.en}:</span>
-                    <span className="font-mono font-bold text-indigo-300 select-all">{selectedMethod.accountValue}</span>
+                    <span className="font-mono font-bold text-indigo-300 select-all">
+                      {selectedMethod.accountValue || (isAr ? "غير مُعدّ بعد" : "Not set by Admin yet")}
+                    </span>
                   </div>
                   <p className="text-zinc-300 leading-relaxed">
                     {isAr ? selectedMethod.instructions.ar : selectedMethod.instructions.en}
                   </p>
+                  {selectedMethod.automatedAvailable && selectedMethod.egpExchangeRate && selectedMethod.gatewayKind?.startsWith("paymob") && (
+                    <div className="text-[11px] text-cyan-300 font-mono">
+                      Estimated EGP Total: {(checkoutFinalPrice * selectedMethod.egpExchangeRate).toFixed(2)} EGP (Rate: {selectedMethod.egpExchangeRate})
+                    </div>
+                  )}
                 </div>
               )}
             </div>
 
-            {/* Transfer Reference Input */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-zinc-300 flex items-center gap-1.5">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-                {isAr ? "رقم مرجع التحويل / الإيصال (للتحقق)" : "Transaction Reference / Receipt ID"}
-              </label>
-              <Input
-                value={paymentRefInput}
-                onChange={(e) => setPaymentRefInput(e.target.value)}
-                placeholder={isAr ? "مثال: رقم مرجع إنستا باي أو فوري أو PayPal TX" : "e.g. InstaPay Ref, Fawry Code, or PayPal Transaction ID"}
-              />
-            </div>
+            {/* Automated Instant Gateway Actions (when enabled) */}
+            {selectedMethod?.automatedAvailable && selectedMethod.gatewayKind === "paypal" && (
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/15 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-emerald-200 flex items-center gap-1.5">
+                    <CreditCard className="w-4 h-4 text-emerald-400" />
+                    {isAr ? "الدفع الفوري عبر PayPal" : "Instant PayPal Automated Checkout"}
+                  </span>
+                  {selectedMethod.sandboxMode && <Badge variant="outline" className="text-[10px]">Sandbox</Badge>}
+                </div>
+                <Button
+                  type="button"
+                  disabled={gatewayBusy}
+                  onClick={handleAutomatedPayPal}
+                  className="w-full bg-indigo-600 hover:bg-indigo-500 text-white"
+                >
+                  {gatewayBusy ? <Loader2 className="h-4 w-4 me-2 animate-spin" /> : <ExternalLink className="h-4 w-4 me-2" />}
+                  {isAr ? `ادفع الآن $${checkoutFinalPrice} عبر PayPal` : `Pay $${checkoutFinalPrice} with PayPal`}
+                </Button>
+              </div>
+            )}
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-zinc-300">
-                {isAr ? "ملاحظة إضافية (اختياري)" : "Additional Note (Optional)"}
-              </label>
-              <Input
-                value={checkoutNote}
-                onChange={(e) => setCheckoutNote(e.target.value)}
-                placeholder={isAr ? "رقم المحفظة المحول منها أو أي تفاصيل" : "Sender wallet/account or timing details"}
-              />
-            </div>
+            {selectedMethod?.automatedAvailable && selectedMethod.gatewayKind === "paymob_card" && (
+              <div className="rounded-xl border border-cyan-500/30 bg-cyan-950/15 p-4 space-y-3">
+                <div className="text-xs font-semibold text-cyan-200 flex items-center gap-1.5">
+                  <CreditCard className="w-4 h-4 text-cyan-400" />
+                  {isAr ? "الدفع الفوري بالبطاقة البنكية (Paymob Accept)" : "Instant Card Checkout via Paymob Accept"}
+                </div>
+                <Button
+                  type="button"
+                  disabled={gatewayBusy}
+                  onClick={() => handleAutomatedPaymob("Card")}
+                  className="w-full bg-cyan-600 hover:bg-cyan-500 text-white"
+                >
+                  {gatewayBusy ? <Loader2 className="h-4 w-4 me-2 animate-spin" /> : <CreditCard className="h-4 w-4 me-2" />}
+                  {isAr ? "متابعة للدفع بالفيزا / ماستركارد" : "Proceed to Card Checkout"}
+                </Button>
+              </div>
+            )}
+
+            {selectedMethod?.automatedAvailable && selectedMethod.gatewayKind === "paymob_wallet" && (
+              <div className="rounded-xl border border-cyan-500/30 bg-cyan-950/15 p-4 space-y-3">
+                <div className="text-xs font-semibold text-cyan-200">
+                  {isAr ? "دفع تلقائي بمحفظة الهاتف (Paymob Wallet)" : "Automated Mobile Wallet Pay (Paymob)"}
+                </div>
+                <div className="flex gap-2">
+                  <Input
+                    dir="ltr"
+                    value={walletPhoneInput}
+                    onChange={(e) => setWalletPhoneInput(e.target.value)}
+                    placeholder="010xxxxxxxx"
+                    className="font-mono text-xs"
+                  />
+                  <Button
+                    type="button"
+                    disabled={gatewayBusy || !walletPhoneInput.trim()}
+                    onClick={() => handleAutomatedPaymob("Wallet")}
+                    className="bg-cyan-600 hover:bg-cyan-500 text-white shrink-0"
+                  >
+                    {gatewayBusy && <Loader2 className="h-4 w-4 me-1.5 animate-spin" />}
+                    {isAr ? "ادفع" : "Pay Wallet"}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {selectedMethod?.automatedAvailable && selectedMethod.gatewayKind === "paymob_kiosk" && (
+              <div className="rounded-xl border border-cyan-500/30 bg-cyan-950/15 p-4 space-y-3">
+                <div className="text-xs font-semibold text-cyan-200">
+                  {isAr ? "استخراج كود دفع فوري تلقائي (Paymob Kiosk)" : "Generate Instant Fawry Kiosk Code"}
+                </div>
+                <Button
+                  type="button"
+                  disabled={gatewayBusy}
+                  onClick={() => handleAutomatedPaymob("Kiosk")}
+                  className="w-full bg-cyan-600 hover:bg-cyan-500 text-white"
+                >
+                  {gatewayBusy && <Loader2 className="h-4 w-4 me-2 animate-spin" />}
+                  {isAr ? "استخراج كود الدفع في فوري الآن" : "Generate Fawry Bill Reference"}
+                </Button>
+                {kioskResult && (
+                  <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/30 p-3 text-xs space-y-1">
+                    <div className="text-emerald-300 font-semibold">
+                      {isAr ? "كود فوري جاهز للدفع:" : "Pay at any Fawry machine using Reference:"}
+                    </div>
+                    <div className="text-xl font-black font-mono text-white select-all">{kioskResult.billReference}</div>
+                    <div className="text-[11px] text-zinc-400">
+                      Order {kioskResult.orderReference} | {kioskResult.amountEgp.toFixed(2)} EGP
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Manual Transfer Reference Input (when manual proof is supported/needed) */}
+            {(selectedMethod?.requiresProof ?? true) && (
+              <>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-zinc-300 flex items-center gap-1.5">
+                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                    {isAr ? "رقم مرجع التحويل / الإيصال (للتحقق اليدوي)" : "Manual Transaction Reference / Receipt ID"}
+                  </label>
+                  <Input
+                    value={paymentRefInput}
+                    onChange={(e) => setPaymentRefInput(e.target.value)}
+                    placeholder={isAr ? "مثال: رقم مرجع إنستا باي أو فوري أو PayPal TX" : "e.g. InstaPay Ref, Fawry Code, or PayPal Transaction ID"}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-zinc-300">
+                    {isAr ? "ملاحظة إضافية (اختياري)" : "Additional Note (Optional)"}
+                  </label>
+                  <Input
+                    value={checkoutNote}
+                    onChange={(e) => setCheckoutNote(e.target.value)}
+                    placeholder={isAr ? "رقم المحفظة المحول منها أو أي تفاصيل" : "Sender wallet/account or timing details"}
+                  />
+                </div>
+              </>
+            )}
 
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" onClick={() => setCheckoutPlan(null)}>
                 {isAr ? "إلغاء" : "Cancel"}
               </Button>
-              <Button
-                disabled={Boolean(actingPlanId)}
-                onClick={() =>
-                  handleSelectPlanDirect(checkoutPlan.id, {
-                    promoCode: appliedPromo?.code || undefined,
-                    paymentMethod: selectedMethodId,
-                    paymentReference: paymentRefInput.trim() || undefined,
-                    note: checkoutNote.trim() || undefined
-                  })
-                }
-                className="bg-indigo-600 hover:bg-indigo-700 text-white"
+              {(selectedMethod?.requiresProof ?? true) && (
+                <Button
+                  disabled={Boolean(actingPlanId) || gatewayBusy}
+                  onClick={() =>
+                    handleSelectPlanDirect(checkoutPlan.id, {
+                      promoCode: appliedPromo?.code || undefined,
+                      paymentMethod: selectedMethodId,
+                      paymentReference: paymentRefInput.trim() || undefined,
+                      note: checkoutNote.trim() || undefined
+                    })
+                  }
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white"
+                >
+                  {actingPlanId === checkoutPlan.id && <Loader2 className="h-4 w-4 me-2 animate-spin" />}
+                  {isAr ? "إنشاء الطلب وإرسال التأكيد" : "Place Manual Upgrade Order"}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Embedded Paymob Secure iFrame Modal */}
+      <Modal
+        isOpen={Boolean(paymobIframeUrl)}
+        onClose={() => {
+          setPaymobIframeUrl(null);
+          loadData();
+        }}
+        className="max-w-2xl"
+        title={isAr ? "بوابة Paymob الآمنة للدفع بالبطاقة" : "Paymob Secure Card Checkout"}
+      >
+        {paymobIframeUrl && (
+          <div className="space-y-3">
+            <iframe
+              src={paymobIframeUrl}
+              title="Paymob Card Checkout"
+              className="w-full h-[540px] rounded-xl border border-white/10 bg-white"
+            />
+            <div className="flex justify-between items-center text-xs text-zinc-400">
+              <span>{isAr ? "بمجرد نجاح العملية سيتم تفعيل باقتك تلقائياً." : "Your subscription activates automatically once confirmed."}</span>
+              <a
+                href={paymobIframeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-cyan-300 hover:underline inline-flex items-center gap-1"
               >
-                {actingPlanId === checkoutPlan.id && <Loader2 className="h-4 w-4 me-2 animate-spin" />}
-                {isAr ? "إنشاء الطلب وإرسال التأكيد" : "Place Upgrade Order"}
-              </Button>
+                <ExternalLink className="w-3.5 h-3.5" />
+                {isAr ? "فتح في نافذة جديدة" : "Open in new tab"}
+              </a>
             </div>
           </div>
         )}

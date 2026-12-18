@@ -6,11 +6,11 @@ import { AiService } from "@/lib/api/ai.service";
 import { getApiErrorMessage } from "@/lib/api/client";
 import type { AiConversationDetailsDto, AiMentorModeName, AiMessageDto, AiProviderStatusDto } from "@/types/ai";
 import { AiMarkdown } from "@/components/ai/ai-markdown";
+import { AiMentorLogo } from "@/components/ai/ai-mentor-logo";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  Bot,
   Check,
   ChevronDown,
   ChevronUp,
@@ -228,9 +228,7 @@ export function UnitAiTutor({
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center shrink-0">
-              <Bot className="h-5 w-5 text-indigo-400" />
-            </div>
+            <AiMentorLogo variant="badge" className="h-9 w-9 shrink-0" />
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <CardTitle className="text-base">
@@ -341,8 +339,8 @@ export function UnitAiTutor({
                     className={cn("flex items-start gap-2.5", isUser ? "justify-end" : "justify-start")}
                   >
                     {!isUser && (
-                      <div className="h-7 w-7 rounded-full bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center shrink-0 mt-1">
-                        <Bot className="h-3.5 w-3.5 text-indigo-300" />
+                      <div className="h-7 w-7 rounded-full bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center shrink-0 mt-1">
+                        <AiMentorLogo className="h-4 w-4" />
                       </div>
                     )}
                     <div
@@ -408,8 +406,8 @@ export function UnitAiTutor({
 
               {loading && (
                 <div className="flex items-start gap-2.5 justify-start">
-                  <div className="h-7 w-7 rounded-full bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center shrink-0 mt-1">
-                    <Bot className="h-3.5 w-3.5 text-indigo-300" />
+                  <div className="h-7 w-7 rounded-full bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center shrink-0 mt-1">
+                    <AiMentorLogo className="h-4 w-4" animated />
                   </div>
                   <div className="max-w-[88%] rounded-2xl px-4 py-3 text-sm bg-zinc-900 border border-indigo-500/35 text-neutral-200">
                     {streamingText ? (

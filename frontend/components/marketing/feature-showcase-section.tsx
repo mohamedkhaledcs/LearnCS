@@ -4,7 +4,8 @@ import React, { useRef } from "react";
 import { Container } from "@/components/layout/container";
 import { useMotion } from "@/components/providers/motion-provider";
 import { gsap, useGSAP, ScrollTrigger } from "@/lib/motion/gsap-config";
-import { Bot, Code2, LineChart, Network } from "lucide-react";
+import { Code2, LineChart, Network } from "lucide-react";
+import { AiMentorLogo } from "@/components/ai/ai-mentor-logo";
 import { useI18n } from "@/lib/i18n/i18n-context";
 
 export function FeatureShowcaseSection() {
@@ -17,7 +18,7 @@ export function FeatureShowcaseSection() {
   const features = [
     {
       id: "ai-mentor",
-      icon: <Bot className="w-8 h-8 md:w-12 md:h-12" />,
+      icon: <AiMentorLogo className="w-8 h-8 md:w-12 md:h-12" />,
       title: t.featureShowcase.items[0].title,
       desc: t.featureShowcase.items[0].desc,
       color: "text-emerald-400",
@@ -33,7 +34,7 @@ export function FeatureShowcaseSection() {
             </div>
             <div className="flex items-start gap-3 flex-row-reverse">
               <div className="w-8 h-8 rounded-full bg-emerald-950 border border-emerald-800 flex items-center justify-center flex-shrink-0">
-                <Bot className="w-4 h-4 text-emerald-500" />
+                <AiMentorLogo className="w-4 h-4" />
               </div>
               <div className="flex-1 bg-emerald-950/30 border border-emerald-900/50 rounded-lg rounded-tr-none p-3 text-xs text-emerald-200 leading-relaxed">
                 {t.featureShowcase.aiReply}

@@ -4,6 +4,7 @@ using LearnCS.Application.Contracts.AI;
 using LearnCS.Application.Contracts.Authentication;
 using LearnCS.Application.Contracts.Persistence;
 using LearnCS.Application.Contracts.Subscriptions;
+using LearnCS.Application.Features.Auth.Services;
 using LearnCS.Application.Features.Projects.Services;
 using LearnCS.Infrastructure.AI;
 using LearnCS.Infrastructure.Authentication;
@@ -50,6 +51,7 @@ public static class DependencyInjection
         services.AddScoped<IAiConversationRepository, AiConversationRepository>();
         services.AddScoped<IProjectRepository, ProjectRepository>();
         services.AddScoped<ISubscriptionQuotaService, SubscriptionQuotaService>();
+        services.AddScoped<IBillingGatewayService, BillingGatewayService>();
 
         // ── AI Infrastructure ─────────────────────────────────────────────────────
         services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
@@ -69,6 +71,7 @@ public static class DependencyInjection
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.AddScoped<IPasswordHasher, PasswordHasher>();
         services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
+        services.AddScoped<IOAuthService, OAuthService>();
 
         var jwtOptions = configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions();
 
