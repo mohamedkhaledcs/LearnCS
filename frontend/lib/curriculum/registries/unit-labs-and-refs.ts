@@ -1,4 +1,4 @@
-import type { ExternalReference } from "E:/systems/LearnCS/frontend/lib/curriculum/schema/concept";
+import type { ExternalReference } from "../schema/concept";
 
 export const LAB_GUIDES: Record<string, { en: string; ar: string }> = {
   "cpu-cycle-visualizer": {
