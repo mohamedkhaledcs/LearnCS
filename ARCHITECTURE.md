@@ -1,6 +1,6 @@
-# LearnCS Curriculum Architecture & Graph Integration
+# LearnCS System & Curriculum Architecture
 
-This document defines the complete multi-layer curriculum architecture, learning paths, graph-based prerequisites, unified progress tracking, interactive visualizers, assessment integration, career exploration, and validation engine within the LearnCS learning platform.
+This document defines the complete multi-layer curriculum architecture, learning paths, prerequisite DAG, interactive visualizers, Cognitive AI Mentor pipeline, OAuth 2.0 & billing gateways, administrative governance, and roadmap for LearnCS.
 
 ---
 
@@ -11,203 +11,154 @@ LearnCS avoids monolithic, siloed courses. In traditional systems, "Arrays" or "
 In LearnCS:
 - **Canonical Concept:** Every Computer Science subject has **ONE** stable canonical identity (`CanonicalConcept`).
 - **Reusable Learning Units:** A concept is decomposed into pedagogical depth layers (`ReusableLearningUnit`).
-- **Learning Paths & Modules:** Paths do not "own" content; they **reference** reusable units.
-- **Unified Progress:** Progress is permanently bound to the global `unitId`. When a student completes a foundational unit in one path, that mastery is instantly recognized across all other paths referencing that same unit.
-- **Graph-Driven Prerequisites:** Progression is never determined by artificial UI indexes (e.g., `cardIndex > 3`). Locks and unlocks are computed strictly from the dependency graph.
+- **Structured Sessions & Sections:** Each unit contains progressive `UnitSession` modules (`>= 3` per unit) subdivided into `UnitSection` blocks (`theory`, `code`, `interactive`, `pitfalls`, `summary`, plus curated documentation/problem references).
+- **Learning Paths & Modules:** Paths do not "own" content; they **reference** reusable units cleanly via `ModuleUnitPlacement`.
+- **Unified Progress:** Progress is permanently bound to the global `unitId`. Completing a foundational unit once automatically counts across every path referencing it.
+- **Graph-Driven Prerequisites:** Locks and unlocks are computed on the backend from the prerequisite DAG plus active subscription entitlements (`Sequential` on Free vs `Fast-Track` on Mini/Ready/High).
 
 ```
 CanonicalConcept (e.g. concept-binary-search)
    ├── ReusableLearningUnit [Foundations] (e.g. unit-binary-search-foundations)
-   │     ├── Theory / Code / Visualizer / Practice Quiz
+   │     ├── 3+ UnitSessions (Theory / Code / Visualizer / Pitfalls / Session Quiz)
    │     └── Referenced by: Algorithms Path & Competitive Programming Path
    └── ReusableLearningUnit [Advanced CP] (e.g. unit-binary-search-on-answer)
-         ├── Advanced Monotonic Feasibility Predicates
+         ├── Monotonic Feasibility Predicates
          └── Referenced by: Competitive Programming Path (Requires Foundations)
 ```
 
 ---
 
-## 2. Core Entities & Schemas
+## 2. Core Curriculum Graph (Verified Scale)
 
-### 2.1 CanonicalConcept
-Represents the umbrella identity of a topic.
-- **Definition:** `frontend/lib/curriculum/schema/concept.ts`
-- **Registry:** `frontend/lib/curriculum/registries/concept-registry.ts`
-- **Fields:**
-  - `id`: Globally unique identifier (e.g., `concept-arrays`, `concept-binary-search`, `concept-sql`).
-  - `title`: Bilingual localized title (`en`, `ar`).
-  - `description`: Conceptual overview.
-  - `units`: Array of `ReusableLearningUnit` objects representing the depth layers of this concept.
+- **14 Learning Paths**, **42 Modules**, **69 Canonical Concepts**, **80 Reusable Learning Units**, **8 Shared Cross-Path Units**, **247 Study Sessions**, **815 Lesson Sections**.
+- **Seed Source of Truth:** `backend/src/LearnCS.Infrastructure/Seeding/curriculum-seed.json` & `question-bank-seed.json`, synced automatically on API startup via `CurriculumSeeder`.
 
-### 2.2 ReusableLearningUnit
-The atomic learning experience card.
-- **Fields:**
-  - `id`: Globally unique unit identifier (e.g., `unit-arrays-foundations`, `unit-stacks-queues-foundations`).
-  - `title` & `description`: Bilingual localized metadata.
-  - `difficulty`: `"beginner"` | `"intermediate"` | `"advanced"`.
-  - `estimatedMinutes`: Estimated completion time.
-  - `tags`: Domain identifiers (e.g., `["arrays", "memory", "cp"]`).
-  - `prerequisites`: Optional array of `PrerequisiteRule`s.
-  - `interactiveModuleIds`: Registered interactive visualizers (e.g., `["binary-search-visualizer"]`, `["sorting-visualizer"]`).
-  - `sections`: Structured array of educational sections (`theory`, `code`, `interactive`, `summary`).
-  - `assessmentQuestionIds`: Array of question IDs mapped directly to `QUESTION_BANK`.
-  - `externalProblemReferences`: Optional curated references to external platforms (LeetCode, Codeforces, CSES).
-
-### 2.3 LearningPath & LearningModule
-Learning paths assemble structured journeys across modules and units.
-- **Definition:** `frontend/lib/curriculum/schema/path.ts`
-- **Registry:** `frontend/lib/curriculum/registries/path-registry.ts`
-- **All 9 Registered Paths:**
-  1. `pre-programming`: Hardware architecture, Von Neumann model, bits/bytes, internet basics, and how code executes.
-  2. `programming-fundamentals`: Variables, conditionals, loops, functions, stack/heap memory, recursion, and arrays.
-  3. `object-oriented-programming`: Classes, constructors, encapsulation, inheritance, polymorphism, and SOLID design principles.
-  4. `discrete-mathematics`: Propositional logic, truth tables, sets, relations, proof techniques, counting, and recurrences.
-  5. `data-structures`: Contiguous arrays, linked lists, stacks/queues, hash tables, BST/AVL/tries, heaps, and graphs.
-  6. `algorithms`: Complexity analysis (Big-O), linear/binary search, sorting, recursion/backtracking, greedy, DP, and BFS/DFS/shortest paths.
-  7. `competitive-programming`: Contest rules (10^8 ops/sec), two pointers, prefix sums, binary search on answer, number theory, segment trees, and graph patterns.
-  8. `databases`: Relational model, SQL fundamentals, joins & aggregations, normalization (1NF, 2NF, 3NF, BCNF), indexing, and ACID transactions.
-  9. `systems-and-engineering`: OS processes, CPU scheduling, virtual memory, TCP/IP & HTTP/DNS protocols, SOLID design, Git, and automated testing.
-
-### 2.4 PrerequisiteRule & Unlock Evaluation
-Prerequisites are declarative rules evaluated dynamically by `CurriculumService.evaluatePrerequisites()`.
-- **Enforcement:**
-  - `"hard_lock"`: Unit is strictly locked until prerequisites are satisfied.
-  - `"recommended"`: Unit is available, but a warning/recommendation alert is displayed.
-- **Conditions:**
-  - `{ type: "unit", targetId: "unit-id" }`: Requires completion of a specific unit.
-  - `{ type: "path", targetId: "path-id" }`: Requires 100% completion of an entire path.
-- **Operators:** `"all"` (AND) or `"any"` (OR).
+### 2.1 All 14 Registered Learning Paths
+1. `pre-programming`: Hardware fundamentals, Von Neumann architecture, binary representation, logic, internet/web fundamentals.
+2. `programming-fundamentals`: Variables, memory/pointers, conditions, loops, functions, arrays, recursion, and string/file foundations.
+3. `object-oriented-programming`: Classes, encapsulation, inheritance, polymorphism, abstraction/interfaces, composition, and OOP design patterns.
+4. `discrete-mathematics`: Propositional/predicate logic, sets/relations, proof methods, counting/combinatorics, recurrences, graphs/trees, modular arithmetic.
+5. `data-structures`: Arrays, linked lists, stacks/queues, hash tables, binary trees/BST/heaps, tries, and graph representations.
+6. `algorithms`: Asymptotic complexity, searching, sorting, backtracking, greedy algorithms, dynamic programming, graph algorithms (BFS/DFS/Dijkstra/MST).
+7. `competitive-programming`: Contest complexity constraints, two pointers & sliding window, prefix sums/difference arrays, binary search on answer, number theory, segment trees & DSU.
+8. `databases`: Relational algebra, SQL fundamentals, joins & aggregations, normalization (1NF-BCNF), B+ Tree indexing, ACID transactions & isolation.
+9. `operating-systems`: OS architecture, processes/threads, CPU scheduling, concurrency/synchronization, deadlocks, memory & virtual paging, file systems.
+10. `computer-networking`: OSI/TCP-IP stack, switching/ARP/VLANs, IP/CIDR/routing, TCP/UDP transport reliability, HTTP/DNS protocols, TLS & sockets.
+11. `software-engineering`: SDLC models, requirements & SRS, SOLID principles, clean architecture, version control (Git), CI/CD, maintenance/refactoring.
+12. `system-design`: Latency/throughput, caching & CDNs, sharding & replication, load balancing, async queues/event-driven architectures, observability.
+13. `software-testing-qa`: Verification vs validation, unit/integration testing, TDD/BDD, mocking/test doubles, API & performance/security QA.
+14. `project-management`: Charter/scope & WBS, PERT/CPM critical path estimation, Agile/Scrum ceremonies, Kanban flow & WIP metrics, risk registers & EVM.
 
 ---
 
-## 3. Shared Content & Cross-Path Reuse Examples
+## 3. Assessment Bank & Security Invariants
 
-To avoid duplicating content, foundational units are registered once and referenced across multiple learning paths:
-
-| Reusable Learning Unit | Canonical Concept | Referencing Paths |
-| :--- | :--- | :--- |
-| `unit-arrays-foundations` | `concept-arrays` | **Programming Fundamentals**, **Data Structures**, **Competitive Programming** |
-| `unit-complexity-foundations` | `concept-complexity` | **Algorithms**, **Competitive Programming** |
-| `unit-binary-search-foundations` | `concept-binary-search` | **Algorithms**, **Competitive Programming** |
-| `unit-graphs-foundations` | `concept-graphs` | **Data Structures**, **Algorithms** |
-
-### Cross-Path Progress Flow:
-1. Learner enters `/roadmap?path=algorithms`.
-2. Learner completes `unit-binary-search-foundations`.
-3. Learner switches to `/roadmap?path=competitive-programming`.
-4. Result: `unit-binary-search-foundations` is already marked **COMPLETED** (green checkmark).
-5. Result: The advanced unit `unit-binary-search-on-answer` (which required `unit-binary-search-foundations`) is now automatically **UNLOCKED**.
+- **Scale:** **2,546 Bilingual Questions** across **26 Domains**, mapped via **2,756 Unit Mappings** (minimum **30 mapped questions per unit**, minimum **10 per session**).
+- **Anti-Bias Balance:** 4-option slots are balanced evenly (`{ 0: 650, 1: 626, 2: 636, 3: 634 }`) with strict length-bias controls checked by `frontend/scripts/validate-qbank-quality.ts`.
+- **Anti-Leak Enforcement:** `GET /curriculum/...` and `POST /api/curriculum/units/{unitId}/quiz/start` strip correct answers and explanations before serialization. Options are randomized per attempt and recently attempted questions (last 3 attempts) are excluded when pool size permits. Passing requires `>= 60%` server-side grading.
 
 ---
 
-## 4. Interactive Learning Architecture
+## 4. Interactive Learning Visualizers (27 Labs)
 
-Interactive experiences are first-class citizens in LearnCS, governed by `frontend/components/curriculum/interactive-registry.tsx`.
-
-### Implemented Visualizers (19 Modules in `interactive-registry.tsx`):
-1. `cpu-cycle-visualizer.tsx`: Von Neumann Fetch-Decode-Execute pipeline & registers.
-2. `binary-converter-visualizer.tsx`: Binary, octal, decimal, hexadecimal, and character encoding converter.
-3. `truth-table-visualizer.tsx`: Boolean gates, truth tables, and logic simplification.
-4. `network-packet-visualizer.tsx`: Encapsulation layers, DNS/HTTP request-response & TCP 3-way handshake.
-5. `variables-visualizer.tsx`: RAM variable cells, types, and memory assignments.
-6. `loops-visualizer.tsx`: Step-by-step loop execution with condition and iteration logs.
-7. `oop-dispatch-visualizer.tsx`: Inheritance & dynamic vtable/polymorphism dispatch lab.
-8. `linked-list-visualizer.tsx`: Singly & doubly linked pointer traversal/insertion.
-9. `stack-visualizer.tsx`: LIFO `Push`, `Pop`, and `Peek` operations.
-10. `queue-visualizer.tsx`: FIFO circular `Enqueue` and `Dequeue` visualization.
-11. `hash-table-visualizer.tsx`: Hash bucket distribution and collision resolution.
-12. `tree-bst-visualizer.tsx`: Binary Search Tree insertion and DFS/BFS traversals.
-13. `graph-traversal-visualizer.tsx`: BFS/DFS graph exploration on weighted/unweighted graphs.
-14. `binary-search-visualizer.tsx`: Monotonic binary search and Binary Search on Answer `left/right/mid` tracing.
-15. `two-pointers-visualizer.tsx`: Dual-index and sliding-window scanning on arrays.
-16. `sorting-visualizer.tsx`: Interactive comparison and element swaps across sorting algorithms.
-17. `dp-table-visualizer.tsx`: Bottom-up dynamic programming table state transitions.
-18. `sql-query-visualizer.tsx`: Interactive SQL `SELECT/JOIN/GROUP BY` pipeline execution.
-19. `os-scheduler-visualizer.tsx`: FCFS, SJF, Priority, and Round Robin Gantt chart simulator.
-
----
-
-## 5. Lesson Playlist Experience & Completion Flow
-
-LearnCS uses a structured mini-playlist model inside each unit:
-`Lesson Content (Objectives -> Theory -> Code -> Interactive Lab -> External Materials) -> Mastery Quiz -> Validation -> Persistence -> Next Unit Unlock`.
-
-- **Strict Quiz Gating:** Learners cannot bypass learning requirements by clicking a premature "Complete" button.
-- **Multi-Chapter Playlist & Auto-Resume:** Each of the 48 units delivers sequential structured chapters (`theory`, `code` with interactive `[Copy]` & `[Run Trace]` console, `interactive`, `pitfalls`, `summary`, and curated external study references). Navigation updates `UserUnitProgress.LastSectionId` via `POST /api/curriculum/units/{unitId}/visit`.
-- **Quiz Variety & No Early Leaks:** `POST /api/curriculum/units/{unitId}/quiz/start` excludes questions seen across the learner's last 3 unit attempts when pool size permits, shuffles display option order per attempt, and never sends answer keys or explanations prior to submission.
-- **Passing Threshold:** Learners must achieve at least 60% on the dynamically selected quiz questions to unlock the unit.
-- **Progress Persistence:** Unit completion and diagnostic skill snapshots (`LearnerLevelRecord`) are stored in PostgreSQL with full audit history.
-- **SuperAdmin Bypass:** Super Admins and Admins automatically bypass prerequisite hard locks to inspect and audit curriculum content seamlessly.
+Governed by `frontend/components/curriculum/interactive-registry.tsx`:
+1. `cpu-cycle-visualizer.tsx`: Fetch-Decode-Execute CPU pipeline & registers.
+2. `binary-converter-visualizer.tsx`: Base conversions & character encoding.
+3. `truth-table-visualizer.tsx`: Boolean logic gates & truth tables.
+4. `network-packet-visualizer.tsx`: Encapsulation layers, DNS/HTTP & TCP handshake.
+5. `variables-visualizer.tsx`: Typed memory cells & mutations.
+6. `loops-visualizer.tsx`: Iteration step tracing & loop invariants.
+7. `array-visualizer.tsx`: Contiguous indexing, shifts & sliding/prefix patterns.
+8. `recursion-visualizer.tsx`: Call stack frame push/unwind tracing.
+9. `memory-heap-visualizer.tsx`: Stack frames, heap allocation & virtual paging.
+10. `oop-dispatch-visualizer.tsx`: Class hierarchy & dynamic vtable dispatch.
+11. `linked-list-visualizer.tsx`: Node pointer links & insertions/deletions.
+12. `stack-visualizer.tsx`: LIFO push/pop/peek state simulator.
+13. `queue-visualizer.tsx`: FIFO circular buffer enqueue/dequeue (`queue-visualizer` & `fifo-queue`).
+14. `hash-table-visualizer.tsx`: Hashing & collision probing/chaining.
+15. `tree-bst-visualizer.tsx`: BST insertion & DFS/BFS traversals.
+16. `graph-traversal-visualizer.tsx`: Weighted/unweighted BFS & DFS exploration.
+17. `binary-search-visualizer.tsx`: Monotonic `low/mid/high` invariant tracing.
+18. `two-pointers-visualizer.tsx`: Dual-index & sliding window array scanning.
+19. `sorting-visualizer.tsx`: Step-by-step comparisons, swaps & partitioning.
+20. `dp-table-visualizer.tsx`: Bottom-up DP state transition table.
+21. `sql-query-visualizer.tsx`: Relational `SELECT / JOIN / GROUP BY` pipeline.
+22. `os-scheduler-visualizer.tsx`: FCFS, SJF, Priority & Round Robin Gantt charts.
+23. `system-analysis-visualizer.tsx`: Structured requirements & data-flow analysis.
+24. `system-design-visualizer.tsx`: Load balancers, caches, queues & replication topology.
+25. `git-workflow-visualizer.tsx`: Commits, branches, merges, rebases & CI pipelines.
+26. `pm-scheduler-visualizer.tsx`: Critical path, Kanban flow & sprint scheduling.
+27. `testing-qa-visualizer.tsx`: Test pyramid, assertions, coverage & QA workflows.
 
 ---
 
-## 6. Bilingual Localization & Keyboard Shortcut
+## 5. Cognitive AI Mentor & 4-Layer Resilience Engine
 
-The platform provides an authentic English and Arabic learning experience:
-- **Instant Keyboard Shortcut:** Pressing the physical `L` key immediately toggles the active language between English and Arabic without reloading the page.
-- **Input Field Protection:** Typing in text inputs, textareas, code editors, or contenteditable elements will never trigger the language switch.
-- **Natural Terminology:** Technical terminology (`Hardware & Operating Systems`, `CPU`, `RAM`, `SQL`, `Stack`, `Queue`, `Binary Search`, `API`, `Git`, `HTTP`) remains in standard industry English rather than awkward literal translations (e.g. avoiding "العتاد").
-- **Bidirectional Layout:** Document direction (`dir="ltr"` or `dir="rtl"`) synchronizes instantly while preserving LTR syntax highlighting for all code blocks.
-
----
-
-## 7. Help Center & Guided Platform Knowledge
-
-Located at `/help`:
-- Accessible from the platform sidebar with bilingual support and topic categorization.
-- Comprehensive guides for:
-  - Platform Architecture & Roadmap Navigation
-  - Prerequisite Graphs & Hard Locks
-  - Interactive Simulations & `[ Run ]` Demonstrations
-  - Mastery Quizzes & Scored Unlocks
-  - Language Shortcut (`L` Key)
-  - Subscription Plans & Student Accounts
-  - Technical Issue Reporting
+Implemented across `LearnCS.Application.Features.AI` and `LearnCS.Infrastructure.AI`:
+- **Routing Chain (`ConfigurableLlmProvider` + `AiPipelineStateService`):**
+  - Evaluates `Layer 1 (Primary Cloud)` -> `Layer 2 (Secondary Failover)` -> `Layer 3 (Tertiary / Local Ollama)` -> `Layer 4 (LearnCS Cognitive Brain RAG)`.
+  - Persists configuration overrides in PostgreSQL (`platform.platform_settings` key `ai.runtime.config`) cleanly without exposing raw secrets in API responses.
+  - Enforces per-layer **45-second circuit breakers** (opening immediately on HTTP `429` or after 2 consecutive failures) and normalizes provider endpoints cleanly (`NormalizeOpenAiEndpoint`, `NormalizeGeminiEndpoint`).
+- **Pre-Inference Intelligence & Grounding:**
+  - `CodeIntelligenceAnalyzer`: Extracts language, estimates Big-O time & space complexity, flags common pitfalls (nested loops, recursion depth, mutation risks), and classifies user intent (`ConceptExplanation`, `CodeDebugAndComplexity`, `Comparison`, `PracticeAndQuiz`, `SocraticHint`, `ProjectCoaching`, `ProgressReview`).
+  - `CurriculumKnowledgeService`: Hybrid BM25 + character trigram retrieval across published units, sessions, and projects.
+  - `LearnerTwinService`: Summarizes completed units, weak domains, streak, and subscription context for adaptive responses.
+- **SSE Streaming & History UX (`/ai` & `UnitAiTutor`):**
+  - `POST /api/ai/conversations/{id}/stream` streams `meta` (sources, intent, follow-up chips, static code report), `token` chunks, and `done` completion payloads while enforcing subscription daily AI message quotas cleanly (`HTTP 429` when exceeded; `Regenerate` preserves quota).
+- **Local Model Foundry & SFT Exporter (`/admin/ai`, `LocalModelStudioService`):**
+  - Inspects local Ollama daemons (`/api/tags`), pulls base GGUF models, generates custom `Modelfile` builds (`learncs-mentor:latest`) enforcing LearnCS Socratic bilingual rules, and exports training JSONL datasets (`ChatML` and `ShareGPT`).
 
 ---
 
-## 8. Administrative Operations & Content Management
+## 6. Authentication, OAuth 2.0 & RBAC Governance
 
-Located under `/admin`:
-
-### 8.1 User & Role Management (`/admin/users`)
-- **Role Elevation:** Promote/demote user roles between `User`, `Admin`, and `SuperAdmin` with confirmation modals and backend permission checks (`PUT /api/admin/users/{id}/role`).
-- **Subscription Tier Assignment:** Directly assign subscription plans (`Free`, `Premium`, `Ready`, `High`, `Enterprise`) with real-time audit logging (`PUT /api/admin/users/{id}/subscription`).
-- **Account Status Enforcement:** Suspend or reactivate accounts with immediate session invalidation (`PUT /api/admin/users/{id}/status`).
-- **User Inspector:** Inspect user profile, streak statistics, completed units, and enrollment timelines.
-
-### 8.2 Curriculum & Content Editor (`/admin/curriculum`)
-- **Multi-Level Hierarchy:** Navigate from Learning Path -> Module -> Reusable Unit -> Lesson Pages -> External Materials -> Questions.
-- **Unit Metadata Editing:** Edit English and Arabic titles, descriptions, difficulty, and estimated durations.
-- **Section Management:** Create, edit, and delete theory markdown sections and code walkthroughs.
-- **External Resources Management:** Link documentation, practice problems (LeetCode/Codeforces/CSES), and educational videos with URL validation.
-- **Assessment Management:** Query the central `QUESTION_BANK` and attach or remove question IDs to units.
-- **Live Preview:** Instant "Preview Unit in Roadmap" button to test modifications immediately.
+- **Identity & Security (`AuthService`, `OAuthService`, `JwtTokenGenerator`):**
+  - Standard email/username auth with BCrypt hashing, lockout protection after 5 failed attempts, short-lived JWT Bearer tokens, and rotating 30-day refresh tokens.
+  - **OAuth 2.0 (Google & GitHub):** Authorization Code flow with HMAC-SHA256 signed 10-minute `state` payloads, redirect URI binding, open-redirect blocking, automatic user provisioning or verified email linking, and runtime credential management via `AdminIntegrationsController` (`GET/PUT /api/admin/integrations/oauth`).
+- **RBAC Tiers:** `SuperAdmin`, `Admin`, `ContentManager` (Curriculum/QBank governance only), and `User`/`Learner`.
 
 ---
 
-## 9. Subscription & Single-Pending Request Architecture
+## 7. Subscriptions, Quotas & Payment Gateways
 
-Located at `/plans` and `/admin/subscriptions`:
-- **Transparent Tier Display:** Displays Free, Mini, Ready, and High plans with monthly and annual pricing.
-- **Single Active Pending Request Invariant:** Enforced both inside the transactional controller (`SubscriptionsController.SelectPlan`) and by the PostgreSQL partial unique index `ix_subscription_requests_user_active_pending` (`status = 0`). Switching plans supersedes prior pending requests cleanly while preserving audit records and keeping the learner's current active plan intact until admin approval or rejection.
+Located at `/plans`, `/admin/subscriptions`, and `/admin/integrations`:
+- **4 Tiers (`SubscriptionQuotaService`):** `plan-free` (Sequential, 5 AI/day, 5 assessments/day, 1 Daily Revision/day, Beginner projects), `plan-mini` (Fast-Track core paths, 30 AI/day, 15 assessments/day, Intermediate projects), `plan-ready` (Fast-Track all 14 paths, 120 AI/day, 40 assessments/day, Advanced projects, AI repo check, Certificates), `plan-high` (Unlimited Fast-Track, assessments & AI, priority review).
+- **Single Active Pending Request Invariant:** Enforced transactionally in `SubscriptionsController` and via PostgreSQL partial unique index `ix_subscription_requests_user_active_pending`. Supports "Cancel at Period End" (`cancelAtPeriodEnd`), reverting automatically upon expiry or upgrading immediately once a higher plan is verified.
+- **Automated Gateways & Payout Channels (`BillingGatewayService`):**
+  - **PayPal REST Orders v2:** `POST /api/subscriptions/paypal/create-order` & `capture` supporting Sandbox and Live modes with automatic subscription activation and promo redemption accounting.
+  - **Paymob Accept Egypt:** `POST /api/subscriptions/paymob/initiate` (Card iFrame, Mobile Wallet, Fawry Kiosk) and `POST /api/subscriptions/paymob/webhook` validating the 20-field lexicographical `HMAC-SHA512` signature idempotently.
+  - **Configurable Manual Payout Channels:** Fawry code, InstaPay IPA, Vodafone Cash wallet, Airtm email, and PayPal merchant email stored in `platform.platform_settings` (`billing.payment.config`).
 
 ---
 
-## 10. Verification & CLI Commands
+## 8. Future Platform Roadmap
 
-```bash
-# 1. Run curriculum graph, question bank quality, & punctuation validators (9 paths, 28 modules, 40 concepts, 48 units, 266 sections, 480 questions)
-cd frontend && npx tsx scripts/validate-architecture.ts && npx tsx scripts/validate-curriculum.ts && npx tsx scripts/validate-qbank-quality.ts && npx tsx scripts/validate-punctuation.ts
+1. **Custom Fine-Tuned `learncs-mentor` Models (LoRA/QLoRA):** Train compact open-weight bilingual CS tutor models directly on exported `ChatML`/`ShareGPT` datasets from `LocalModelStudioService`, reducing cloud dependency while guaranteeing zero-spoiler Socratic hints.
+2. **Sandboxed Multi-Language Code Execution:** Isolated container/WASM runners for `C++`, `Python`, `C#`, and `SQL` exercises and automated test grading inside lessons and Competitive Programming units.
+3. **Portfolio GitHub Webhook Grading & AI Mock Interviews:** Automated CI/repo verification for portfolio projects, public shareable graduate transcripts, and interactive System Design + technical interview evaluations.
+4. **FSRS Spaced-Repetition Engine & Cloud Production Ops:** Memory-decay adaptive Daily Revision scheduling, collaborative study rooms, and production container orchestration with OpenTelemetry/Prometheus metrics.
 
-# 2. Run TypeScript compilation & Next.js production build
-cd frontend && npx tsc --noEmit && npm run build
+---
 
-# 3. Run backend .NET test suite (144 tests passing)
+## 9. Verification & CLI Commands
+
+```powershell
+# 1. Backend unit, controller, OAuth, Paymob webhook & AI failover suite (184 tests)
 dotnet test backend/LearnCS.sln --no-restore
 
-# 4. Start full-stack dev servers & check health (PowerShell)
+# 2. Curriculum architecture, QBank balance, punctuation guard & engine tests
+cd frontend
+npx tsx scripts/validate-architecture.ts
+npx tsx scripts/validate-curriculum.ts
+npx tsx scripts/validate-qbank-quality.ts
+npx tsx scripts/validate-punctuation.ts
+npx tsx scripts/test-engine.ts
+
+# 3. Frontend TypeScript compilation & Next.js production build (30 routes)
+npx tsc --noEmit
+npm run build
+
+# 4. Launch full-stack dev servers & check health
 ./scripts/dev.ps1
 ./scripts/health-check.ps1
 ```
-
